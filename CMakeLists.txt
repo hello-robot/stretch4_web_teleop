@@ -32,6 +32,7 @@ install(PROGRAMS
   nodes/configure_video_streams.py
   nodes/shutdown_robot_node.py
   nodes/grasping_perception_node.py
+  nodes/overlay_utils.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
