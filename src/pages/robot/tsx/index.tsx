@@ -477,6 +477,20 @@ function handleMessage(message: WebRTCMessage) {
         case "setInitialPose":
             robot.setInitialPose(message.pose);
             break;
+        case "autoDock":
+            void robot.executeAutoDock((response) => {
+                forwardActionState(
+                    {
+                        state: response.message,
+                        alert_type: response.success ? "success" : "error",
+                    },
+                    "autoDockState"
+                );
+            });
+            break;
+        case "stopAutoDock":
+            robot.stopDockRobotClient();
+            break;
         case "shutdown":
             robot.shutdown((response) => {
                 console.log("Shutdown initiated:", response);

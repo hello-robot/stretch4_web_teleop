@@ -1,6 +1,7 @@
 import React from "react";
 import { Quaternion, Transform, Vector3 } from "roslib";
 import {
+    AutoDockCommand,
     CameraPerspectiveCommand,
     cmd,
     DriveCommand,
@@ -21,6 +22,7 @@ import {
     setRobotModeCommand,
     SetTaskSpaceVelocityCommand,
     ShutdownCommand,
+    StopAutoDockCommand,
     ToggleCommand,
     VelocityCommand
 } from "shared/commands";
@@ -354,6 +356,32 @@ export class RemoteRobot extends React.Component<{}, any> {
         let cmd: SetInitialPoseCommand = {
             type: "setInitialPose",
             pose: pose,
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Send an autonomous near-dock docking command to the robot.
+     *
+     * Returns:
+     *     None.
+     */
+    autoDock(): void {
+        let cmd: AutoDockCommand = {
+            type: "autoDock",
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Send a command to cancel an active autonomous docking goal.
+     *
+     * Returns:
+     *     None.
+     */
+    stopAutoDock(): void {
+        let cmd: StopAutoDockCommand = {
+            type: "stopAutoDock",
         };
         this.robotChannel(cmd);
     }
