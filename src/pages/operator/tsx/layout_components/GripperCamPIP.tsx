@@ -64,7 +64,18 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
                         layout
                         transition={FRAME_LAYOUT_TRANSITION}
                         className="gripper-cam-frame"
-                        style={{ borderRadius: FRAME_BORDER_RADIUS_PX }}
+                        style={{
+                            borderRadius: isFlyingGripper
+                                ? 0
+                                : FRAME_BORDER_RADIUS_PX,
+                        }}
+                        onPointerDown={
+                            canEnterFlyingGripper ? onEnterFlyingGripper : undefined
+                        }
+                        role={canEnterFlyingGripper ? "button" : undefined}
+                        aria-label={
+                            canEnterFlyingGripper ? "Open flying gripper" : undefined
+                        }
                     >
                         <div className="gripper-cam-frame-clip">
                             <SimpleCameraView
