@@ -99,7 +99,7 @@
 .gripper-cam-pip-wrapper.flying .gripper-cam-frame {
     --gripper-cam-ring: 2px;
     --gripper-cam-ring-color: hsla(0, 0%, 100%, 0.12);
-    width: var(--gripper-cam-hero-width);
+    width: 100%;
     aspect-ratio: 640 / 400;
     top: 0;
     left: 0;
