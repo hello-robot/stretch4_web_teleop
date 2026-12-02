@@ -5,6 +5,7 @@ import { loginHandler } from "../index";
 import {
     CardControl,
     holdsOperatorSeat,
+    occupantLabel,
     OperatorSeat,
     railGate,
     RobotStatus,
@@ -101,7 +102,8 @@ const treatmentFor = (
 };
 
 /** Who is driving, beside the Stop label so the photo spans both lines. */
-const OccupantNote = ({ email }: { email?: string }) => {
+const OccupantNote = ({ label }: { label: string }) => {
+    const email = label.includes("@") ? label : undefined;
     const [photo, photoSet] = useState<string | null>(null);
     const [photoReady, photoReadySet] = useState(false);
 
@@ -135,8 +137,8 @@ const OccupantNote = ({ email }: { email?: string }) => {
             ) : null}
             <span className="hr-button__stack">
                 <span>Stop Interface</span>
-                <span className="hr-teleop__note-text">
-                    {email ? `In use by ${email}` : "In use by another operator"}
+                <span className="hr-teleop__note-text" title={`In use by ${label}`}>
+                    In use by {label}
                 </span>
             </span>
         </span>
@@ -350,7 +352,7 @@ export const TeleopButton = ({
                     window.location.assign(operatorHref);
                 },
                 launchReady,
-                seat?.email,
+                seat ? occupantLabel(seat) : undefined,
                 refusal,
             )}
         </div>
@@ -367,7 +369,7 @@ export const TeleopButton = ({
  * @param onEnter Opens the operator page on a free seat.
  * @param onTakeover Opens the operator page, reclaiming the seat.
  * @param launchReady Whether the interface is up, so it can be stopped.
- * @param occupantEmail Email of the operator in the seat, when one is known.
+ * @param occupant Who is in the seat: their email, or an anonymous Tailscale user.
  * @param refusal Why a connection would be refused, shown for "refused".
  * @returns The buttons for that treatment.
  */
@@ -379,7 +381,7 @@ const controlFor = (
     onEnter: () => void,
     onTakeover: () => void,
     launchReady: boolean,
-    occupantEmail?: string,
+    occupant?: string,
     refusal?: string | null,
 ) => {
     if (treatment === "standby") {
@@ -514,6 +516,9 @@ const controlFor = (
                         Stop Interface
                     </button>
                 )}
+                {occupant && (
+                    <p className="hr-teleop__who">In use by {occupant}</p>
+                )}
             </>
         );
     }
@@ -530,7 +535,7 @@ const controlFor = (
     if (treatment === "in-use") {
         return (
             <button className="hr-button hr-button--ghost" type="button" onClick={onStop}>
-                <OccupantNote email={occupantEmail} />
+                <OccupantNote label={occupant ?? "another operator"} />
             </button>
         );
     }
