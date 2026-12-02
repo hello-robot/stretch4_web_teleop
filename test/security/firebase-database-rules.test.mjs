@@ -330,3 +330,92 @@ suite("an invalid build in a multi-path update rejects the entire update", () =>
         assert.equal(await readAsAdmin(`robots/${FLEET_ID}/status`), "online");
     });
 });
+
+suite("the dashboard can read who holds the operator seat", () => {
+    const firebaseSeat = () => ({
+        active: true,
+        transport: "firebase",
+        uid: OPERATOR_UID,
+        alias: OPERATOR_UID,
+        sessionId: "session-1",
+        claimedAt: Date.now(),
+        email: "alice@example.com",
+    });
+
+    test("a signed-in operator can record their email, and an assigned reader can see it", async () => {
+        await assertSucceeds(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .set(firebaseSeat()),
+        );
+        assert.equal(
+            (await readAsAdmin(`rooms/${ROBOT_UID}/operator`)).email,
+            "alice@example.com",
+        );
+
+        const seen = await assertSucceeds(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .once("value"),
+        );
+        assert.equal(seen.val().email, "alice@example.com");
+
+        // Refreshing the lease must not drop the email the dashboard reads.
+        await assertSucceeds(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .update({ claimedAt: Date.now() }),
+        );
+        assert.equal(
+            (await readAsAdmin(`rooms/${ROBOT_UID}/operator`)).email,
+            "alice@example.com",
+        );
+    });
+
+    test("a stranger cannot read the operator seat", async () => {
+        await assertSucceeds(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .set(firebaseSeat()),
+        );
+        await assertFails(
+            asUser(STRANGER_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .once("value"),
+        );
+    });
+
+    test("the robot can record a Tailscale seat the dashboard can tell from a signed-in one", async () => {
+        await assertSucceeds(
+            asUser(ROBOT_UID).ref(`rooms/${ROBOT_UID}/operator`).set({
+                active: true,
+                transport: "local",
+                sessionId: "local-1",
+                uid: "local:local-1",
+                alias: "Local",
+                claimedAt: Date.now(),
+            }),
+        );
+
+        const seen = await assertSucceeds(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .once("value"),
+        );
+        assert.equal(seen.val().transport, "local");
+        assert.equal(seen.val().email ?? null, null);
+
+        // The same robot, the same path, an alias other than Local: this is
+        // what makes the success above evidence about the local seat shape.
+        await assertFails(
+            asUser(ROBOT_UID).ref(`rooms/${ROBOT_UID}/operator`).set({
+                active: true,
+                transport: "local",
+                sessionId: "local-1",
+                uid: "local:local-1",
+                alias: "Someone",
+                claimedAt: Date.now(),
+            }),
+        );
+    });
+});

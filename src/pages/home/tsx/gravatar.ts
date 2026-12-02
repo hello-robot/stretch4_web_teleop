@@ -21,9 +21,6 @@ export async function gravatarUrl(email: string, sizePx: number): Promise<string
 export const emailInitials = (email: string): string =>
     initialsFromName(normalizeEmail(email).split("@")[0]);
 
-/** `hello-william` -> `HW`. */
-export const aliasInitials = (alias: string): string => initialsFromName(alias);
-
 const initialsFromName = (name: string): string =>
     name
         .split(/[._\-+]+/)
