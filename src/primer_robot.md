@@ -36,7 +36,7 @@ This file is the module entry. It wires together the three main subsystems — `
    - Logs into the signaling server (in `firebase` mode, using credentials injected into `window.__STRETCH_ROBOT_FIREBASE_AUTH__` by the loopback Playwright launcher) and joins the robot room, then waits for an operator.
 1. **Calls `robot.connect()`** to initiate the rosbridge WebSocket connection.
 
-> _**NOTE:**_ `src/pages/robot/` always runs locally onboard the robot and is omitted from Firebase Hosting `/r/<tag>/` rail builds. In `firebase` mode, the git tag checked out on the robot (`robots/<fleetId>/build`) determines which `/r/<tag>/operator/` bundle a cloud operator loads so the operator and robot WebRTC message schemas match (see [`primer_rails.md`](primer_rails.md)).
+> _**NOTE:**_ `src/pages/robot/` always runs locally onboard the robot and is omitted from Firebase Hosting `/r/<tag>/` rail builds. In `firebase` mode, the git tag checked out on the robot (`robots/<fleetId>/build`) determines which `/r/<tag>/operator/` bundle a cloud operator loads so the operator and robot WebRTC message schemas match (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
 
 ### Session Lifecycle (`handleSessionStart`)
 

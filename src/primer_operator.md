@@ -29,7 +29,7 @@ ______________________________________________________________________
 
 ## Shared Layer (`src/shared/`)
 
-Before describing the operator page itself, it helps to understand the shared layer it builds on. These modules define the common language and signaling transport between the two browser peers. Under multi-rail Firebase Hosting, WebRTC data-channel schemas (`commands.tsx`, `remoterobot.tsx`, `util.tsx`) are paired per release tag via `/r/<tag>/operator/`, whereas Realtime Database signaling rooms (`signaling/`) are governed by one shared live `database.rules.json` across all active rails (see [`primer_rails.md`](primer_rails.md)).
+Before describing the operator page itself, it helps to understand the shared layer it builds on. These modules define the common language and signaling transport between the two browser peers. Under multi-rail Firebase Hosting, WebRTC data-channel schemas (`commands.tsx`, `remoterobot.tsx`, `util.tsx`) are paired per release tag via `/r/<tag>/operator/`, whereas Realtime Database signaling rooms (`signaling/`) are governed by one shared live `database.rules.json` across all active rails (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
 
 ### `commands.tsx`
 
@@ -256,7 +256,7 @@ Persists the operator's layout, map poses, and movement recordings across sessio
 - **`LocalStorageHandler`** — uses browser `localStorage`; used when `process.env.storage === "localstorage"`.
 - **`FirebaseStorageHandler`** — syncs to **Firebase Realtime Database** under `operators/<alias || uid>`; used when `process.env.storage === "firebase"`.
 
-Both implement the common `StorageHandler` interface. Because all deployed release rails (`/r/<tag>/operator/`) read and write the same `operators/<identity>` node in Realtime Database, schema changes to persisted layouts, map poses, or recordings must remain backward-compatible with older rails still listed in `release.json` (see [`primer_rails.md`](primer_rails.md)).
+Both implement the common `StorageHandler` interface. Because all deployed release rails (`/r/<tag>/operator/`) read and write the same `operators/<identity>` node in Realtime Database, schema changes to persisted layouts, map poses, or recordings must remain backward-compatible with older rails still listed in `release.json` (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
 
 ______________________________________________________________________
 
@@ -327,7 +327,7 @@ ______________________________________________________________________
 1. **`operator/tsx/index.tsx`** — instantiate the new provider and wire up any WebRTC message callbacks.
 1. **Component** — define the `enum MyFunction` and render a component that calls `myFunctionProvider.provideFunctions(...)`.
 
-> _**NOTE:**_ While developing a new `cmd` on a branch or dirty working tree, test via `/local/operator/`, `https://<robot-ip>/operator/`, or a preview channel (`./launch_interface.sh -f` `branch-*` or `npm run deploy:hosting -- --preview` `rails-*`). On the live Firebase Hosting site, cards for unreleased checkouts route to the nearest ancestor `<tag>` rail (`/r/<tag>/operator/`), which will not yet contain your new command (see [`primer_rails.md`](primer_rails.md)).
+> _**NOTE:**_ While developing a new `cmd` on a branch or dirty working tree, test via `/local/operator/`, `https://<robot-ip>/operator/`, or a preview channel (`./launch_interface.sh -f` `branch-*` or `npm run deploy:hosting -- --preview` `rails-*`). On the live Firebase Hosting site, cards for unreleased checkouts route to the nearest ancestor `<tag>` rail (`/r/<tag>/operator/`), which will not yet contain your new command (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
 
 ______________________________________________________________________
 
