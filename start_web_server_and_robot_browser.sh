@@ -242,4 +242,3 @@ if [ "$browser_status" = "errored" ]; then
 	pm2 logs start_robot_browser --lines 20 --nostream &>>$REDIRECT_LOGFILE || true
 	exit 1
 fi
-

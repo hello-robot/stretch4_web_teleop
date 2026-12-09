@@ -30,5 +30,3 @@ for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
 done
 
 exit 0
-
-
