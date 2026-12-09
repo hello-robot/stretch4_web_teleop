@@ -22,8 +22,13 @@ fi
 pkill -u "$USER" -f web_interface.launch.py 2>/dev/null || true
 pkill -u "$USER" -f "ms-playwright/firefox" 2>/dev/null || true
 
-# 4. Clean up stale Playwright lock files left behind by crashes
-rm -f "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock 2>/dev/null || true
+# 4. Clean up dangling Playwright lock symlinks left behind by crashes
+for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
+	if [ -L "$lock" ] && [ ! -e "$lock" ]; then
+		rm -f "$lock"
+	fi
+done
 
 exit 0
+
 

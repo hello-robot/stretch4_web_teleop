@@ -211,8 +211,12 @@ if [ "$HOSTING_MODE" = "firebase" ]; then
 	start_hosting_autodeploy || exit 1
 fi
 
-# Pre-flight cleanup: remove any dangling Playwright lock files from prior crashes
-rm -f "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock 2>/dev/null || true
+# Pre-flight cleanup: remove any dangling Playwright lock symlinks from prior crashes
+for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
+	if [ -L "$lock" ] && [ ! -e "$lock" ]; then
+		rm -f "$lock"
+	fi
+done
 
 echo "Start local server..."
 cd "$REPO_DIR" && pm2 start -s --update-env server.js &>>$REDIRECT_LOGFILE
