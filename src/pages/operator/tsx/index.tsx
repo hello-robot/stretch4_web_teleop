@@ -13,6 +13,8 @@ import {
     OPERATOR_SEAT_STALE_MS,
 } from "shared/signaling/operatorSeat";
 import {
+    CollisionAvoidanceMessage,
+    CollisionMonitorFeedbackMessage,
     delay,
     MaxEeSpeedMessage,
     parseToolMetadata,
@@ -30,6 +32,7 @@ import { createLoginHandler } from "../../home/tsx/utils";
 import { BatteryStateFunctionProvider } from "./function_providers/BatteryStateFunctionProvider";
 import { ButtonFunctionProvider } from "./function_providers/ButtonFunctionProvider";
 import { CameraSwitcherFunctionProvider } from "./function_providers/CameraSwitcherFunctionProvider";
+import { CollisionAvoidanceFunctionProvider } from "./function_providers/CollisionAvoidanceFunctionProvider";
 import { FlyingGripperFunctionProvider } from "./function_providers/FlyingGripperFunctionProvider";
 import { FunctionProvider } from "./function_providers/FunctionProvider";
 import { HomeTheRobotFunctionProvider } from "./function_providers/HomeTheRobotFunctionProvider";
@@ -146,6 +149,8 @@ export var buttonFunctionProvider = new ButtonFunctionProvider();
 export var flyingGripperFunctionProvider = new FlyingGripperFunctionProvider();
 
 export var runStopFunctionProvider = new RunStopFunctionProvider();
+export var collisionAvoidanceFunctionProvider =
+    new CollisionAvoidanceFunctionProvider();
 export var batteryStateFunctionProvider =
     new BatteryStateFunctionProvider();
 export var mapFunctionProvider: MapFunctionProvider;
@@ -398,6 +403,18 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
         case "maxEeSpeed":
             setMaxEeSpeed((message as MaxEeSpeedMessage).maxEeSpeed);
             break;
+        case "collisionMonitorFeedback":
+            buttonFunctionProvider.updateCollisionMonitorFeedback(
+                (message as CollisionMonitorFeedbackMessage).status
+            );
+            break;
+        case "collisionAvoidance":
+            collisionAvoidanceFunctionProvider.updateState({
+                enabled: (message as CollisionAvoidanceMessage).enabled,
+                collisionMonitorActive: (message as CollisionAvoidanceMessage)
+                    .collisionMonitorActive,
+            });
+            break;
         default:
             throw Error(`unhandled WebRTC message type ${message.type}`);
     }
@@ -437,6 +454,7 @@ function configureRemoteRobot() {
     remoteRobot.getVoiceCapability();
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
     remoteRobot.getMaxEeSpeed();
+    remoteRobot.getCollisionAvoidance();
     FunctionProvider.addRemoteRobot(remoteRobot);
     mapFunctionProvider = new MapFunctionProvider();
     remoteRobot.sensors.setFunctionProviderCallback(
