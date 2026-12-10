@@ -137,10 +137,6 @@ export function voiceMoveFeedbackToToast(
                 case "no_repeat":
                     return { type: "info", message: "There isn't a movement to repeat" };
                 case "drink_locked":
-                    return {
-                        type: "error",
-                        message: "DrinkLock active — unlock in Main Menu",
-                    };
                 case "invalid":
                     return null;
             }
