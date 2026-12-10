@@ -568,3 +568,48 @@ button.Arm.\+.Gripper.button-turn img {
 }
 
 /* END Button turn*/
+
+/* Collision monitor feedback on drive arrows. */
+.button-wrapper div.button-cardinal.collision-monitor-slowed,
+.button-wrapper.collision-monitor-slowed div.button-cardinal,
+.button-turn-wrapper.collision-monitor-slowed {
+    mix-blend-mode: normal !important;
+    box-shadow: inset 0px 0px 30px 0px hsl(42deg 100% 50% / 90%) !important;
+    border-color: hsl(42deg 100% 50% / 60%) !important;
+}
+
+.button-wrapper div.button-cardinal.collision-monitor-blocked,
+.button-wrapper.collision-monitor-blocked div.button-cardinal,
+.button-turn-wrapper.collision-monitor-blocked {
+    mix-blend-mode: normal !important;
+    box-shadow: inset 0px 0px 40px 0px hsl(0deg 100% 50% / 85%) !important;
+    border-color: hsl(0deg 100% 55% / 70%) !important;
+    animation: collision-monitor-blocked-flash 400ms ease-out 2;
+}
+
+.button-cardinal.collision-monitor-slowed span.synthetic-bottom-border {
+    box-shadow: 0px 0px 30px -10px hsl(42deg 100% 50% / 100%) !important;
+    border-color: hsl(42deg 100% 50% / 60%) !important;
+}
+
+.button-cardinal.collision-monitor-blocked span.synthetic-bottom-border {
+    box-shadow: 0px 0px 30px 0px hsl(0deg 100% 50% / 60%) !important;
+    border-color: hsl(0deg 100% 55% / 70%) !important;
+}
+
+@keyframes collision-monitor-blocked-flash {
+    0% {
+        filter: brightness(1.8);
+    }
+    100% {
+        filter: brightness(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .button-wrapper div.button-cardinal.collision-monitor-blocked,
+    .button-wrapper.collision-monitor-blocked div.button-cardinal,
+    .button-turn-wrapper.collision-monitor-blocked {
+        animation: none;
+    }
+}

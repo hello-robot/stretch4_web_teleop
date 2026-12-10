@@ -1,0 +1,113 @@
+/* Top-left of the Pilot video overlay; the record button and pad toggle own the bottom. */
+.collision-avoidance-toggle {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    /* Stacked: label on top, switch + On/Off below, so it stays narrow and clear
+       of the gripper camera at the top right. */
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    margin: 0;
+    padding: 6px 10px 7px;
+    border: none;
+    border-radius: 12px;
+    box-shadow: none;
+    background: hsla(204, 0%, 2%, 60%);
+    backdrop-filter: blur(20px);
+    color: hsl(204 20% 85% / 1);
+    font-family: sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+.collision-avoidance-toggle-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
+}
+
+.collision-avoidance-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Switch track and knob: knob right = on, left = off. */
+.collision-avoidance-toggle-track {
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 20px;
+    border-radius: 999px;
+    background: hsl(145 55% 42% / 1);
+    transition: background-color 150ms ease-out;
+}
+
+.collision-avoidance-toggle-knob {
+    position: absolute;
+    top: 2px;
+    left: 16px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px hsl(0 0% 0% / 40%);
+    transition: left 150ms ease-out;
+}
+
+.collision-avoidance-toggle-state {
+    font-size: 13px;
+    min-width: 2.2em;
+    text-align: left;
+}
+
+.collision-avoidance-toggle--on .collision-avoidance-toggle-state {
+    color: hsl(145 60% 62% / 1);
+}
+
+/* Off is the unsafe state: make it impossible to miss. */
+.collision-avoidance-toggle--off {
+    background: hsl(0 75% 42% / 0.92);
+    color: #ffffff;
+}
+
+.collision-avoidance-toggle--off .collision-avoidance-toggle-track {
+    background: hsl(0 0% 100% / 35%);
+}
+
+.collision-avoidance-toggle--off .collision-avoidance-toggle-knob {
+    left: 2px;
+}
+
+.collision-avoidance-toggle--unavailable {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.collision-avoidance-toggle--unavailable .collision-avoidance-toggle-track {
+    background: hsl(0 0% 100% / 20%);
+}
+
+.collision-avoidance-toggle--unavailable .collision-avoidance-toggle-knob {
+    left: 9px;
+    background: hsl(0 0% 85% / 1);
+}
+
+.collision-avoidance-toggle:active:not(:disabled) {
+    filter: brightness(1.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .collision-avoidance-toggle-track,
+    .collision-avoidance-toggle-knob {
+        transition: none;
+    }
+}
