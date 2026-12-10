@@ -114,6 +114,12 @@ export type WebRTCMessage =
  */
 export const EE_VELOCITY_LIMITER_NODE = "ee_velocity_safety_filter";
 
+/**
+ * Node that holds web teleop settings (collision_avoidance) as parameters, as launched
+ * in web_interface.launch.py.
+ */
+export const WEB_TELEOP_SETTINGS_NODE = "web_teleop_settings";
+
 /** One entry of rcl_interfaces/msg/ParameterEvent; only the fields this interface reads. */
 export interface ParameterEventValue {
     name: string;

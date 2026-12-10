@@ -96,6 +96,7 @@ Resolved Launch Configuration:
   WEB_TELEOP_AUTODEPLOY = ${WEB_TELEOP_AUTODEPLOY:-1} (from ${WEB_TELEOP_AUTODEPLOY_SOURCE:-default})
   HELLO_FLEET_ID        = ${HELLO_FLEET_ID:-<unset>} (from ${HELLO_FLEET_ID_SOURCE:-unset})
   MAP_YAML              = ${MAP_YAML:-<none>} (${MAP_YAML_SOURCE:-map-less mode})
+  COLLISION_AVOIDANCE   = ${COLLISION_AVOIDANCE:-on} (${COLLISION_AVOIDANCE_SOURCE:-default})
   WEB_TELEOP_LOG_DIR    = ${RESOLVED_LOG_DIR:-<unset>} (from ${WEB_TELEOP_LOG_DIR_SOURCE:-default})
 EOF
 	)"

@@ -12,10 +12,11 @@ source "$REPO_DIR/scripts/lib/teleop_env.sh"
 
 REDIRECT_LOGDIR="$HOME/stretch_user/log/web_teleop"
 mkdir -p $REDIRECT_LOGDIR
+COLLISION_AVOIDANCE_ARG=""
 # -t was declared here for years with no case arm to receive it, so the mode
 # flag the other launch scripts take was silently swallowed. Unknown flags now
 # stop the script rather than scroll past.
-while getopts l:m: opt; do
+while getopts l:m:c: opt; do
 	case $opt in
 	l)
 		# Usage: ./start_ros2.sh -l /tmp/some_folder
@@ -30,8 +31,19 @@ while getopts l:m: opt; do
 			MAP_ARG="map_yaml:=$OPTARG"
 		fi
 		;;
+	c)
+		# Usage: ./start_ros2.sh -c off
+		case $OPTARG in
+		on) COLLISION_AVOIDANCE_ARG="collision_avoidance:=true" ;;
+		off) COLLISION_AVOIDANCE_ARG="collision_avoidance:=false" ;;
+		*)
+			echo "-c takes on or off, not '$OPTARG'"
+			exit 1
+			;;
+		esac
+		;;
 	*)
-		echo "Usage: $0 [-l logdir] [-m map.yaml]"
+		echo "Usage: $0 [-l logdir] [-m map.yaml] [-c on|off]"
 		exit 1
 		;;
 	esac
@@ -40,6 +52,7 @@ REDIRECT_LOGFILE="$REDIRECT_LOGDIR/start_ros2.$(date '+%Y%m%d%H%M')_redirected.t
 echo "Arguments:" &>>$REDIRECT_LOGFILE
 echo "-l $REDIRECT_LOGDIR" &>>$REDIRECT_LOGFILE
 echo "-m $MAP_ARG" &>>$REDIRECT_LOGFILE
+echo "-c $COLLISION_AVOIDANCE_ARG" &>>$REDIRECT_LOGFILE
 
 echo ""
 echo "Setup environment..."
@@ -95,7 +108,7 @@ export FEATURE_EE_VELOCITY_LIMITER
 LAUNCH_LOGFILE="$REDIRECT_LOGDIR/web_interface_launch.txt"
 echo "Start ROS2..."
 echo "ROS2 launch output: $LAUNCH_LOGFILE"
-screen -dm -S "web_teleop_ros" bash -c "unset VIRTUAL_ENV PYTHONHOME && export PATH=\$(echo \"\$PATH\" | tr ':' '\n' | grep -v -E '/(\.?[a-zA-Z0-9_-]*venv|env)/bin' | paste -sd:) && export PATH=\"\$HOME/.local/bin:\$PATH\" && export RMW_IMPLEMENTATION=rmw_zenoh_cpp && source /opt/ros/jazzy/setup.bash && source ~/ament_ws/install/setup.bash && ros2 launch stretch4_web_teleop web_interface.launch.py $MAP_ARG > $LAUNCH_LOGFILE 2>&1"
+screen -dm -S "web_teleop_ros" bash -c "unset VIRTUAL_ENV PYTHONHOME && export PATH=\$(echo \"\$PATH\" | tr ':' '\n' | grep -v -E '/(\.?[a-zA-Z0-9_-]*venv|env)/bin' | paste -sd:) && export PATH=\"\$HOME/.local/bin:\$PATH\" && export RMW_IMPLEMENTATION=rmw_zenoh_cpp && source /opt/ros/jazzy/setup.bash && source ~/ament_ws/install/setup.bash && ros2 launch stretch4_web_teleop web_interface.launch.py $MAP_ARG $COLLISION_AVOIDANCE_ARG > $LAUNCH_LOGFILE 2>&1"
 sleep 8
 
 # Check if the launch log contains any errors

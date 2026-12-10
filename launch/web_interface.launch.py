@@ -374,7 +374,13 @@ def generate_launch_description():
     )
     ld.add_action(use_ee_velocity_limiter_arg)
     ld.add_action(max_ee_speed_arg)
+    collision_avoidance_arg = DeclareLaunchArgument(
+        "collision_avoidance",
+        default_value="true",
+        description="Start with Pilot's collision avoidance on",
+    )
     ld.add_action(target_frame_arg)
+    ld.add_action(collision_avoidance_arg)
 
     # When map_yaml is provided, navigation is active with collision_monitor listening
     # on /cmd_vel_nav. In addition, when map_yaml is empty, standalone_collision_monitor_launch
@@ -476,5 +482,25 @@ def generate_launch_description():
         output="screen",
     )
     ld.add_action(shutdown_robot_node)
+
+    # Web Teleop Settings Node
+    web_teleop_settings_node = Node(
+        package="stretch4_web_teleop",
+        executable="web_teleop_settings_node.py",
+        name="web_teleop_settings",
+        output="screen",
+        parameters=[
+            {
+                "collision_avoidance": PythonExpression(
+                    [
+                        "'",
+                        LaunchConfiguration("collision_avoidance"),
+                        f"'.lower() in {INCLUDED}",
+                    ]
+                ),
+            }
+        ],
+    )
+    ld.add_action(web_teleop_settings_node)
 
     return ld
