@@ -22,6 +22,8 @@ export interface HomingBannerProps {
     robotIsHomed: boolean;
     /** Disables the home button, since the driver rejects homing while runstopped. */
     isRunStopped?: boolean;
+    /** Disables the home button while DrinkLock is active. */
+    isDrinkLocked?: boolean;
     /** Fired whenever the banner finishes showing the success strip and applies full dismiss (`fullyDismissed`). */
     homingBannerDismissedSet?: (fullyDismissed: boolean) => void;
 }
@@ -60,24 +62,24 @@ export const HomingBanner = (props: HomingBannerProps) => {
 
     // When the user clicks the home button, start the calibration process
     const home = useCallback(() => {
-        if (isCalibrating || props.isRunStopped) {
+        if (isCalibrating || props.isRunStopped || props.isDrinkLocked) {
             return;
         }
         homeRequestedSet(true);
         homeTheRobotFunctionProvider.provideFunctions(HomeTheRobotFunction.Home)!();
-    }, [isCalibrating, props.isRunStopped]);
+    }, [isCalibrating, props.isRunStopped, props.isDrinkLocked]);
 
     // Clear the home request once the driver starts homing, the robot is runstopped,
-    // or the driver never starts homing (request rejected)
+    // DrinkLock engages, or the driver never starts homing (request rejected)
     useEffect(() => {
         if (!homeRequested) return;
-        if (driverIsHoming || props.isRunStopped) {
+        if (driverIsHoming || props.isRunStopped || props.isDrinkLocked) {
             homeRequestedSet(false);
             return;
         }
         const timer = setTimeout(() => homeRequestedSet(false), HOME_REQUEST_TIMEOUT);
         return () => clearTimeout(timer);
-    }, [homeRequested, driverIsHoming, props.isRunStopped]);
+    }, [homeRequested, driverIsHoming, props.isRunStopped, props.isDrinkLocked]);
 
     // When `robotIsHomed` updates: reset UI if un-homed; on first homing completion blur focus,
     // then show success for 2s before applying dismiss (`fullyDismissed`) styles
@@ -153,7 +155,9 @@ export const HomingBanner = (props: HomingBannerProps) => {
                     <div className="subheading">
                         {props.isRunStopped && !isCalibrating
                             ? "Release the run stop to start calibration."
-                            : "Please ensure Stretch has a 2ft clearance area in front its base."}
+                            : props.isDrinkLocked && !isCalibrating
+                                ? "Go to Main Menu to \"Unlock DrinkLock\" in order to home the robot."
+                                : "Please ensure Stretch has a 2ft clearance area in front its base."}
                     </div>
                 </div>
                 <div className="homing-btn-ghost" />
@@ -163,7 +167,12 @@ export const HomingBanner = (props: HomingBannerProps) => {
                 type="button"
                 className={"homing-btn" + buttonMods}
                 onClick={home}
-                disabled={isCalibrating || showSuccess || homedForCss || (props.isRunStopped && !isCalibrating)}
+                disabled={
+                    isCalibrating ||
+                    showSuccess ||
+                    homedForCss ||
+                    ((props.isRunStopped || props.isDrinkLocked) && !isCalibrating)
+                }
                 aria-busy={!homedForCss && isCalibrating}
                 tabIndex={homedForCss ? -1 : undefined}
             >

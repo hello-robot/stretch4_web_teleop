@@ -12,6 +12,12 @@ import {
 } from "roslib";
 import { FEATURE_EE_VELOCITY_LIMITER } from "shared/featureFlags";
 import {
+    DRINK_LOCK_STOP_JOINTS,
+    filterPoseForDrinkLock,
+    filterPosesForDrinkLock,
+    isDrinkLockBlockedJoint,
+} from "shared/drinkLock";
+import {
     ActionState,
     ActionStatusList,
     BatteryState,
@@ -146,6 +152,8 @@ export class Robot extends React.Component {
     private poseGoalWatchdogTimerID?: ReturnType<typeof setTimeout>;
     private trajectoryStopSeq = 0;
     private isRunStopped?: boolean;
+    /** Authoritative DrinkLock state (opt-in; boots unlocked). */
+    private isDrinkLocked = false;
     private moveBaseGoal?: Goal;
     private moveBaseGoalID?: string;
     /**
@@ -202,6 +210,7 @@ export class Robot extends React.Component {
     private modeCallback: (mode: string) => void;
     private isHomedCallback: (isHomed: boolean) => void;
     private isRunStoppedCallback: (isRunStopped: boolean) => void;
+    private isDrinkLockedCallback: (isDrinkLocked: boolean) => void;
     private stretchToolCallback: (value: string) => void;
     private leaseStatusCallback: (holder: string, isDriverHolding: boolean) => void;
     private maxEeSpeedCallback: (maxEeSpeed: number) => void;
@@ -234,6 +243,7 @@ export class Robot extends React.Component {
         modeCallback: (mode: string) => void;
         isHomedCallback: (isHomed: boolean) => void;
         isRunStoppedCallback: (isRunStopped: boolean) => void;
+        isDrinkLockedCallback: (isDrinkLocked: boolean) => void;
         stretchToolCallback: (value: string) => void;
         leaseStatusCallback: (holder: string, isDriverHolding: boolean) => void;
         maxEeSpeedCallback: (maxEeSpeed: number) => void;
@@ -267,6 +277,7 @@ export class Robot extends React.Component {
         this.modeCallback = props.modeCallback;
         this.isHomedCallback = props.isHomedCallback;
         this.isRunStoppedCallback = props.isRunStoppedCallback;
+        this.isDrinkLockedCallback = props.isDrinkLockedCallback;
         this.stretchToolCallback = props.stretchToolCallback;
         this.leaseStatusCallback = props.leaseStatusCallback;
         this.maxEeSpeedCallback = props.maxEeSpeedCallback;
@@ -595,6 +606,41 @@ export class Robot extends React.Component {
 
     getIsRunStopped(): boolean {
         return Boolean(this.isRunStopped);
+    }
+
+    getIsDrinkLocked(): boolean {
+        return this.isDrinkLocked;
+    }
+
+    /**
+     * Authoritative DrinkLock toggle on the robot browser.
+     * Engaging DrinkLock immediately cancels any trajectory/pose playback,
+     * zeros end-effector task-space velocity, and zeros all wrist/gripper
+     * joint velocities while leaving arm/lift/base untouched.
+     */
+    setDrinkLock(toggle: boolean) {
+        const next = Boolean(toggle);
+        this.isDrinkLocked = next;
+        if (next) {
+            if (this.trajectoryClient) {
+                this.stopTrajectoryClient();
+            }
+            this.eeCmdVelTopic?.publish({
+                linear: { x: 0, y: 0, z: 0 },
+                angular: { x: 0, y: 0, z: 0 },
+            });
+            if (this.jointVelTopic) {
+                this.jointVelTopic.publish({
+                    joint_names: [...DRINK_LOCK_STOP_JOINTS],
+                    velocities: DRINK_LOCK_STOP_JOINTS.map(() => 0),
+                    duration: JOINT_VELOCITY_HEARTBEAT_MS / 1000,
+                });
+            }
+        }
+        console.log(`DrinkLock state set to ${this.isDrinkLocked}`);
+        if (this.isDrinkLockedCallback) {
+            this.isDrinkLockedCallback(this.isDrinkLocked);
+        }
     }
 
     subscribeToLeaseHolder() {
@@ -1430,6 +1476,10 @@ export class Robot extends React.Component {
      * Ask the robot to home itself.
      */
     homeTheRobot() {
+        if (this.isDrinkLocked) {
+            console.warn("Ignoring homeTheRobot while DrinkLock is enabled");
+            return;
+        }
         var request = {};
         this.homeTheRobotService!.callService(request, () => {
             console.log("Homing complete");
@@ -1568,12 +1618,16 @@ export class Robot extends React.Component {
             });
             return;
         }
+        if (this.isDrinkLocked) {
+            console.warn("Ignoring setTaskSpaceVelocity while DrinkLock is enabled");
+            return;
+        }
         if (this.isRunStopped || robotMode === ("runstopped" as any)) {
             console.warn("Ignoring setTaskSpaceVelocity while robot is runstopped");
             return;
         }
         await this.switchToVelocityMode();
-        if (this.isRunStopped || robotMode === ("runstopped" as any)) {
+        if (this.isDrinkLocked || this.isRunStopped || robotMode === ("runstopped" as any)) {
             return;
         }
         this.stopExecution();
@@ -1610,12 +1664,20 @@ export class Robot extends React.Component {
             });
             return;
         }
+        if (this.isDrinkLocked && isDrinkLockBlockedJoint(jointName)) {
+            console.warn(`Ignoring setJointVelocity for ${jointName} while DrinkLock is enabled`);
+            return;
+        }
         if (this.isRunStopped || robotMode === ("runstopped" as any)) {
             console.warn("Ignoring setJointVelocity while robot is runstopped");
             return;
         }
         await this.switchToVelocityMode();
-        if (this.isRunStopped || robotMode === ("runstopped" as any)) {
+        if (
+            (this.isDrinkLocked && isDrinkLockBlockedJoint(jointName)) ||
+            this.isRunStopped ||
+            robotMode === ("runstopped" as any)
+        ) {
             return;
         }
         this.stopExecution();
@@ -1690,16 +1752,17 @@ export class Robot extends React.Component {
 
 
     makePoseGoal(pose: RobotPose, minDuration: number = 0.5) {
-        const allJointNames = Object.keys(pose) as ValidJoints[];
+        const safePose = this.isDrinkLocked ? filterPoseForDrinkLock(pose) : pose;
+        const allJointNames = Object.keys(safePose) as ValidJoints[];
         if (allJointNames.length === 0) throw new Error("Pose object cannot be empty");
 
         let maxDuration = minDuration;
         const jointNames: ValidJoints[] = [];
         const jointPositions: number[] = [];
 
-        for (let key in pose) {
+        for (let key in safePose) {
             const jointName = key as ValidJoints;
-            let targetPos = pose[jointName]!;
+            let targetPos = safePose[jointName]!;
 
             try {
                 const currentPos = this.getJointValue(jointName);
@@ -1731,9 +1794,9 @@ export class Robot extends React.Component {
 
         if (jointNames.length === 0) {
             // Defensive fallback: if all joints are skipped, include the first one to avoid empty goal errors
-            const firstKey = Object.keys(pose)[0] as ValidJoints;
+            const firstKey = Object.keys(safePose)[0] as ValidJoints;
             jointNames.push(firstKey);
-            jointPositions.push(pose[firstKey]!);
+            jointPositions.push(safePose[firstKey]!);
         }
 
         // Safe nanosecond calculation
@@ -1773,17 +1836,20 @@ export class Robot extends React.Component {
     }
 
     makePoseGoals(poses: RobotPose[], minSegmentDuration: number = 0.5) {
-        if (!poses || poses.length === 0) {
+        const safePoses = this.isDrinkLocked
+            ? filterPosesForDrinkLock(poses)
+            : poses;
+        if (!safePoses || safePoses.length === 0) {
             throw new Error("Poses array cannot be empty");
         }
 
         // Standardize joint list using the union of keys or the first pose's keys
-        const jointNames = Object.keys(poses[0]) as ValidJoints[];
+        const jointNames = Object.keys(safePoses[0]) as ValidJoints[];
         const points: any[] = [];
         let cumulativeTime = 0.0;
 
         // keep track of cumulative duration for timestamps for each point
-        poses.forEach((pose, index) => {
+        safePoses.forEach((pose, index) => {
             let segmentDuration = minSegmentDuration;
             const jointPositions: number[] = [];
 
@@ -1920,8 +1986,26 @@ export class Robot extends React.Component {
             return;
         }
 
+        const effectivePose = this.isDrinkLocked
+            ? filterPoseForDrinkLock(pose)
+            : pose;
+        if (Object.keys(effectivePose).length === 0) {
+            console.warn("DrinkLock active: skipping executePoseGoal with only wrist/gripper joints");
+            this.playbackPosesResultCallback({
+                state: MovementState.Executing,
+                alert_type: "info",
+            });
+            setTimeout(() => {
+                this.playbackPosesResultCallback({
+                    state: MovementState.Success,
+                    alert_type: "info",
+                });
+            }, 300);
+            return;
+        }
+
         /// check if at goal already
-        if (this.isAlreadyAtPose(pose)) {
+        if (this.isAlreadyAtPose(effectivePose)) {
             console.log("Robot is already at target pose, skipping execution.");
             this.playbackPosesResultCallback({
                 state: MovementState.Executing,
@@ -1938,8 +2022,8 @@ export class Robot extends React.Component {
         console.log("executing pose goal");
 
         this.stopExecution();
-        this.poseGoal = this.makePoseGoal(pose, 1.5);
-        console.log("execute: ", pose);
+        this.poseGoal = this.makePoseGoal(effectivePose, 1.5);
+        console.log("execute: ", effectivePose);
         this.poseGoalID = this.trajectoryClient.sendGoal(
             this.poseGoal,
             (result) => {
@@ -2027,10 +2111,31 @@ export class Robot extends React.Component {
             return;
         }
 
+        const effectivePoses = this.isDrinkLocked
+            ? filterPosesForDrinkLock(poses)
+            : poses;
+
+        // If DrinkLock stripped every joint (e.g. a wrist/gripper-only recording),
+        // complete immediately without moving the robot so the playback UI finishes cleanly.
+        if (effectivePoses.length === 0) {
+            console.warn("DrinkLock active: skipping executePoseGoals with only wrist/gripper joints");
+            this.playbackPosesResultCallback({
+                state: MovementState.Executing,
+                alert_type: "info",
+            });
+            setTimeout(() => {
+                this.playbackPosesResultCallback({
+                    state: MovementState.Success,
+                    alert_type: "info",
+                });
+            }, 300);
+            return;
+        }
+
         // Check if robot is already at all target poses in the sequence.
         // For a multi-pose sequence, if the robot is only at the final pose but not the start,
         // it must not be skipped; it should move to poses[0] and execute the full sequence.
-        if (poses.length > 0 && poses.every((pose) => this.isAlreadyAtPose(pose))) {
+        if (effectivePoses.every((pose) => this.isAlreadyAtPose(pose))) {
             console.log("Robot is already at all target poses in sequence, skipping execution.");
             this.playbackPosesResultCallback({
                 state: MovementState.Executing,
@@ -2051,7 +2156,7 @@ export class Robot extends React.Component {
             this.poseGoalWatchdogTimerID = undefined;
         }
 
-        this.poseGoal = this.makePoseGoals(poses, 1.5);
+        this.poseGoal = this.makePoseGoals(effectivePoses, 1.5);
         this.playbackPosesResultCallback({
             state: MovementState.Executing,
             alert_type: "info",
@@ -2153,7 +2258,7 @@ export class Robot extends React.Component {
                 console.warn(
                     `Trajectory watchdog expired (${(cumulativeTime * 1.1).toFixed(2)}s). Evaluating robot pose...`
                 );
-                const finalPose = poses.length > 0 ? poses[poses.length - 1] : undefined;
+                const finalPose = effectivePoses.length > 0 ? effectivePoses[effectivePoses.length - 1] : undefined;
                 const isAtFinalPose = finalPose ? this.isAlreadyAtPose(finalPose) : false;
 
                 if (this.poseGoalID && this.trajectoryClient) {
@@ -2243,6 +2348,10 @@ export class Robot extends React.Component {
     }
 
     async executeIncrementalMove(jointName: ValidJoints, increment: number) {
+        if (this.isDrinkLocked && isDrinkLockBlockedJoint(jointName)) {
+            console.warn(`Ignoring executeIncrementalMove for ${jointName} while DrinkLock is enabled`);
+            return;
+        }
         if (this.isRunStopped || robotMode === ("runstopped" as any)) {
             console.warn("Ignoring executeIncrementalMove while robot is runstopped");
             return;
@@ -2250,11 +2359,12 @@ export class Robot extends React.Component {
         const stopSeq = this.trajectoryStopSeq;
         await this.switchToNavigationMode();
         if (
+            (this.isDrinkLocked && isDrinkLockBlockedJoint(jointName)) ||
             this.trajectoryStopSeq !== stopSeq ||
             this.isRunStopped ||
             robotMode === ("runstopped" as any)
         ) {
-            console.warn("Ignoring executeIncrementalMove after stop/runstop");
+            console.warn("Ignoring executeIncrementalMove after stop/runstop/DrinkLock");
             return;
         }
         // this.stopAutonomousClients();

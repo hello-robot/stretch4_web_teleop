@@ -59,6 +59,28 @@
     box-shadow: 0 0 40px 0 #008cea inset;
 }
 
+.scene-carousel-item.scene-carousel-item--drink-lock {
+    background-color: #030302;
+    color: #f3c18e;
+}
+
+.scene-carousel-item.scene-carousel-item--drink-lock .scene-carousel-item-icon {
+    color: #f3c18e;
+}
+
+.scene-carousel-item.scene-carousel-item--drink-lock .scene-carousel-item-icon img {
+    width: 30px;
+    height: 30px;
+    display: block;
+}
+
+.scene-carousel-item.scene-carousel-item--drink-lock-active {
+    border-color: rgba(243, 193, 142, 0.35);
+    background: #24190e;
+    color: #ffe7a9;
+    box-shadow: 0 0 32px 0 rgba(243, 193, 142, 0.45) inset;
+}
+
 .scene-carousel-item.status-loading,
 .scene-carousel-item.status-loading:disabled {
     opacity: 1;

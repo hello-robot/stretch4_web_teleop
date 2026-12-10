@@ -12,6 +12,8 @@ export type cmd =
     | RobotPoseCommand
     | ToggleCommand
     | GetRunStopCommand
+    | SetDrinkLockCommand
+    | GetDrinkLockCommand
     | GetOccupancyGrid
     | MoveBaseCommand
     | StopTrajectoryCommand
@@ -116,6 +118,17 @@ export interface ToggleCommand {
 
 export interface GetRunStopCommand {
     type: "getRunStop";
+}
+
+/** Toggle DrinkLock on the robot browser (hard failsafe for wrist + gripper). */
+export interface SetDrinkLockCommand {
+    type: "setDrinkLock";
+    toggle: boolean;
+}
+
+/** Query the robot browser's authoritative DrinkLock state. */
+export interface GetDrinkLockCommand {
+    type: "getDrinkLock";
 }
 
 export interface GetOccupancyGrid {
