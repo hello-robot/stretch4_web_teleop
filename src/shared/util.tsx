@@ -97,6 +97,7 @@ export type WebRTCMessage =
     | ModeMessage
     | IsHomedMessage
     | IsRunStoppedMessage
+    | IsDrinkLockedMessage
     | LeaseStatusMessage
     | StretchToolMessage
     | ActionStateMessage
@@ -178,6 +179,12 @@ export interface IsHomedMessage {
 
 export interface IsRunStoppedMessage {
     type: "isRunStopped";
+    enabled: boolean;
+}
+
+/** Robot -> operator report of the authoritative DrinkLock state. */
+export interface IsDrinkLockedMessage {
+    type: "isDrinkLocked";
     enabled: boolean;
 }
 

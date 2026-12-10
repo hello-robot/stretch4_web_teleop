@@ -617,6 +617,11 @@ button.button-playback {
     transition: var(--transition);
 }
 
+button.button-playback:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
 button.button-playback.visible,
 button.button-edit.visible {
     opacity: 1;

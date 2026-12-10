@@ -11,10 +11,15 @@
  *   - Distance and duration coercion for joint moves
  *   - executeStopMotionOnProvider (stops all motion)
  */
+import {
+    DRINK_LOCK_BLOCKED_VOICE_DETAIL,
+    isDrinkLockBlockedJoint,
+} from "shared/drinkLock";
 import { type ValidJoints } from "shared/util";
 import type { ButtonFunctionProvider } from "../function_providers/ButtonFunctionProvider";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
 import {
+    drinkLockFunctionProvider,
     flyingGripperFunctionProvider,
     movementRecorderFunctionProvider,
 } from "../index";
@@ -183,9 +188,24 @@ class JointMoveExecutor extends VoiceMoveExecutor {
             };
         }
 
+        const meta = JOINT_ACTION_MAP[action];
+
+        if (
+            drinkLockFunctionProvider.getDrinkLockState() &&
+            isDrinkLockBlockedJoint(meta.jointName)
+        ) {
+            JointMoveExecutor.emitVoiceMoveFeedback({
+                kind: "rejected",
+                reason: "drink_locked",
+            });
+            return {
+                ok: false,
+                detail: DRINK_LOCK_BLOCKED_VOICE_DETAIL,
+            };
+        }
+
         JointMoveExecutor.prepareUi();
 
-        const meta = JOINT_ACTION_MAP[action];
         const velocity = JointMoveExecutor.velocityForAction(meta, speed);
 
         // ── Distance-based path ───────────────────────────────────────────────
@@ -348,6 +368,14 @@ export function executeMacroOnProvider(
 
     if (!isVoiceMacroName(macroName)) {
         return { ok: false, detail: `Unknown macro: "${macroName}".`, ignored: true };
+    }
+
+    if (drinkLockFunctionProvider.getDrinkLockState()) {
+        VoiceMoveExecutor.emitFeedback({
+            kind: "rejected",
+            reason: "drink_locked",
+        });
+        return { ok: false, detail: DRINK_LOCK_BLOCKED_VOICE_DETAIL };
     }
 
     const pose = VOICE_MACROS[macroName];

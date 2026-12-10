@@ -46,7 +46,7 @@ const VoicePilotMicIcon = ({ active }: VoicePilotMicIconProps) => (
                     height={activeH}
                     rx={BAR_RX}
                     ry={BAR_RX}
-                    fill="#54BBFF"
+                    fill="hsl(var(--scene-menu-hue, 204), 100%, 66.5%)"
                     initial={false}
                     animate={
                         active

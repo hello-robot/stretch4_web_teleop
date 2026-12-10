@@ -30,6 +30,7 @@ import { createLoginHandler } from "../../home/tsx/utils";
 import { BatteryStateFunctionProvider } from "./function_providers/BatteryStateFunctionProvider";
 import { ButtonFunctionProvider } from "./function_providers/ButtonFunctionProvider";
 import { CameraSwitcherFunctionProvider } from "./function_providers/CameraSwitcherFunctionProvider";
+import { DrinkLockFunctionProvider } from "./function_providers/DrinkLockFunctionProvider";
 import { FlyingGripperFunctionProvider } from "./function_providers/FlyingGripperFunctionProvider";
 import { FunctionProvider } from "./function_providers/FunctionProvider";
 import { HomeTheRobotFunctionProvider } from "./function_providers/HomeTheRobotFunctionProvider";
@@ -146,6 +147,7 @@ export var buttonFunctionProvider = new ButtonFunctionProvider();
 export var flyingGripperFunctionProvider = new FlyingGripperFunctionProvider();
 
 export var runStopFunctionProvider = new RunStopFunctionProvider();
+export var drinkLockFunctionProvider = new DrinkLockFunctionProvider();
 export var batteryStateFunctionProvider =
     new BatteryStateFunctionProvider();
 export var mapFunctionProvider: MapFunctionProvider;
@@ -326,6 +328,9 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
         case "isRunStopped":
             remoteRobot.sensors.setRunStopState(message.enabled);
             break;
+        case "isDrinkLocked":
+            remoteRobot.sensors.setDrinkLockState(message.enabled);
+            break;
         case "leaseStatus":
             remoteRobot.sensors.setLeaseStatus(message.holder, message.isDriverHolding);
             break;
@@ -433,6 +438,7 @@ function configureRemoteRobot() {
     resetOccupancyGrid();
     remoteRobot.getStretchTool("getStretchTool");
     remoteRobot.getRunStop("getRunStop");
+    remoteRobot.getDrinkLock();
     // @flag voice_control_interface
     remoteRobot.getVoiceCapability();
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
@@ -461,6 +467,19 @@ function configureRemoteRobot() {
                 stopAllRobotMovement(false);
             }
             runStopFunctionProvider.updateRunStopState(enabled);
+        }
+    );
+    drinkLockFunctionProvider.setOnDrinkLockEngagedCallback(() => {
+        FunctionProvider.stopAllActions(true);
+        movementRecorderFunctionProvider?.cancelPlayback();
+    });
+    remoteRobot.sensors.setDrinkLockFunctionProviderCallback(
+        (enabled: boolean) => {
+            if (enabled) {
+                FunctionProvider.stopAllActions(true);
+                movementRecorderFunctionProvider?.cancelPlayback();
+            }
+            drinkLockFunctionProvider.updateDrinkLockState(enabled);
         }
     );
     remoteRobot.sensors.setLeaseStatusFunctionProviderCallback(

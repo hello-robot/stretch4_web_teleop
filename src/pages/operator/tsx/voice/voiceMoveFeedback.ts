@@ -23,7 +23,13 @@ export type VoiceMoveFeedback =
     | { kind: "stop"; hadMotion: boolean }
     | {
         kind: "rejected";
-        reason: "busy" | "disconnected" | "duplicate" | "invalid" | "no_repeat";
+        reason:
+            | "busy"
+            | "disconnected"
+            | "duplicate"
+            | "invalid"
+            | "no_repeat"
+            | "drink_locked";
     };
 
 const ACTION_LABELS: Record<
@@ -130,6 +136,7 @@ export function voiceMoveFeedbackToToast(
                     };
                 case "no_repeat":
                     return { type: "info", message: "There isn't a movement to repeat" };
+                case "drink_locked":
                 case "invalid":
                     return null;
             }

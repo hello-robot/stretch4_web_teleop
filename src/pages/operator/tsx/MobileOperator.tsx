@@ -12,6 +12,7 @@ import {
 } from "shared/util";
 import {
     buttonFunctionProvider,
+    drinkLockFunctionProvider,
     homeTheRobotFunctionProvider,
     movementRecorderFunctionProvider,
     runStopFunctionProvider,
@@ -53,10 +54,12 @@ import { useExclusiveModal } from "./react_hooks/useExclusiveModal";
 import type {
     ControlAutoNavAction,
     ControlAutoNavResult,
+    DrinkLockAction,
     FlyingGripperModeAction,
     LoadAutoNavLocationResult,
     MainMenuAction,
     SavedLocationsModalAction,
+    SetDrinkLockResult,
     SetFlyingGripperModeResult,
     SetMainMenuResult,
     SetSavedLocationsModalResult,
@@ -105,6 +108,8 @@ export const MobileOperator = (props: {
     const [robotIsHomed, robotIsHomedSet] = useState<boolean>(true);
     // Track runstop state in local React state
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
+    // Track DrinkLock state in local React state
+    const [isDrinkLocked, isDrinkLockedSet] = useState<boolean>(false);
     // Track tool metadata in local React state so MobileOperator (and its
     // descendants, e.g. ButtonPad) re-render when the attached tool changes
     const [toolMetadata, toolMetadataSet] = useState<ToolMetadata | undefined>(
@@ -124,6 +129,13 @@ export const MobileOperator = (props: {
     React.useEffect(() => {
         return runStopFunctionProvider.setRunStopStateChangeCallback(
             isRunStoppedSet
+        );
+    }, []);
+
+    // When DrinkLock state changes, update local React state `isDrinkLocked`
+    React.useEffect(() => {
+        return drinkLockFunctionProvider.setDrinkLockStateChangeCallback(
+            isDrinkLockedSet
         );
     }, []);
 
@@ -193,6 +205,12 @@ export const MobileOperator = (props: {
     const handleSetFlyingGripperMode = React.useCallback(
         (action: FlyingGripperModeAction): SetFlyingGripperModeResult => {
             if (action === "open") {
+                if (drinkLockFunctionProvider.getDrinkLockState()) {
+                    return {
+                        ok: false,
+                        detail: "DrinkLock is enabled. Unlock DrinkLock in Main Menu to use Flying Gripper.",
+                    };
+                }
                 if (sceneSelectedRef.current !== "pilot-mode" || swipeableViewsIdx !== 0) {
                     swipeableViewsIdxSet(0);
                     setSceneSelected("pilot-mode");
@@ -211,6 +229,34 @@ export const MobileOperator = (props: {
             }
         },
         [setFlyingGripper, swipeableViewsIdx],
+    );
+
+    // Engaging DrinkLock exits Flying Gripper so task-space motion cannot stay active.
+    React.useEffect(() => {
+        if (isDrinkLocked && isFlyingGripper) {
+            setFlyingGripper(false);
+        }
+    }, [isDrinkLocked, isFlyingGripper, setFlyingGripper]);
+
+    const handleSetDrinkLock = React.useCallback(
+        (action: DrinkLockAction): SetDrinkLockResult => {
+            if (!FunctionProvider.robotIsConnected()) {
+                return {
+                    ok: false,
+                    detail: "Robot is disconnected; cannot change DrinkLock.",
+                };
+            }
+            const nextEnabled = action === "on";
+            drinkLockFunctionProvider.setDrinkLock(nextEnabled);
+            return {
+                ok: true,
+                enabled: nextEnabled,
+                detail: nextEnabled
+                    ? "DrinkLock enabled."
+                    : "DrinkLock unlocked.",
+            };
+        },
+        [],
     );
 
     // Leaving Pilot (scene or slide) stops any active motion and drops flying
@@ -497,6 +543,7 @@ export const MobileOperator = (props: {
         toolMetadata: toolMetadata,
         robotIsHomed: robotIsHomed,
         isRunStopped: isRunStopped,
+        isDrinkLocked: isDrinkLocked,
         playbackPosesState: playbackPosesState,
         idxFixedRecordingPlaying: idxFixedRecordingPlaying,
         idxFixedRecordingPlayingSet: idxFixedRecordingPlayingSet,
@@ -575,12 +622,14 @@ export const MobileOperator = (props: {
                         onSaveSelectedGoal={handleSaveSelectedGoal}
                         onSetFlyingGripperMode={handleSetFlyingGripperMode}
                         isFlyingGripperActive={isFlyingGripper}
+                        onSetDrinkLock={handleSetDrinkLock}
                     />
                 </React.Suspense>
             ) : null}
             <HomingBanner
                 robotIsHomed={robotIsHomed}
                 isRunStopped={isRunStopped}
+                isDrinkLocked={isDrinkLocked}
                 homingBannerDismissedSet={homingBannerDismissedSet}
             />
             <div id="mobile-operator-body">
@@ -674,6 +723,7 @@ export const MobileOperator = (props: {
                             isGripperCamLargeSet={isGripperCamLargeSet}
                             homingBannerDismissed={homingBannerDismissed}
                             isFlyingGripper={isFlyingGripper}
+                            isDrinkLocked={isDrinkLocked}
                             onEnterFlyingGripper={enterFlyingGripper}
                         />
                     </div>

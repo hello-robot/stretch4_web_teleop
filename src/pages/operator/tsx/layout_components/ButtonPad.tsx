@@ -22,6 +22,7 @@ import {
     ButtonFunctions,
     ButtonPadButton,
     ButtonState,
+    DRINK_LOCK_DISABLED_BUTTONS,
 } from "../function_providers/ButtonFunctionProvider";
 import DirectionalPad from "../static_components/DirectionalPad";
 import {
@@ -312,8 +313,16 @@ const DirectionalButton = (props: DirectionalButtonProps) => {
     const toolMetadata: ToolMetadata | undefined = props.sharedState.toolMetadata;
     const gripperDisabled = isGripperBtn && toolMetadata?.isActuated === false;
     const isRunStopped = Boolean(props.sharedState.isRunStopped);
+    const disabledDueToDrinkLock =
+        Boolean(props.sharedState.isDrinkLocked) &&
+        DRINK_LOCK_DISABLED_BUTTONS.has(props.funct);
 
-    const isDisabled = props.sharedState.customizing || disabledDueToNotHomed || gripperDisabled || isRunStopped;
+    const isDisabled =
+        props.sharedState.customizing ||
+        disabledDueToNotHomed ||
+        gripperDisabled ||
+        isRunStopped ||
+        disabledDueToDrinkLock;
 
     const clickProps = isDisabled
         ? {}
@@ -594,8 +603,16 @@ const SingleButton = (props: SingleButtonProps) => {
     const toolMetadata: ToolMetadata | undefined = props.sharedState.toolMetadata;
     const gripperDisabled = isGripperBtn && toolMetadata?.isActuated === false;
     const isRunStopped = Boolean(props.sharedState.isRunStopped);
+    const disabledDueToDrinkLock =
+        Boolean(props.sharedState.isDrinkLocked) &&
+        DRINK_LOCK_DISABLED_BUTTONS.has(props.funct);
 
-    const isDisabled = props.sharedState.customizing || disabledDueToNotHomed || gripperDisabled || isRunStopped;
+    const isDisabled =
+        props.sharedState.customizing ||
+        disabledDueToNotHomed ||
+        gripperDisabled ||
+        isRunStopped ||
+        disabledDueToDrinkLock;
 
     const clickProps = isDisabled
         ? {}
