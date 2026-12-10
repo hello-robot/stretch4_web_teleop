@@ -412,7 +412,11 @@ def generate_launch_description():
                 "input_cmd_vel_topic": "/teleop/cmd_vel",
                 "output_cmd_vel_topic": downstream_base_topic,
                 "bypass_output_cmd_vel_topic": PythonExpression(
-                    ["'/cmd_vel' if '", downstream_base_topic, "' == '/cmd_vel_nav' else ''"]
+                    [
+                        "'/cmd_vel' if '",
+                        downstream_base_topic,
+                        "' == '/cmd_vel_nav' else ''",
+                    ]
                 ),
                 "input_cmd_vel_nav_topic": "/cmd_vel_nav_raw",
                 "output_cmd_vel_nav_topic": "/cmd_vel_nav",
