@@ -1,4 +1,5 @@
 import {
+    CollisionMonitorFeedback,
     JOINT_INCREMENTS,
     SpeedProfile,
     ValidJoints,
@@ -62,7 +63,30 @@ export enum ButtonState {
     Active = "active",
     Collision = "collision",
     Limit = "limit",
+    CollisionMonitorSlowed = "collision-monitor-slowed",
+    CollisionMonitorBlocked = "collision-monitor-blocked",
 }
+
+/** Base drive buttons, the only ones collision monitor feedback applies to. */
+const BASE_DRIVE_BUTTONS = new Set<ButtonPadButton>([
+    ButtonPadButton.OmniForward,
+    ButtonPadButton.OmniBackward,
+    ButtonPadButton.StrafeLeft,
+    ButtonPadButton.StrafeRight,
+    ButtonPadButton.BaseForward,
+    ButtonPadButton.BaseReverse,
+    ButtonPadButton.BaseRotateRight,
+    ButtonPadButton.BaseRotateLeft,
+]);
+
+/** Shortest time collision monitor feedback stays up, so a quick tap still shows it. */
+const COLLISION_MONITOR_FEEDBACK_MIN_MS = 800;
+
+/**
+ * After a press has been released, feedback arriving later than this no longer
+ * belongs to it.
+ */
+const COLLISION_MONITOR_FEEDBACK_WINDOW_MS = 1500;
 
 /** Mapping from each type of button pad button to the state for that button */
 export type ButtonStateMap = Map<ButtonPadButton, ButtonState>;
@@ -83,12 +107,124 @@ export class ButtonFunctionProvider extends FunctionProvider {
     private operatorCallback?: (buttonStateMap: ButtonStateMap) => void =
         undefined;
 
+    /** Drive button last pressed, and when, so robot feedback can find it. */
+    private lastDriveButton?: ButtonPadButton;
+    private lastDrivePressAt = 0;
+
+    /** Collision monitor feedback shown on one drive button. */
+    private collisionMonitorFeedback?: {
+        button: ButtonPadButton;
+        state:
+            | ButtonState.CollisionMonitorSlowed
+            | ButtonState.CollisionMonitorBlocked;
+        shownAt: number;
+    };
+    private collisionMonitorFeedbackClearTimer?: ReturnType<typeof setTimeout>;
+
     constructor() {
         super();
         this.provideFunctions = this.provideFunctions.bind(this);
         this.updateJointStates = this.updateJointStates.bind(this);
         this.setButtonActiveState = this.setButtonActiveState.bind(this);
         this.setButtonInactiveState = this.setButtonInactiveState.bind(this);
+        this.updateCollisionMonitorFeedback =
+            this.updateCollisionMonitorFeedback.bind(this);
+    }
+
+    /**
+     * Shows what the collision monitor did to the latest base drive command on the
+     * drive button that sent it: amber while slowed, red when blocked.
+     *
+     * Args:
+     *     status: The robot's report for the current drive command.
+     */
+    public updateCollisionMonitorFeedback(status: CollisionMonitorFeedback) {
+        if (status === "clear") {
+            if (!this.collisionMonitorFeedback) return;
+            const remaining =
+                this.collisionMonitorFeedback.shownAt +
+                COLLISION_MONITOR_FEEDBACK_MIN_MS -
+                Date.now();
+            if (remaining <= 0) {
+                this.clearCollisionMonitorFeedback();
+            } else {
+                clearTimeout(this.collisionMonitorFeedbackClearTimer);
+                this.collisionMonitorFeedbackClearTimer = setTimeout(
+                    () => this.clearCollisionMonitorFeedback(),
+                    remaining
+                );
+            }
+            return;
+        }
+
+        const button = this.lastDriveButton;
+        if (!button) return;
+        const isRecent =
+            this.isVelocityHeartbeatActive() ||
+            Date.now() - this.lastDrivePressAt <=
+                COLLISION_MONITOR_FEEDBACK_WINDOW_MS;
+        if (!isRecent) return;
+
+        clearTimeout(this.collisionMonitorFeedbackClearTimer);
+        this.collisionMonitorFeedbackClearTimer = undefined;
+        const state =
+            status === "blocked"
+                ? ButtonState.CollisionMonitorBlocked
+                : ButtonState.CollisionMonitorSlowed;
+        if (
+            this.collisionMonitorFeedback?.button === button &&
+            this.collisionMonitorFeedback.state === state
+        ) {
+            return;
+        }
+        this.collisionMonitorFeedback = { button, state, shownAt: Date.now() };
+        this.notifyOperator();
+    }
+
+    /**
+     * Records a drive button press; feedback on a different button is stale.
+     *
+     * Args:
+     *     button: The drive button that started moving the base.
+     */
+    private noteDrivePress(button: ButtonPadButton) {
+        this.lastDriveButton = button;
+        this.lastDrivePressAt = Date.now();
+        if (
+            this.collisionMonitorFeedback &&
+            this.collisionMonitorFeedback.button !== button
+        ) {
+            this.clearCollisionMonitorFeedback();
+        }
+    }
+
+    /** Removes any collision monitor feedback and tells the operator. */
+    private clearCollisionMonitorFeedback() {
+        clearTimeout(this.collisionMonitorFeedbackClearTimer);
+        this.collisionMonitorFeedbackClearTimer = undefined;
+        if (!this.collisionMonitorFeedback) return;
+        this.collisionMonitorFeedback = undefined;
+        this.notifyOperator();
+    }
+
+    /** Sends the button states, with any collision monitor feedback overlaid, to the operator. */
+    private notifyOperator() {
+        if (!this.operatorCallback) return;
+        const feedback = this.collisionMonitorFeedback;
+        const baseState = feedback
+            ? this.buttonStateMap.get(feedback.button)
+            : undefined;
+        if (
+            !feedback ||
+            baseState === ButtonState.Collision ||
+            baseState === ButtonState.Limit
+        ) {
+            this.operatorCallback(this.buttonStateMap);
+            return;
+        }
+        const merged = new Map(this.buttonStateMap);
+        merged.set(feedback.button, feedback.state);
+        this.operatorCallback(merged);
     }
 
     /**
@@ -172,7 +308,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
             this.stopCurrentAction(true);
         }
 
-        if (this.operatorCallback) this.operatorCallback(this.buttonStateMap);
+        this.notifyOperator();
     }
 
     /**
@@ -203,7 +339,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
             return;
 
         this.buttonStateMap.set(buttonType, ButtonState.Active);
-        if (this.operatorCallback) this.operatorCallback(this.buttonStateMap);
+        this.notifyOperator();
     }
 
     /**
@@ -223,7 +359,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
             return;
 
         this.buttonStateMap.set(buttonType, ButtonState.Inactive);
-        if (this.operatorCallback) this.operatorCallback(this.buttonStateMap);
+        this.notifyOperator();
     }
 
     /**
@@ -253,9 +389,29 @@ export class ButtonFunctionProvider extends FunctionProvider {
             }
         });
 
-        if (changed && this.operatorCallback) {
-            this.operatorCallback(this.buttonStateMap);
-        }
+        if (changed) this.notifyOperator();
+    }
+
+    /**
+     * Wraps a button's action so drive buttons record their press for collision
+     * monitor feedback.
+     *
+     * Args:
+     *     button: The button the action belongs to.
+     *     action: The action to run on press.
+     *
+     * Returns:
+     *     The action, recording the press first when the button drives the base.
+     */
+    private trackDrivePress(
+        button: ButtonPadButton,
+        action: () => void
+    ): () => void {
+        if (!BASE_DRIVE_BUTTONS.has(button)) return action;
+        return () => {
+            this.noteDrivePress(button);
+            action();
+        };
     }
 
     /**
@@ -386,6 +542,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
                             this.incrementalJointMove(jointName, increment);
                         break;
                 }
+                action = this.trackDrivePress(buttonPadFunction, action);
                 return {
                     onClick: () => {
                         if (isAtLimitOrCollision()) return;
@@ -433,6 +590,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
                             this.continuousJointMovement(jointName, velocity);
                         break;
                 }
+                action = this.trackDrivePress(buttonPadFunction, action);
 
                 return FunctionProvider.actionMode ===
                     ActionModeType.PressAndHold

@@ -4,6 +4,7 @@ import {
     CameraPerspectiveCommand,
     cmd,
     DriveCommand,
+    GetCollisionAvoidanceCommand,
     GetMaxEeSpeed,
     GetOccupancyGrid,
     GetRunStopCommand,
@@ -16,6 +17,7 @@ import {
     RequestVoiceTokenCommand,
     RobotPoseCommand,
     SeedLocalizationCommand,
+    SetCollisionAvoidanceCommand,
     SetInitialPoseCommand,
     SetJointVelocityCommand,
     setRobotModeCommand,
@@ -270,6 +272,26 @@ export class RemoteRobot extends React.Component<{}, any> {
      */
     getMaxEeSpeed() {
         let cmd: GetMaxEeSpeed = { type: "getMaxEeSpeed" };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Turn Pilot's collision avoidance on or off. The robot answers with a
+     * collisionAvoidance message carrying the state it actually applied.
+     */
+    setCollisionAvoidance(enabled: boolean) {
+        let cmd: SetCollisionAvoidanceCommand = {
+            type: "setCollisionAvoidance",
+            enabled: enabled,
+        };
+        this.robotChannel(cmd);
+    }
+
+    /** Ask the robot to report Pilot's collision avoidance state. */
+    getCollisionAvoidance() {
+        let cmd: GetCollisionAvoidanceCommand = {
+            type: "getCollisionAvoidance",
+        };
         this.robotChannel(cmd);
     }
 

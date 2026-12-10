@@ -104,6 +104,8 @@ export type WebRTCMessage =
     | VoiceCapabilityMessage
     | VoiceTokenMessage
     | MaxEeSpeedMessage
+    | CollisionAvoidanceMessage
+    | CollisionMonitorFeedbackMessage
     | cmd;
 
 /**
@@ -129,6 +131,34 @@ export interface ParameterEvent extends Message {
 export interface MaxEeSpeedMessage {
     type: "maxEeSpeed";
     maxEeSpeed: number;
+}
+
+/**
+ * Robot -> operator report of Pilot's collision avoidance.
+ *
+ * enabled: teleop base commands go through the collision monitor.
+ * collisionMonitorActive: the collision monitor is running, so turning collision
+ *     avoidance off has an effect.
+ */
+export interface CollisionAvoidanceMessage {
+    type: "collisionAvoidance";
+    enabled: boolean;
+    collisionMonitorActive: boolean;
+}
+
+/** What the collision monitor did to the operator's latest base drive command. */
+export type CollisionMonitorFeedback = "clear" | "slowed" | "blocked";
+
+/** Robot -> operator report, sent on change, of collision monitor feedback. */
+export interface CollisionMonitorFeedbackMessage {
+    type: "collisionMonitorFeedback";
+    status: CollisionMonitorFeedback;
+}
+
+/** geometry_msgs/Twist, as delivered over rosbridge; only the fields this interface reads. */
+export interface ROSTwist {
+    linear?: { x?: number; y?: number; z?: number };
+    angular?: { x?: number; y?: number; z?: number };
 }
 
 /** Robot -> operator reply to getVoiceCapability. */

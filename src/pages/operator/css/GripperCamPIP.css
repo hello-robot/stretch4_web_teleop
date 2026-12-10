@@ -31,6 +31,14 @@
     translate: -50% 0;
     transform: translate(0%, 0);
     transition: transform 300ms ease-out;
+    /* The wrapper spans the whole top of the video; let taps on its empty area reach
+       what is underneath. */
+    pointer-events: none;
+}
+
+.gripper-cam-pip-wrapper .gripper-cam-frame,
+.gripper-cam-pip-wrapper .button-grippercampip-wrapper > button {
+    pointer-events: auto;
 }
 
 /* Overwrite `transform` rule when .hidden */
@@ -141,6 +149,10 @@
 /* Hide/size chrome has no meaning while the hero view is up */
 .gripper-cam-pip-wrapper.flying .button-grippercampip-wrapper {
     opacity: 0;
+    pointer-events: none;
+}
+
+.gripper-cam-pip-wrapper.flying .button-grippercampip-wrapper > button {
     pointer-events: none;
 }
 
