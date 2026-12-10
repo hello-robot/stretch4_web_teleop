@@ -150,7 +150,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
     color: #f3c18e;
     font-size: 14px;
     font-weight: 700;
@@ -161,10 +160,14 @@
 .footer-global
     .scene-menu-button-container
     .scene-menu-button__drink-lock-icon {
+    position: absolute;
+    left: calc(100% + 4px);
+    top: 50%;
+    transform: translateY(-50%);
     width: 13px;
     height: 14px;
     display: block;
-    flex-shrink: 0;
+    pointer-events: none;
 }
 
 .footer-global .scene-menu-button-container .scene-menu-button__label {
@@ -177,14 +180,19 @@
 }
 
 .footer-global .scene-menu-button-container .voice-pilot-mic-icon-wrap {
+    position: absolute;
+    right: calc(100% + 4px);
+    top: 0;
+    bottom: 0;
+    margin: auto 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
     width: 14px;
-    margin-right: 4px;
-    transform-origin: left center;
+    height: 14px;
+    transform-origin: right center;
     will-change: transform, opacity;
+    pointer-events: none;
 }
 
 .footer-global .scene-menu-button-container .voice-pilot-mic-icon {
