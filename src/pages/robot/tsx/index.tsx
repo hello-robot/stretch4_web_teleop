@@ -283,7 +283,6 @@ function forwardCollisionAvoidance(
     enabled: boolean,
     collisionMonitorActive: boolean
 ) {
-    
     if (!connection) return;
 
     connection.sendData({
