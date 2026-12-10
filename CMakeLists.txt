@@ -31,6 +31,7 @@ install(PROGRAMS
   nodes/compressed_image_visualizer.py
   nodes/configure_video_streams.py
   nodes/shutdown_robot_node.py
+  nodes/web_teleop_settings_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

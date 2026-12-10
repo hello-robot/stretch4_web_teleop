@@ -35,6 +35,7 @@ import {
     updateJointIncrements,
     ValidJoints,
     VideoProps,
+    WEB_TELEOP_SETTINGS_NODE,
 } from "shared/util";
 import {
     RobotPose,
@@ -177,6 +178,11 @@ export class Robot extends React.Component {
     private collisionAvoidanceEnabled = true;
     /** velocity_limiter's SetParameters service; undefined when the limiter is off. */
     private limiterSetParametersService?: Service;
+    /** Where collision_avoidance is stored: the launch sets it, toggles update it. */
+    private settingsGetParametersService?: Service;
+    private settingsSetParametersService?: Service;
+    /** Ignores a collision_avoidance read after a newer read or toggle. */
+    private collisionAvoidanceRequestId = 0;
     private collisionMonitorGetParametersService?: Service;
     /** The collision monitor's output (cmd_vel_out_topic); subscribed while it is active. */
     private collisionMonitorOutputTopic?: Topic;
@@ -466,8 +472,7 @@ export class Robot extends React.Component {
 
         this.createCmdVelTopics();
         this.startCollisionMonitorPoll();
-        // The limiter outlives this page; clear any bypass a previous session left on.
-        this.applyCollisionAvoidance(this.collisionAvoidanceEnabled);
+        this.readCollisionAvoidance();
         this.subscribeToCollisionMonitorFeedback();
         this.createJointVelTopic();
         this.createEeCmdVelTopic();
@@ -1165,6 +1170,16 @@ export class Robot extends React.Component {
             name: "/collision_monitor/get_parameters",
             serviceType: "rcl_interfaces/srv/GetParameters",
         });
+        this.settingsGetParametersService = new Service({
+            ros: this.ros,
+            name: `/${WEB_TELEOP_SETTINGS_NODE}/get_parameters`,
+            serviceType: "rcl_interfaces/srv/GetParameters",
+        });
+        this.settingsSetParametersService = new Service({
+            ros: this.ros,
+            name: `/${WEB_TELEOP_SETTINGS_NODE}/set_parameters`,
+            serviceType: "rcl_interfaces/srv/SetParameters",
+        });
     }
 
     /** Drive publisher for base commands (filtered by velocity_limiter when enabled, else dynamic collision monitor routing). */
@@ -1178,7 +1193,8 @@ export class Robot extends React.Component {
     }
 
     /**
-     * Turn Pilot's collision avoidance on or off.
+     * Turn Pilot's collision avoidance on or off, then store it so a robot page reload
+     * keeps it.
      *
      * Args:
      *     enabled: True to route teleop base commands through the collision monitor.
@@ -1191,7 +1207,49 @@ export class Robot extends React.Component {
             );
             return;
         }
-        this.applyCollisionAvoidance(enabled);
+        // A read still in flight must not undo this.
+        this.collisionAvoidanceRequestId++;
+        this.applyCollisionAvoidance(enabled, () => {
+            this.setBoolParameter(
+                this.settingsSetParametersService,
+                "collision_avoidance",
+                enabled
+            );
+        });
+    }
+
+    /**
+     * Apply the stored collision_avoidance, which the launch sets. Without an answer,
+     * apply the current state, which also clears any limiter bypass a previous session
+     * left on.
+     */
+    private readCollisionAvoidance() {
+        const requestId = ++this.collisionAvoidanceRequestId;
+        const apply = (enabled: boolean) => {
+            if (requestId !== this.collisionAvoidanceRequestId) return;
+            this.applyCollisionAvoidance(enabled);
+        };
+        if (!this.settingsGetParametersService) {
+            apply(this.collisionAvoidanceEnabled);
+            return;
+        }
+        this.settingsGetParametersService.callService(
+            { names: ["collision_avoidance"] },
+            (response: {
+                values?: { type?: number; bool_value?: boolean }[];
+            }) => {
+                const value = response?.values?.[0];
+                apply(
+                    value?.type === PARAMETER_BOOL
+                        ? !!value.bool_value
+                        : this.collisionAvoidanceEnabled
+                );
+            },
+            (error: string) => {
+                console.warn("Could not read collision avoidance:", error);
+                apply(this.collisionAvoidanceEnabled);
+            }
+        );
     }
 
     /**
@@ -1201,11 +1259,13 @@ export class Robot extends React.Component {
      *
      * Args:
      *     enabled: True to route teleop base commands through the collision monitor.
+     *     onApplied: Called once the new state is in effect.
      */
-    private applyCollisionAvoidance(enabled: boolean) {
+    private applyCollisionAvoidance(enabled: boolean, onApplied?: () => void) {
         const adopt = () => {
             this.collisionAvoidanceEnabled = enabled;
             this.reportCollisionAvoidance();
+            onApplied?.();
         };
         if (!this.limiterSetParametersService) {
             adopt();
@@ -2790,8 +2850,8 @@ export class Robot extends React.Component {
         if (active === this.collisionMonitorActive) return;
         this.collisionMonitorActive = active;
         if (active) {
-            // The limiter may not have been up at ROS connect.
-            this.applyCollisionAvoidance(this.collisionAvoidanceEnabled);
+            // The settings node or limiter may not have been up at ROS connect.
+            this.readCollisionAvoidance();
             this.subscribeToCollisionMonitorOutput();
         } else {
             this.unsubscribeFromCollisionMonitorOutput();
