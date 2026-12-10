@@ -54,10 +54,12 @@ import { useExclusiveModal } from "./react_hooks/useExclusiveModal";
 import type {
     ControlAutoNavAction,
     ControlAutoNavResult,
+    DrinkLockAction,
     FlyingGripperModeAction,
     LoadAutoNavLocationResult,
     MainMenuAction,
     SavedLocationsModalAction,
+    SetDrinkLockResult,
     SetFlyingGripperModeResult,
     SetMainMenuResult,
     SetSavedLocationsModalResult,
@@ -235,6 +237,27 @@ export const MobileOperator = (props: {
             setFlyingGripper(false);
         }
     }, [isDrinkLocked, isFlyingGripper, setFlyingGripper]);
+
+    const handleSetDrinkLock = React.useCallback(
+        (action: DrinkLockAction): SetDrinkLockResult => {
+            if (!FunctionProvider.robotIsConnected()) {
+                return {
+                    ok: false,
+                    detail: "Robot is disconnected; cannot change DrinkLock.",
+                };
+            }
+            const nextEnabled = action === "on";
+            drinkLockFunctionProvider.setDrinkLock(nextEnabled);
+            return {
+                ok: true,
+                enabled: nextEnabled,
+                detail: nextEnabled
+                    ? "DrinkLock enabled."
+                    : "DrinkLock unlocked.",
+            };
+        },
+        [],
+    );
 
     // Leaving Pilot (scene or slide) stops any active motion and drops flying
     // gripper so AutoNav never sits on top of it.
@@ -599,6 +622,7 @@ export const MobileOperator = (props: {
                         onSaveSelectedGoal={handleSaveSelectedGoal}
                         onSetFlyingGripperMode={handleSetFlyingGripperMode}
                         isFlyingGripperActive={isFlyingGripper}
+                        onSetDrinkLock={handleSetDrinkLock}
                     />
                 </React.Suspense>
             ) : null}

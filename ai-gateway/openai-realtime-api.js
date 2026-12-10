@@ -47,12 +47,14 @@ const {
     PIN_POSE,
     EXECUTE_FLYING_GRIPPER_MOVE,
     SET_FLYING_GRIPPER_MODE,
+    SET_DRINK_LOCK,
     VOICE_MACRO_NAMES,
     VOICE_SCENE_NAMES,
     SAVED_LOCATIONS_MODAL_ACTIONS,
     MAIN_MENU_ACTIONS,
     SAVED_POSES_MODAL_ACTIONS,
     FLYING_GRIPPER_MODE_ACTIONS,
+    DRINK_LOCK_ACTIONS,
     AUTONAV_NAV_ACTIONS,
     PIN_POSE_ACTIONS,
     FLYING_GRIPPER_MOVE_ACTIONS,
@@ -223,6 +225,12 @@ function buildRealtimeVoiceSessionPayload() {
                 `For flying gripper translations, "fly forwards" / "fly forward" → \`action="forward"\`, "fly backwards" / "fly back" → \`action="backward"\`, "fly left" → \`action="left"\`, "fly right" → \`action="right"\`, "fly up" → \`action="up"\`, "fly down" → \`action="down"\`.`,
                 `Flying gripper translations support speed (slow, medium, fast) and distance (in meters or centimeters, e.g. "fly forward 10cm" → distance_m=0.1, "fly up 0.2m" → distance_m=0.2) or duration (e.g. "fly down for 2 seconds" → duration_ms=2000). Default is 1000ms at medium speed if neither distance nor duration is given.`,
                 `For roll, pitch, and yaw wrist adjustments, use direct wrist commands with \`${EXECUTE_JOINT_MOVE}\`: "roll left" / "roll right" → wrist_roll_left / wrist_roll_right; "tilt up" / "tilt down" → wrist_pitch_up / wrist_pitch_down; "turn left" / "turn right" → wrist_yaw_in / wrist_yaw_out. (Note: these currently operate in robot joint coordinates and may later be mapped to the camera frame).`,
+
+                // ── DrinkLock ──────────────────────────────────────────────────────────────────────────────
+                `DrinkLock locks the wrist (yaw, pitch, roll) and gripper so the robot can safely hold a drink while still allowing the arm to extend, retract, lift, and lower.`,
+                `ONLY call tool \`${SET_DRINK_LOCK}\` when the user explicitly mentions "DrinkLock" / "drink lock" / "drink-lock". NEVER call it for bare "lock", "unlock", "turn on", or "turn off".`,
+                `\`action="on"\`: Phrases: "Turn on DrinkLock", "Enable DrinkLock", "Activate DrinkLock", "Lock DrinkLock".`,
+                `\`action="off"\`: Phrases: "Turn off DrinkLock", "Disable DrinkLock", "Deactivate DrinkLock", "Unlock DrinkLock".`,
             ].join(" "),
             tools: [
                 {
@@ -634,6 +642,25 @@ function buildRealtimeVoiceSessionPayload() {
                                 enum: FLYING_GRIPPER_MODE_ACTIONS,
                                 description:
                                     "Whether to open or close the flying gripper overlay.",
+                            },
+                        },
+                        required: ["action"],
+                        additionalProperties: false,
+                    },
+                },
+                {
+                    type: "function",
+                    name: SET_DRINK_LOCK,
+                    description:
+                        "Turn DrinkLock on or off (locks or unlocks wrist and gripper joints). ONLY use when the user explicitly says 'DrinkLock' / 'drink lock', e.g. 'Turn on DrinkLock', 'Turn off DrinkLock', or 'Unlock DrinkLock'.",
+                    parameters: {
+                        type: "object",
+                        properties: {
+                            action: {
+                                type: "string",
+                                enum: DRINK_LOCK_ACTIONS,
+                                description:
+                                    "Whether to turn DrinkLock on (lock wrist and gripper) or off (unlock).",
                             },
                         },
                         required: ["action"],

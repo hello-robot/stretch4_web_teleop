@@ -101,6 +101,9 @@ const EXECUTE_FLYING_GRIPPER_MOVE = "execute_flying_gripper_move";
 /** Open or close the flying gripper overlay on the Pilot screen. */
 const SET_FLYING_GRIPPER_MODE = "set_flying_gripper_mode";
 
+/** Turn DrinkLock on or off (locks/unlocks wrist and gripper joints). */
+const SET_DRINK_LOCK = "set_drink_lock";
+
 /** Names of available macros (matches voiceMacros.ts on the client). */
 const VOICE_MACRO_NAMES = ["center_wrist", "stow_wrist"];
 
@@ -118,6 +121,9 @@ const SAVED_POSES_MODAL_ACTIONS = ["open", "close"];
 
 /** Valid set_flying_gripper_mode.action values. */
 const FLYING_GRIPPER_MODE_ACTIONS = ["open", "close"];
+
+/** Valid set_drink_lock.action values. */
+const DRINK_LOCK_ACTIONS = ["on", "off"];
 
 /** Valid control_autonav.action values. */
 const AUTONAV_NAV_ACTIONS = ["start", "cancel"];
@@ -156,6 +162,7 @@ const VOICE_TOOLS = [
     PIN_POSE,
     EXECUTE_FLYING_GRIPPER_MOVE,
     SET_FLYING_GRIPPER_MODE,
+    SET_DRINK_LOCK,
 ];
 
 // ── Base move action enums ────────────────────────────────────────────────────
@@ -282,12 +289,14 @@ module.exports = {
     PIN_POSE,
     EXECUTE_FLYING_GRIPPER_MOVE,
     SET_FLYING_GRIPPER_MODE,
+    SET_DRINK_LOCK,
     VOICE_MACRO_NAMES,
     VOICE_SCENE_NAMES,
     SAVED_LOCATIONS_MODAL_ACTIONS,
     MAIN_MENU_ACTIONS,
     SAVED_POSES_MODAL_ACTIONS,
     FLYING_GRIPPER_MODE_ACTIONS,
+    DRINK_LOCK_ACTIONS,
     AUTONAV_NAV_ACTIONS,
     PIN_POSE_ACTIONS,
     FLYING_GRIPPER_MOVE_ACTIONS,

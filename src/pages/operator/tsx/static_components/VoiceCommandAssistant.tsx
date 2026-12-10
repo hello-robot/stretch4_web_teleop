@@ -31,6 +31,7 @@ import {
     VOICE_AUTO_SLEEP_POLL_MS,
     type ControlAutoNavAction,
     type ControlAutoNavResult,
+    type DrinkLockAction,
     type FlyingGripperModeAction,
     type LoadAutoNavLocationResult,
     type MainMenuAction,
@@ -41,6 +42,7 @@ import {
     type SavedLocationsModalAction,
     type SavedPosesModalAction,
     type SavePoseResult,
+    type SetDrinkLockResult,
     type SetFlyingGripperModeResult,
     type SetMainMenuResult,
     type SetSavedLocationsModalResult,
@@ -100,6 +102,7 @@ export type VoiceCommandAssistantProps = {
         action: FlyingGripperModeAction,
     ) => SetFlyingGripperModeResult;
     isFlyingGripperActive?: boolean;
+    onSetDrinkLock?: (action: DrinkLockAction) => SetDrinkLockResult;
     onControlAutoNav: (action: ControlAutoNavAction) => ControlAutoNavResult;
     onCancelAutoNavOnStop: () => ControlAutoNavResult;
     onGetAutoNavSavedPoseNames: () => string[] | null;
@@ -117,6 +120,7 @@ export const VoiceCommandAssistant = ({
     onSetSavedPosesModal,
     onSetFlyingGripperMode,
     isFlyingGripperActive,
+    onSetDrinkLock,
     onControlAutoNav,
     onCancelAutoNavOnStop,
     onGetAutoNavSavedPoseNames,
@@ -236,6 +240,17 @@ export const VoiceCommandAssistant = ({
 
     const handleSetFlyingGripperModeFeedback = useCallback(
         (result: SetFlyingGripperModeResult) => {
+            if (result.ok) {
+                addToast("info", result.detail, undefined, "voice");
+            } else {
+                addToast("error", result.detail, undefined, "voice");
+            }
+        },
+        [addToast],
+    );
+
+    const handleSetDrinkLockFeedback = useCallback(
+        (result: SetDrinkLockResult) => {
             if (result.ok) {
                 addToast("info", result.detail, undefined, "voice");
             } else {
@@ -451,6 +466,8 @@ export const VoiceCommandAssistant = ({
                 onSetFlyingGripperMode,
                 onSetFlyingGripperModeFeedback: handleSetFlyingGripperModeFeedback,
                 isFlyingGripperActive: () => isFlyingGripperActiveRef.current,
+                onSetDrinkLock,
+                onSetDrinkLockFeedback: handleSetDrinkLockFeedback,
                 onControlAutoNav: handleControlAutoNav,
                 onCancelAutoNavOnStop: handleCancelAutoNavOnStop,
                 onGetAutoNavSavedPoseNames,
@@ -528,6 +545,10 @@ export const VoiceCommandAssistant = ({
         handleEditPoseFeedback,
         handleDeletePoseFeedback,
         handlePinPoseFeedback,
+        onSetFlyingGripperMode,
+        handleSetFlyingGripperModeFeedback,
+        onSetDrinkLock,
+        handleSetDrinkLockFeedback,
         handleControlAutoNav,
         handleCancelAutoNavOnStop,
         onCancelAutoNavOnStop,
