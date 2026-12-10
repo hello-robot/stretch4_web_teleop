@@ -1,4 +1,5 @@
 import { FunctionProvider } from "./FunctionProvider";
+import { playDrinkLockSfx } from "../utils/drinkLockSfx";
 
 export type DrinkLockFunctions = {
     toggle: () => void;
@@ -17,6 +18,7 @@ export type DrinkLockFunctions = {
  */
 export class DrinkLockFunctionProvider extends FunctionProvider {
     private enabled = false;
+    private hasSyncedRobotState = false;
     private stateChangeCallbacks: Set<(enabled: boolean) => void> = new Set();
     private onDrinkLockEngaged?: () => void;
 
@@ -48,7 +50,13 @@ export class DrinkLockFunctionProvider extends FunctionProvider {
 
     public updateDrinkLockState(enabled: boolean): void {
         const next = Boolean(enabled);
+        const prev = this.enabled;
+        const wasSynced = this.hasSyncedRobotState;
+        this.hasSyncedRobotState = true;
         this.enabled = next;
+        if (wasSynced && next !== prev) {
+            playDrinkLockSfx(next);
+        }
         if (next && this.onDrinkLockEngaged) {
             this.onDrinkLockEngaged();
         }
@@ -59,6 +67,7 @@ export class DrinkLockFunctionProvider extends FunctionProvider {
 
     public setDrinkLock(targetState: boolean): void {
         const next = Boolean(targetState);
+        this.hasSyncedRobotState = true;
         if (next) {
             // Fail closed immediately on the operator side before the robot round-trip.
             if (FunctionProvider.remoteRobot) {
