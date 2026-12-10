@@ -68,7 +68,9 @@
     color: #f3c18e;
 }
 
-.scene-carousel-item.scene-carousel-item--drink-lock .scene-carousel-item-icon img {
+.scene-carousel-item.scene-carousel-item--drink-lock
+    .scene-carousel-item-icon
+    img {
     width: 30px;
     height: 30px;
     display: block;
