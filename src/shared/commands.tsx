@@ -31,6 +31,8 @@ export type cmd =
     | StopAutoDockCommand
     | UndockCommand
     | StopUndockCommand
+    | GlobalLocalizeCommand
+    | GetLocalizationCapabilityCommand
     | ShutdownCommand
     | GetVoiceCapabilityCommand
     | RequestVoiceTokenCommand;
@@ -63,6 +65,16 @@ export interface ShutdownCommand {
 
 export interface SeedLocalizationCommand {
     type: "seedLocalization";
+}
+
+/** Ask the robot to find itself on the map from its current scan. */
+export interface GlobalLocalizeCommand {
+    type: "globalLocalize";
+}
+
+/** Ask the robot which localization methods are set up (e.g. ArUco). */
+export interface GetLocalizationCapabilityCommand {
+    type: "getLocalizationCapability";
 }
 
 /** Seed localization with an operator-chosen map-frame pose. */

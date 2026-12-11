@@ -48,6 +48,7 @@ import { bumpVoiceCommandActivity } from "../voice/voiceCommandActivity";
 import { recoverVoiceMicFromUserGesture } from "../voice/voiceMicRecoverBridge";
 import { MapFunction } from "./AutoNav";
 import { RobotAudioPlayer } from "../utils/robotAudioPlayer";
+import { localizeFlow, useLocalizeFlow } from "../localize/localizeFlowStore";
 
 /** Menu tiles that run an action without changing the selected scene/footer label. */
 const ACTION_TILE_IDS = new Set([
@@ -55,8 +56,7 @@ const ACTION_TILE_IDS = new Set([
     "mic-mute",
     "robot-mic-mute",
     "anti-collision",
-    "localize-aruco",
-    "localize-map",
+    "localize",
     "autodock",
     "reload-app",
 ]);
@@ -83,8 +83,6 @@ interface FooterGlobalProps {
     onSceneSelectedChange: React.Dispatch<React.SetStateAction<string>>;
     isMainMenuOpen: boolean;
     isMainMenuOpenSet: React.Dispatch<React.SetStateAction<boolean>>;
-    /** Enter AutoNav's "tap where the robot is" mode. */
-    isSettingRobotPoseSet: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const FooterGlobal: React.FC<FooterGlobalProps> = ({
@@ -93,7 +91,6 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     onSceneSelectedChange,
     isMainMenuOpen,
     isMainMenuOpenSet,
-    isSettingRobotPoseSet,
 }) => {
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
     const [isDrinkLocked, isDrinkLockedSet] = useState<boolean>(false);
@@ -114,11 +111,6 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         subscribeOperatorVoiceSvc,
         isVoiceControlEnabled,
     );
-    const [localizeStatus, localizeStatusSet] =
-        useState<SceneItemStatus>("idle");
-    const localizeStatusRef = useRef<SceneItemStatus>(localizeStatus);
-    const localizeSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-
     const [autoDockStatus, autoDockStatusSet] =
         useState<SceneItemStatus>("idle");
     const autoDockStatusRef = useRef<SceneItemStatus>(autoDockStatus);
@@ -132,10 +124,10 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     const [isChargingSettled, isChargingSettledSet] = useState<boolean>(false);
     const [dockTileMode, dockTileModeSet] = useState<DockTileMode>("dock");
 
-    localizeStatusRef.current = localizeStatus;
     autoDockStatusRef.current = autoDockStatus;
     undockStatusRef.current = undockStatus;
     const { connected: voiceConnected, micMuted } = useVoiceStatus();
+    const isLocalizing = useLocalizeFlow().step.kind !== "idle";
 
     useEffect(() => {
         const unsubscribe =
@@ -181,26 +173,14 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     }, []);
     const batteryFuncts: BatteryStateFunctions = batteryStateFunctionProvider.provideFunctions();
 
-    // Re-register each render (provider may be created after first mount).
-    mapFunctionProvider?.setOperatorCallback((state: ActionState) => {
-        if (state.alert_type === "success") {
-            localizeStatusSet("success");
-            if (localizeSuccessTimeoutRef.current) {
-                clearTimeout(localizeSuccessTimeoutRef.current);
-            }
-            localizeSuccessTimeoutRef.current = setTimeout(() => {
-                FunctionProvider.stopAllActions(true);
-                onSceneSelectedChange("autonav");
-                swipeableViewsIdxSet(1);
-                isMainMenuOpenSet(false);
-                localizeStatusSet("idle");
-            }, LOCALIZE_SUCCESS_HOLD_MS);
-            return;
-        }
-        if (state.alert_type === "error") {
-            localizeStatusSet("error");
-        }
-    });
+    /** Open the map and start the guided localization flow (auto → tag → manual). */
+    const startLocalize = () => {
+        FunctionProvider.stopAllActions(true);
+        onSceneSelectedChange("autonav");
+        swipeableViewsIdxSet(1);
+        isMainMenuOpenSet(false);
+        localizeFlow.start();
+    };
 
     useEffect(() => {
         return mapFunctionProvider.setAutoDockCallback((state: ActionState) => {
@@ -287,9 +267,6 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         );
         return () => {
             unsubscribe();
-            if (localizeSuccessTimeoutRef.current) {
-                clearTimeout(localizeSuccessTimeoutRef.current);
-            }
             if (autoDockStatusTimeoutRef.current) {
                 clearTimeout(autoDockStatusTimeoutRef.current);
             }
@@ -298,21 +275,6 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             }
         };
     }, []);
-
-    const startLocalizeAruco = () => {
-        if (localizeStatusRef.current === "loading") {
-            return;
-        }
-        FunctionProvider.stopAllActions(true);
-        if (localizeSuccessTimeoutRef.current) {
-            clearTimeout(localizeSuccessTimeoutRef.current);
-        }
-        localizeStatusSet("loading");
-        const seedLocalization = mapFunctionProvider?.provideFunctions(
-            MapFunction.SeedLocalization
-        ) as (() => void) | undefined;
-        seedLocalization?.();
-    };
 
     const startAutoDock = () => {
         if (autoDockStatusRef.current === "loading") {
@@ -376,23 +338,10 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 enabled: true,
             },
             {
-                id: "localize-aruco",
-                name: "Localize (ArUco)",
-                description: "TextDescription",
-                onClick: startLocalizeAruco,
-                icon: <CheckCircleIcon />,
-                enabled: localizeStatus !== "loading",
-                status: localizeStatus,
-            },
-            {
-                id: "localize-map",
-                name: "Localize (Map)",
-                description: "Tap Stretch's location on the map",
-                onClick: () => {
-                    onSceneSelectedChange("autonav");
-                    swipeableViewsIdxSet(1);
-                    isSettingRobotPoseSet(true);
-                },
+                id: "localize",
+                name: "Localize",
+                description: "Find Stretch on the map",
+                onClick: startLocalize,
                 icon: <CheckCircleIcon />,
                 enabled: true,
             },
@@ -526,14 +475,12 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         ],
         [
             voiceSvc,
-            localizeStatus,
             autoDockStatus,
             undockStatus,
             dockTileMode,
             isRunStopped,
             onSceneSelectedChange,
             swipeableViewsIdxSet,
-            isSettingRobotPoseSet,
             micMuted,
             voiceConnected,
             isRobotAudioMuted,
@@ -546,16 +493,8 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     const handleSceneSelect = (scene: SceneItem) => {
         FunctionProvider.stopAllActions(true);
         // Action-only items run their handler without switching the active scene.
-        if (scene.id === "localize-aruco") {
-            if (localizeStatus === "loading") {
-                return;
-            }
-            scene.onClick?.();
-            return;
-        }
-        if (scene.id === "localize-map") {
-            scene.onClick?.();
-            isMainMenuOpenSet(false);
+        if (scene.id === "localize") {
+            scene.onClick?.(); // switches to the map and closes the menu itself
             return;
         }
         if (scene.id === "autodock") {
@@ -584,9 +523,10 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         isMainMenuOpenSet(false);
     };
 
-    const sceneNameCurrent = scenes.find(
-        (scene) => scene.id === sceneSelected
-    )?.name;
+    // Localize runs on the AutoNav map; label it Localize while the flow is active.
+    const sceneNameCurrent = isLocalizing
+        ? "Localize"
+        : scenes.find((scene) => scene.id === sceneSelected)?.name;
 
     return (
         <div className="footer-global">
@@ -624,7 +564,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                             }
                         >
                             <VoicePilotSceneChrome
-                                sceneSelected={sceneSelected}
+                                sceneSelected={isLocalizing ? "localize" : sceneSelected}
                                 fallbackName={sceneNameCurrent}
                             />
                         </React.Suspense>

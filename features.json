@@ -14,5 +14,9 @@
     "ee_velocity_limiter": {
         "enabled": true,
         "description": "Enforces spatial Cartesian velocity limits on the end-effector by filtering teleop and task space controller velocity commands."
+    },
+    "aruco_localization": {
+        "enabled": false,
+        "description": "Offer ArUco tag localization as a fallback when auto-localize fails. Needs a mounted ArUco tag calibrated for the current map (calibrate_tag_cli)."
     }
 }

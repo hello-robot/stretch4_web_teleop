@@ -63,21 +63,12 @@ export function findDockStagingPose(): ROSPose | undefined {
 }
 
 export class MapFunctionProvider extends FunctionProvider {
-    private operatorCallback?: (state: ActionState) => void = undefined;
     private autoDockCallbacks = new Set<(state: ActionState) => void>();
     private undockCallbacks = new Set<(state: ActionState) => void>();
 
     constructor() {
         super();
         this.provideFunctions = this.provideFunctions.bind(this);
-    }
-
-    public setSeedLocalizationState(state: ActionState) {
-        if (this.operatorCallback) this.operatorCallback(state);
-    }
-
-    public setOperatorCallback(callback: (state: ActionState) => void) {
-        this.operatorCallback = callback;
     }
 
     /**
@@ -171,6 +162,10 @@ export class MapFunctionProvider extends FunctionProvider {
             case MapFunction.SeedLocalization:
                 return () => {
                     FunctionProvider.remoteRobot?.seedLocalization();
+                };
+            case MapFunction.GlobalLocalize:
+                return () => {
+                    FunctionProvider.remoteRobot?.globalLocalize();
                 };
             case MapFunction.SetInitialPose:
                 return (pose: ROSPose) => {
