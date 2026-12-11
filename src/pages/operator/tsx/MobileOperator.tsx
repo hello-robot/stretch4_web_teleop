@@ -711,7 +711,6 @@ export const MobileOperator = (props: {
                     onSceneSelectedChange={setSceneSelected}
                     isMainMenuOpen={isMainMenuOpen}
                     isMainMenuOpenSet={isMainMenuOpenSet}
-                    isSettingRobotPoseSet={isSettingRobotPoseSet}
                 />
             </div>
         </div>
