@@ -32,6 +32,8 @@ import { Map } from './Map';
 import type { AddToastFn } from './Toasts';
 import { useExclusiveModal } from '../react_hooks/useExclusiveModal';
 import { goalToTransform } from '../utils/goalPose';
+import LocalizeFlowPanel from '../localize/LocalizeFlowPanel';
+import { localizeFlow, useLocalizeFlow } from '../localize/localizeFlowStore';
 
 interface AutoNavProps {
     sharedState: SharedState;
@@ -56,6 +58,7 @@ export enum MapFunction {
     MoveBase,
     SeedLocalization,
     SetInitialPose,
+    GlobalLocalize,
 }
 
 /**
@@ -395,41 +398,38 @@ const AutoNav: React.FC<AutoNavProps> = ({
         occupancyGrid.setRobotPoseMode(isSettingRobotPose);
     }, [isSettingRobotPose, occupancyGrid]);
 
-    // Leaving AutoNav abandons a pose that was never confirmed.
+    // Robot pose mode is on exactly while the localize flow is at its manual step.
+    const localizeStep = useLocalizeFlow().step.kind;
     useEffect(() => {
-        if (sceneSelected !== "autonav" && isSettingRobotPose) {
-            isSettingRobotPoseSet(false);
+        isSettingRobotPoseSet(localizeStep === "manual");
+    }, [localizeStep]);
+
+    // Leaving AutoNav abandons localization in progress.
+    useEffect(() => {
+        if (sceneSelected !== "autonav") {
+            localizeFlow.cancel();
         }
     }, [sceneSelected]);
 
-    useEffect(() => {
-        if (!isSettingRobotPose || !mapReady) return;
-        const timer = window.setTimeout(() => {
-            addToast('info', "Tap on the map to manually localize Stretch");
-        }, 500);
-        return () => window.clearTimeout(timer);
-    }, [isSettingRobotPose, mapReady, addToast]);
-
-    /** Seed localization with the placed pose, then return to normal AutoNav. */
+    /** Set the placed pose; the flow then checks it. */
     const confirmRobotPose = () => {
         if (!goalPosition) return;
         const pose = goalToTransform(goalPosition, goalYaw ?? 0);
+        localizeFlow.manualPlaced();
         mapFn.SetInitialPose({
             position: { x: goalPosition.x, y: goalPosition.y, z: 0 },
             orientation: pose.rotation,
         } as ROSPose);
-        isSettingRobotPoseSet(false);
-        addToast('success', "Stretch localized");
     };
 
     const cancelRobotPose = () => {
-        isSettingRobotPoseSet(false);
+        localizeFlow.cancel();
     };
 
     // Show friendly, helpful toast when
     // user dives into the AutoNav UX with a map on screen
     useEffect(() => {
-        if (swipeableViewsIdx !== 1 || !mapReady || isSettingRobotPose) return;
+        if (swipeableViewsIdx !== 1 || !mapReady || localizeFlow.isActive()) return;
         const timer = window.setTimeout(() => {
             addToast('info', 'Tap a location in the map');
         }, 500);
@@ -440,6 +440,7 @@ const AutoNav: React.FC<AutoNavProps> = ({
         <div className='auto-nav'>
             <div className="map-wrapper" ref={mapWrapperRef}>
                 <Map />
+                <LocalizeFlowPanel />
                 {goalPosition && goalYaw !== undefined && goalCenter && (
                     <GoalHeadingClock
                         yaw={goalYaw}

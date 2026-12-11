@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import "robot/css/index.css";
 import { Transform } from "roslib";
 import {
+    FEATURE_ARUCO_LOCALIZATION,
     FEATURE_VOICE_CONTROL_INTERFACE,
     FEATURE_VOICE_INPUT_RECORDING,
 } from "shared/featureFlags";
@@ -17,6 +18,9 @@ import {
     IsHomedMessage,
     IsRunStoppedMessage,
     LeaseStatusMessage,
+    LocalizationCapabilityMessage,
+    LocalizationStatus,
+    LocalizationStatusMessage,
     MapPoseMessage,
     MaxEeSpeedMessage,
     NavPlanMessage,
@@ -52,6 +56,7 @@ export const robot = new Robot({
     playbackPosesResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "playbackPosesState"),
     amclPoseCallback: forwardAMCLPose,
+    localizationStatusCallback: forwardLocalizationStatus,
     navPlanCallback: forwardNavPlan,
     modeCallback: forwardMode,
     isHomedCallback: forwardIsHomed,
@@ -156,6 +161,23 @@ function forwardActionState(state: ActionState, type: string) {
         type: type,
         message: state,
     } as ActionStateMessage);
+}
+
+function forwardLocalizationStatus(status: LocalizationStatus) {
+    // The topic is latched, so a result can arrive before an operator connects.
+    if (!connection) return;
+    connection.sendData({
+        type: "localizationStatus",
+        message: status,
+    } as LocalizationStatusMessage);
+}
+
+function forwardLocalizationCapability() {
+    if (!connection) throw "WebRTC connection undefined!";
+    connection.sendData({
+        type: "localizationCapability",
+        aruco: FEATURE_ARUCO_LOCALIZATION,
+    } as LocalizationCapabilityMessage);
 }
 
 function forwardMode(mode: string) {
@@ -474,8 +496,22 @@ function handleMessage(message: WebRTCMessage) {
                 );
             });
             break;
+        case "globalLocalize":
+            robot.globalLocalize((response) => {
+                forwardActionState(
+                    {
+                        state: response.message,
+                        alert_type: response.success ? "success" : "error",
+                    },
+                    "globalLocalizationState"
+                );
+            });
+            break;
         case "setInitialPose":
             robot.setInitialPose(message.pose);
+            break;
+        case "getLocalizationCapability":
+            forwardLocalizationCapability();
             break;
         case "shutdown":
             robot.shutdown((response) => {
