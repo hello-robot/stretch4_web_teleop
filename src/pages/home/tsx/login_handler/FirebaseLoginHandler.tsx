@@ -22,7 +22,6 @@ import {
     set,
     update,
 } from "firebase/database";
-import { aliasInitials } from "../gravatar";
 import { OperatorSeat } from "../robotModel";
 import { LoginHandler, RobotRooms } from "./LoginHandler";
 const {
@@ -95,16 +94,15 @@ export class FirebaseLoginHandler extends LoginHandler {
                 return;
             }
             const occupantUid = String(seat.uid);
-            const occupantAlias =
-                typeof seat.alias === "string" ? seat.alias : "";
             onSeat({
                 uid: occupantUid,
-                initials: occupantAlias
-                    ? aliasInitials(occupantAlias)
-                    : undefined,
                 email:
                     typeof seat.email === "string" && seat.email.length > 0
                         ? seat.email
+                        : undefined,
+                transport:
+                    seat.transport === "local" || seat.transport === "firebase"
+                        ? seat.transport
                         : undefined,
             });
         });
