@@ -16,6 +16,24 @@
     aspect-ratio: 9 / 16;
 }
 
+.simple-video-tap-to-play {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    border: none;
+    background: hsla(0, 0%, 0%, 0.45);
+    color: #fff;
+    font: inherit;
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
 /* Base glow – static and always visible while recording! */
 .pilot-mode-wrapper.is-recording .simple-video-area:first-of-type::after {
     content: "";
