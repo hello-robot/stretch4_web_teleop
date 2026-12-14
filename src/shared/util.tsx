@@ -101,6 +101,8 @@ export type WebRTCMessage =
     | StretchToolMessage
     | ActionStateMessage
     | SeedLocalizationStateMessage
+    | LocalizationStatusMessage
+    | LocalizationCapabilityMessage
     | VoiceCapabilityMessage
     | VoiceTokenMessage
     | MaxEeSpeedMessage
@@ -206,6 +208,24 @@ export interface ActionStateMessage {
 export interface SeedLocalizationStateMessage {
     type: "seedLocalizationState";
     message: ActionState;
+}
+
+export interface LocalizationStatus {
+    /** good: confident match; unsure: borderline; bad: scan doesn't fit; unknown: not scored. */
+    verdict: "good" | "unsure" | "bad" | "unknown";
+    /** What ran the check: initialpose or service. */
+    trigger: string;
+}
+
+export interface LocalizationStatusMessage {
+    type: "localizationStatus";
+    message: LocalizationStatus;
+}
+
+export interface LocalizationCapabilityMessage {
+    type: "localizationCapability";
+    /** ArUco tag localization is set up on this robot (aruco_localization feature flag). */
+    aruco: boolean;
 }
 
 export interface ActionStatusList {

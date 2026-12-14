@@ -271,6 +271,7 @@ def generate_launch_description():
                     "map": LaunchConfiguration("map_yaml"),
                     "use_rviz": "false",
                     "action_timeout": "30.0",
+                    "use_localization_tools": "True",
                 }.items(),
             ),
         ],

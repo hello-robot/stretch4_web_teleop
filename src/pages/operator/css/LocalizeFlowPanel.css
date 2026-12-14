@@ -1,0 +1,119 @@
+/* Localization panel over the AutoNav map. */
+.localize-panel {
+    --accent: hsl(204, 100%, 50%);
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    translate: -50% 0;
+    z-index: 3;
+    width: min(calc(100% - 30px), 520px);
+    padding: 14px 15px;
+    border-radius: 13px;
+    background-color: hsla(204, 100%, 10%, 0.78);
+    backdrop-filter: blur(10px);
+    color: hsla(204, 100%, 95%, 1);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.localize-panel--good {
+    --accent: hsl(145, 63%, 45%);
+}
+
+.localize-panel--unsure {
+    --accent: hsl(40, 95%, 55%);
+}
+
+.localize-panel--error {
+    --accent: hsl(0, 80%, 62%);
+}
+
+.localize-panel__header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.localize-panel__icon {
+    display: flex;
+    flex: none;
+    color: var(--accent);
+}
+
+.localize-panel__title {
+    flex: 1;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.localize-panel__close {
+    display: flex;
+    flex: none;
+    padding: 4px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: hsla(204, 100%, 90%, 0.8);
+    cursor: pointer;
+}
+
+.localize-panel__body {
+    margin: 8px 0 0;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 145%;
+    color: hsla(204, 100%, 90%, 1);
+}
+
+.localize-panel__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.localize-panel__btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid hsla(204, 100%, 90%, 0.35);
+    border-radius: 7px;
+    background: transparent;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.localize-panel__btn--primary {
+    border-color: transparent;
+    background: var(--accent);
+}
+
+.localize-panel__btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Shrinking bar while a confident result is about to close on its own. */
+.localize-panel__countdown {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    width: 100%;
+    background: var(--accent);
+    transform-origin: left;
+    animation-name: localize-panel-countdown;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+}
+
+@keyframes localize-panel-countdown {
+    from {
+        transform: scaleX(1);
+    }
+    to {
+        transform: scaleX(0);
+    }
+}

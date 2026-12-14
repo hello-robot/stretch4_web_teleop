@@ -14,6 +14,8 @@ import {
 } from "shared/signaling/operatorSeat";
 import {
     delay,
+    LocalizationCapabilityMessage,
+    LocalizationStatusMessage,
     MaxEeSpeedMessage,
     parseToolMetadata,
     RemoteStream,
@@ -38,6 +40,7 @@ import { MovementRecorderFunctionProvider } from "./function_providers/MovementR
 import { RunStopFunctionProvider } from "./function_providers/RunStopFunctionProvider";
 import { UnderMapFunctionProvider } from "./function_providers/UnderMapFunctionProvider";
 import { MobileOperator } from "./MobileOperator";
+import { localizeFlow } from "./localize/localizeFlowStore";
 import { notifyRemoteStreams } from "./remoteStreamStore";
 import { RobotAudioPlayer } from "./utils/robotAudioPlayer";
 import { FirebaseStorageHandler } from "./storage_handler/FirebaseStorageHandler";
@@ -375,7 +378,19 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             break;
         case "seedLocalizationState":
             console.log("seedLocalizationState", message.message);
-            mapFunctionProvider.setSeedLocalizationState(message.message);
+            localizeFlow.onArucoResult(message.message);
+            break;
+        case "globalLocalizationState":
+            console.log("globalLocalizationState", message.message);
+            localizeFlow.onAutoResult(message.message);
+            break;
+        case "localizationStatus":
+            localizeFlow.onStatus((message as LocalizationStatusMessage).message);
+            break;
+        case "localizationCapability":
+            localizeFlow.setArucoAvailable(
+                (message as LocalizationCapabilityMessage).aruco,
+            );
             break;
         case "relativePose":
             remoteRobot.setRelativePose(message.message);
@@ -433,6 +448,7 @@ function configureRemoteRobot() {
     resetOccupancyGrid();
     remoteRobot.getStretchTool("getStretchTool");
     remoteRobot.getRunStop("getRunStop");
+    remoteRobot.getLocalizationCapability();
     // @flag voice_control_interface
     remoteRobot.getVoiceCapability();
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());

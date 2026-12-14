@@ -1,23 +1,14 @@
-import { ActionState, ROSPose } from "shared/util";
+import { ROSPose } from "shared/util";
 import { MapFunction } from "../layout_components/AutoNav";
 import { FunctionProvider } from "./FunctionProvider";
 import { occupancyGrid, underMapFunctionProvider } from "operator/tsx/index";
 
 export class MapFunctionProvider extends FunctionProvider {
-    private operatorCallback?: (state: ActionState) => void = undefined;
 
     constructor() {
         super();
         this.provideFunctions = this.provideFunctions.bind(this);
         FunctionProvider.remoteRobot?.getOccupancyGrid("getOccupancyGrid");
-    }
-
-    public setSeedLocalizationState(state: ActionState) {
-        if (this.operatorCallback) this.operatorCallback(state);
-    }
-
-    public setOperatorCallback(callback: (state: ActionState) => void) {
-        this.operatorCallback = callback;
     }
 
     public provideFunctions(mapFunction: MapFunction) {
@@ -40,6 +31,10 @@ export class MapFunctionProvider extends FunctionProvider {
             case MapFunction.SeedLocalization:
                 return () => {
                     FunctionProvider.remoteRobot?.seedLocalization();
+                };
+            case MapFunction.GlobalLocalize:
+                return () => {
+                    FunctionProvider.remoteRobot?.globalLocalize();
                 };
             case MapFunction.SetInitialPose:
                 return (pose: ROSPose) => {
