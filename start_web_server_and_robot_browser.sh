@@ -224,21 +224,14 @@ cd "$REPO_DIR" && pm2 start -s --update-env server.js &>>$REDIRECT_LOGFILE
 echo "Start robot browser..."
 cd "$REPO_DIR" && pm2 start -s --update-env start_robot_browser.js &>>$REDIRECT_LOGFILE
 
-# Verify start_robot_browser health post-launch
-sleep 2
-browser_status=$(pm2 jlist 2>/dev/null | node -e '
-  try {
-    const list = JSON.parse(require("fs").readFileSync(0, "utf-8"));
-    const proc = list.find(p => p.name === "start_robot_browser");
-    console.log(proc ? proc.pm2_env.status : "missing");
-  } catch (e) {
-    console.log("unknown");
-  }
-' 2>/dev/null || echo "unknown")
-
-if [ "$browser_status" = "errored" ]; then
-	echo "ERROR: start_robot_browser failed to launch (status: errored)." >&2
-	echo "ERROR: start_robot_browser failed to launch." &>>$REDIRECT_LOGFILE
-	pm2 logs start_robot_browser --lines 20 --nostream &>>$REDIRECT_LOGFILE || true
+# pm2 start reports success the moment it spawns a process, even one that
+# crashes on its first line. Make sure both actually stay up, and fail the
+# launch with their logs if not. Output goes to the terminal, which
+# launch_interface.sh tees into this run's log.
+echo "Check local server and robot browser stay up..."
+if ! node "$REPO_DIR/scripts/checkPm2Health.js" server start_robot_browser; then
+	pm2 delete server start_robot_browser &>>$REDIRECT_LOGFILE || true
+	stop_cloud_mode
+	echo "Web server or robot browser failed to start."
 	exit 1
 fi
