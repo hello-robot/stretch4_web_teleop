@@ -13,8 +13,7 @@ usage() {
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--hosting)
-		# Whether the cloud door is opened as well as the LAN one, and so which
-		# bundles to build.
+		# Which doors to open and which bundles to build.
 		#   local     dist/ only; / and /local/ both serve it (default)
 		#   firebase  dist-firebase/ at / with dist/ at /local/
 		if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
@@ -212,8 +211,34 @@ if [ "$HOSTING_MODE" = "firebase" ]; then
 	start_hosting_autodeploy || exit 1
 fi
 
+# Pre-flight cleanup: remove any dangling Playwright lock symlinks from prior crashes
+for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
+	if [ -L "$lock" ] && [ ! -e "$lock" ]; then
+		rm -f "$lock"
+	fi
+done
+
 echo "Start local server..."
 cd "$REPO_DIR" && pm2 start -s --update-env server.js &>>$REDIRECT_LOGFILE
 
 echo "Start robot browser..."
 cd "$REPO_DIR" && pm2 start -s --update-env start_robot_browser.js &>>$REDIRECT_LOGFILE
+
+# Verify start_robot_browser health post-launch
+sleep 2
+browser_status=$(pm2 jlist 2>/dev/null | node -e '
+  try {
+    const list = JSON.parse(require("fs").readFileSync(0, "utf-8"));
+    const proc = list.find(p => p.name === "start_robot_browser");
+    console.log(proc ? proc.pm2_env.status : "missing");
+  } catch (e) {
+    console.log("unknown");
+  }
+' 2>/dev/null || echo "unknown")
+
+if [ "$browser_status" = "errored" ]; then
+	echo "ERROR: start_robot_browser failed to launch (status: errored)." >&2
+	echo "ERROR: start_robot_browser failed to launch." &>>$REDIRECT_LOGFILE
+	pm2 logs start_robot_browser --lines 20 --nostream &>>$REDIRECT_LOGFILE || true
+	exit 1
+fi
