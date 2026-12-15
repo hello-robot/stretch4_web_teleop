@@ -261,14 +261,18 @@ const AutoNav: React.FC<AutoNavProps> = ({
         ) as (poseNameOld: string, poseNameNew: string) => void,
     };
 
+    // Navigation goal selection state (true if selecting a goal).
+    const [isSelectingGoal, isSelectingGoalSet] = useState<boolean>(true);
+    // OccupancyGrid keeps the mapFn from the render that created it, so it
+    // reads the current value through this ref.
+    const isSelectingGoalRef = useRef(isSelectingGoal);
+    isSelectingGoalRef.current = isSelectingGoal;
+
     /**
-     * Callback to update the goal selection state and update mapFn.SelectGoal.
+     * Callback to update the goal selection state.
      */
     const handleSelectGoal = (isSelectingGoal: boolean) => {
         isSelectingGoalSet(isSelectingGoal);
-        mapFn.SelectGoal = (): boolean => {
-            return isSelectingGoal;
-        };
     };
 
     /**
@@ -295,7 +299,7 @@ const AutoNav: React.FC<AutoNavProps> = ({
          * Returns whether a goal is currently being selected.
          */
         SelectGoal: (): boolean => {
-            return isSelectingGoal;
+            return isSelectingGoalRef.current;
         },
         /**
          * Sets the goal selection state.
@@ -313,8 +317,6 @@ const AutoNav: React.FC<AutoNavProps> = ({
     );
     // Whether to display all goal markers on the map
     const [displayGoals, displayGoalsSet] = useState<boolean>(false);
-    // Navigation goal selection state (true if selecting a goal).
-    const [isSelectingGoal, isSelectingGoalSet] = useState<boolean>(true);
     // Whether the robot is currently auto-navigating
     const [isCurrentlyMoving, isCurrentlyMovingSet] = useState<boolean>(false);
 
@@ -339,6 +341,17 @@ const AutoNav: React.FC<AutoNavProps> = ({
         isCurrentlyMovingSet(false);
         isSelectingGoalSet(true);
         occupancyGrid?.removeGoalMarker();
+        // A saved location picked during the drive is still what Start will
+        // navigate to, so keep its arrow on the map.
+        if (occupancyGrid && selectedLocationMenuItem !== undefined) {
+            try {
+                const pose = functs.LoadGoal(selectedLocationMenuItem);
+                functs.DisplayGoalMarker(pose.translation, pose.rotation);
+            } catch {
+                // The location was deleted or renamed after it was picked.
+                selectedLocationMenuItemSet(undefined);
+            }
+        }
         // Force a marker refresh in case the last amclPose was dropped in flight.
         try {
             occupancyGrid?.updateRobotMarker(functs.GetPose());
