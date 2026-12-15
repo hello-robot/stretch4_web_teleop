@@ -15,8 +15,9 @@ Processes gripper camera RGB-D streams and generates real-time perception visual
 Emits reticle state metadata and annotated compressed video stream.
 
 The grasp center and swept volume come from the calibrated stretch4_compliant_gripper
-model. On robots without that repo or its calibration, the grasp center falls back to
-grasp_center_link in the stretch4_urdf model, and the swept volume is unavailable.
+model. On robots without that repo or its calibration, or with a tool other than the
+SG4 configured, the grasp center falls back to grasp_center_link in the stretch4_urdf
+model, and the swept volume is unavailable.
 """
 
 import os
@@ -24,7 +25,6 @@ import sys
 import threading
 from typing import Any
 
-import cv2
 import numpy as np
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -34,7 +34,12 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image, JointState
 from std_msgs.msg import Int8
 from std_srvs.srv import SetBool, Trigger
-from stretch4_urdf import get_joint_limits, get_transform, get_urdf_from_robot_params
+from stretch4_urdf import (
+    get_joint_limits,
+    get_robot_params,
+    get_transform,
+    get_urdf_from_robot_params,
+)
 
 # Ensure current node directory is on sys.path for local module imports
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -42,14 +47,8 @@ if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
 from overlay_utils import (
-    COLOR_BLACK,
-    COLOR_GREEN,
     COLOR_MANIFOLD,
-    COLOR_ORANGE,
-    COLOR_RED,
     COLOR_WHITE,
-    COLOR_WIREFRAME,
-    COLOR_YELLOW,
     DEFAULT_ARM_LIMITS,
     DEFAULT_ICON_SCALE,
     DEFAULT_KEEPOUT_SLICE_DEG,
@@ -62,9 +61,7 @@ from overlay_utils import (
     N_POINTS_MIN_GREEN,
     N_POINTS_MIN_YELLOW,
     RETICLE_RADIUS_M,
-    STATE_GREEN,
     STATE_RED,
-    STATE_YELLOW,
     WINDOW_HALF_WIDTH_M,
     Z_NEAR_M,
     apply_gripper_cam_depth_overlay,
@@ -77,9 +74,9 @@ from overlay_utils import (
     evaluate_reticle_depth_state,
     project_point_to_pixel,
     project_points_to_pixels,
-    render_depth_heatmap_overlay,
     render_swept_volume_manifold,
 )
+
 from stretch4_web_teleop_helpers.conversions import (
     cv2_image_to_ros_msg,
     ros_msg_to_cv2_image,
@@ -108,6 +105,7 @@ except ImportError:
 # ==============================================================================
 # PERCEPTION, TELEMETRY & THRESHOLD CONSTANTS
 # ==============================================================================
+COMPLIANT_TOOL_PREFIX: str = "eoa_wrist_dw4_tool_sg4"  # Matches all SG4 versions
 MAX_OPEN_PCT: float = 280.0  # Maximum physical gripper opening percentage
 
 
@@ -154,9 +152,9 @@ class GraspingPerceptionNode(Node):
             "roll": 0.0,
             "gripper": 0.0,
         }
-        self.joint_limits: dict[str, tuple[float, float]] = (
-            self._load_urdf_joint_limits()
-        )
+        self.joint_limits: dict[
+            str, tuple[float, float]
+        ] = self._load_urdf_joint_limits()
 
         # Camera calibration intrinsics (populated exclusively via /cameras_gripper/right/camera_info subscription)
         self.camera_matrix: np.ndarray | None = None
@@ -290,16 +288,23 @@ class GraspingPerceptionNode(Node):
 
     def _load_fingertip_model(self) -> Any | None:
         """
-        Load the calibrated compliant fingertip model, if this robot has one.
+        Load the calibrated compliant fingertip model, if it applies to this robot.
+
+        The calibration file stays on the robot when the tool is changed, so the
+        configured tool is checked before using it.
 
         Args:
             None.
 
         Returns:
-            A FingertipVisualizer, or None if stretch4_compliant_gripper is not
-            installed or the gripper has not been calibrated.
+            A FingertipVisualizer, or None if the configured tool is not an SG4,
+            stretch4_compliant_gripper is not installed, or the gripper has not been
+            calibrated.
         """
-        if FingertipVisualizer is None or SweptVolumeModel is None or cu is None:
+        _, _, tool_name = get_robot_params()
+        if not (tool_name or "").startswith(COMPLIANT_TOOL_PREFIX):
+            reason = f"the configured tool is not an SG4 (tool: {tool_name})"
+        elif FingertipVisualizer is None or SweptVolumeModel is None or cu is None:
             reason = "stretch4_compliant_gripper is not installed"
         else:
             model_path = cu.get_default_model_path()
@@ -663,7 +668,7 @@ class GraspingPerceptionNode(Node):
         if self.fingertip_model is None:
             res.success = False
             res.message = (
-                "Swept volume overlay requires a calibrated compliant gripper model."
+                "Swept volume overlay requires an SG4 with a calibrated gripper model."
             )
             self.get_logger().warning(res.message)
             return res
@@ -729,7 +734,9 @@ class GraspingPerceptionNode(Node):
         """
         self.show_horizon = not self.show_horizon
         res.success = True
-        res.message = f"Horizon line overlay {'enabled' if self.show_horizon else 'disabled'}."
+        res.message = (
+            f"Horizon line overlay {'enabled' if self.show_horizon else 'disabled'}."
+        )
         self.get_logger().info(res.message)
         return res
 
