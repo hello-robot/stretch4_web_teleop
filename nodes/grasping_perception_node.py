@@ -17,7 +17,8 @@ Emits reticle state metadata and annotated compressed video stream.
 The grasp center and swept volume come from the calibrated stretch4_compliant_gripper
 model. On robots without that repo or its calibration, or with a tool other than the
 SG4 configured, the grasp center falls back to grasp_center_link in the stretch4_urdf
-model, and the swept volume is unavailable.
+model, and the swept volume is unavailable. Set the use_compliant_gripper_calibration
+parameter to false to always use the URDF.
 """
 
 import os
@@ -127,6 +128,8 @@ class GraspingPerceptionNode(Node):
         super().__init__("grasping_perception_node")
 
         self.get_logger().info("Initializing Grasping Perception Node...")
+
+        self.declare_parameter("use_compliant_gripper_calibration", True)
 
         # Feature toggle states
         self.processing_enabled: bool = True
@@ -297,10 +300,18 @@ class GraspingPerceptionNode(Node):
             None.
 
         Returns:
-            A FingertipVisualizer, or None if the configured tool is not an SG4,
-            stretch4_compliant_gripper is not installed, or the gripper has not been
-            calibrated.
+            A FingertipVisualizer, or None if the calibration is disabled by the
+            use_compliant_gripper_calibration parameter, the configured tool is not an
+            SG4, stretch4_compliant_gripper is not installed, or the gripper has not
+            been calibrated.
         """
+        if not self.get_parameter("use_compliant_gripper_calibration").value:
+            self.get_logger().info(
+                "Using the URDF grasp center without a swept volume, because "
+                "use_compliant_gripper_calibration is false."
+            )
+            return None
+
         _, _, tool_name = get_robot_params()
         if not (tool_name or "").startswith(COMPLIANT_TOOL_PREFIX):
             reason = f"the configured tool is not an SG4 (tool: {tool_name})"
@@ -667,9 +678,7 @@ class GraspingPerceptionNode(Node):
         """
         if self.fingertip_model is None:
             res.success = False
-            res.message = (
-                "Swept volume overlay requires an SG4 with a calibrated gripper model."
-            )
+            res.message = "Swept volume overlay requires an SG4 with its gripper calibration in use."
             self.get_logger().warning(res.message)
             return res
 
