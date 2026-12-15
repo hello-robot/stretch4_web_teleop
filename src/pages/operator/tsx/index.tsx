@@ -548,12 +548,11 @@ function showOperatorSeatNotice(detail: string) {
 }
 
 /**
- * Check if URL is Hello Robot Cloud (Firebase).
+ * Firebase Hosting operator bundle (not the Tailscale/localstorage one).
+ * Compile-time — do not sniff hostname; preview channels and custom domains vary.
  */
-function isFirebaseHostingPage(hostname = window.location.hostname): boolean {
-    return (
-        hostname.endsWith(".web.app") || hostname.endsWith(".firebaseapp.com")
-    );
+function isFirebaseOperatorBundle(): boolean {
+    return process.env.storage === "firebase";
 }
 
 /** Up-chevron used by the Dashboard control on the boot screen. */
@@ -582,7 +581,7 @@ function createBootScreen(label: string): HTMLDivElement {
     const screen = document.createElement("div");
     screen.className = "boot-screen";
 
-    const dashboard = isFirebaseHostingPage()
+    const dashboard = isFirebaseOperatorBundle()
         ? createBootDashboardLink()
         : null;
 
@@ -611,11 +610,11 @@ function createBootScreen(label: string): HTMLDivElement {
     return screen;
 }
 
-/** Dashboard control on the boot screen. Only built for Firebase Hosting. */
+/** Dashboard control on the boot screen. Only built for the firebase operator bundle. */
 function createBootDashboardLink(): HTMLAnchorElement {
     const dashboard = document.createElement("a");
     dashboard.className = "boot-screen__dashboard";
-    dashboard.href = "https://stretch4-web-interface.web.app/";
+    dashboard.href = process.env.PUBLIC_HOSTING_ORIGIN || "/";
     dashboard.setAttribute("aria-label", "Dashboard");
     const icon = document.createElement("span");
     icon.className = "boot-screen__dashboard-icon";

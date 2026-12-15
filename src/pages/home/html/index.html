@@ -5,17 +5,16 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#101519" />
         <title>Home - Stretch Web Teleop</title>
+        <% if (htmlWebpackPlugin.options.storage !== "firebase") { %>
         <script>
             // Local webpack watch pushes a reload over /dev-reload.
+            // Only in the localstorage HTML emit — Firebase Hosting has no such endpoint.
             (function () {
-                var host = location.hostname;
-                if (host.endsWith(".web.app") || host.endsWith(".firebaseapp.com")) {
-                    return;
-                }
                 var source = new EventSource("/dev-reload");
                 source.onmessage = function () { location.reload(); };
             })();
         </script>
+        <% } %>
     </head>
     <body>
         <div id="root"></div>
