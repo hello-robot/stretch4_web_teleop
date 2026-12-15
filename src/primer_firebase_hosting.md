@@ -503,6 +503,7 @@ Administrator scripts run on a workstation or during initial robot onboarding an
 | `robots/<fleetId>/uid` | administrator | Robot's Auth uid; must match `assignments/<robotUid>` above |
 | `robots/<fleetId>` | robot | `status`, `last_updated`, `branch`, `build`, `name` |
 | `robots/<fleetId>` | operator | `map_id`, `config/<flag>`, and one-shot `control` launch/stop requests |
+| `robots/<fleetId>/power/<robotKey>` | robot's ESP32, operator | Remote sleep and wake: `power_system_status` and `power_system_requests/power_command_ack` from the robot, `power_system_requests/power_command` from the lobby. Absent until it is set up on the robot |
 | `launch_logs/<fleetId>` | robot | Streamed launch output (\<= 32 KiB), readable by assigned humans |
 | `maps/<mapId>` | administrator | Cloud map YAML, PGM payload, `thumb_png_base64`, `owner_uid`, `allowed_users` |
 | `rooms/<robotUid>` | robot, operator | WebRTC SDP/ICE signaling and `operator` seat lease, scoped to the robot and assigned humans |
@@ -515,6 +516,22 @@ Administrator scripts run on a workstation or during initial robot onboarding an
 - **Identities and assignments**: Clients may read only their own `uids/<authUid>` and `assignments/<identity>`; all provisioning writes are `.write: false` (administrator REST/CLI only).
 - **Fail-closed robot identity**: Robot writes to `robots/$fleetId`, `launch_logs/$fleetId`, and `rooms/$robotUid` require `assignments/<auth.uid>.role === "robot"`, `assignments/<auth.uid>.name === $fleetId`, and `robots/$fleetId/uid === auth.uid`. If you restore a database backup or migrate projects, verify both rows agree for every robot before expecting daemons or signaling rooms to come online.
 - **Rooms and operator storage**: Only assigned humans and the canonical robot account can access `rooms/$robotUid`; operator claims bind `uid` to `auth.uid` (or `local:<sessionId>` when written by the robot's lease client), and `operators/$operatorId` is private to that operator's resolved identity.
+
+### Remote sleep and wake
+
+A robot set up for remote power (`stretch_esp32_jog`, then `f`, in `stretch4_body`) keeps its ESP32 online while its computer sleeps. The lobby finds the robot's record under `robots/<fleetId>/power`, and the power control on its card follows it ([`robotPower.ts`](pages/home/tsx/robotPower.ts)):
+
+| Robot | Power control |
+| --- | --- |
+| Awake, ESP32 online | **Sleep**, then **Sleeping...**: writes a `sleep` command |
+| Asleep, ESP32 online | **Wake**, then **Waking...** until the daemon reports in: writes a `wake` command |
+| Daemon online, no remote power or ESP32 offline | **Shutdown**: writes `control` for the daemon, as before |
+| Daemon offline, no remote power or ESP32 offline | **Wake**, disabled: the robot has to be turned on with its power button |
+
+The command format, results, and timeouts are in `stretch_firmware_ii/arduino/hello_esp/README.md`, "Firebase".
+
+- **The robot's ESP32 has to sign in.** The `power` rules in `database.rules.json` are the ones `stretch_esp32_jog` publishes when the robot signs in as a Firebase user (`Esp32Firebase.rules(sign_in=True)`), and must stay the same as those. A robot set up with only a robot key is refused by them (`401 unauthorized`): run `stretch_esp32_jog`, `f`, `n` on it again and choose to sign in.
+- **The robot key is a secret.** It is the `<robotKey>` in the path, and anyone who can read `robots/<fleetId>` can read it. Don't log the `power` node.
 
 ### Shared plane vs. versioned plane
 
@@ -657,4 +674,4 @@ Each Firebase Hosting version is a full site snapshot. [`scripts/deployHosting.j
   - `test/admin/upload-map.test.mjs` — `uploadMap.js` YAML/PGM validation and atomic dual operator/robot grant patches.
 - **`npm run test:emulated`** (starts ephemeral local Firebase Hosting and Database emulators; requires `java` on `PATH`):
   - `test/hosting/hosting-routes.test.mjs` (`runHostingRoutes.mjs`) — end-to-end HTTP status and `Cache-Control` header verification across `/`, `/operator/`, and `/r/<tag>/**`.
-  - `test/security/firebase-database-rules.test.mjs` (`runDatabaseRules.mjs`) — **currently covers `robots/$fleetId/build` write/validation rules only**. Agents modifying `database.rules.json` rules for `uids`, `assignments`, `control`, `maps`, `rooms`, or `operators` must add positive and negative test cases to `firebase-database-rules.test.mjs`; passing `npm run deploy:rules` alone will not exercise uncovered paths.
+  - `test/security/firebase-database-rules.test.mjs` (`runDatabaseRules.mjs`) — **currently covers `robots/$fleetId/build`, `robots/$fleetId/power`, and operator seat rules only**. Agents modifying `database.rules.json` rules for `uids`, `assignments`, `control`, `maps`, `rooms`, or `operators` must add positive and negative test cases to `firebase-database-rules.test.mjs`; passing `npm run deploy:rules` alone will not exercise uncovered paths.

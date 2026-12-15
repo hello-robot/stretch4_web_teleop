@@ -84,6 +84,12 @@
             ".validate": false
           }
         },
+        "power": {
+          "$robotKey": {
+            ".read": "auth != null && (root.child('assignments').child(auth.uid).child('robots').child($fleetId).val() === true || (root.child('assignments').child(auth.uid).child('role').val() === 'robot' && root.child('assignments').child(auth.uid).child('name').val() === $fleetId) || (root.child('uids').child(auth.uid).exists() && root.child('assignments').child(root.child('uids').child(auth.uid).val()).child('robots').child($fleetId).val() === true)) && $robotKey.matches(/^[A-Za-z0-9_-]{22,64}$/)",
+            ".write": "auth != null && (root.child('assignments').child(auth.uid).child('robots').child($fleetId).val() === true || (root.child('assignments').child(auth.uid).child('role').val() === 'robot' && root.child('assignments').child(auth.uid).child('name').val() === $fleetId) || (root.child('uids').child(auth.uid).exists() && root.child('assignments').child(root.child('uids').child(auth.uid).val()).child('robots').child($fleetId).val() === true)) && $robotKey.matches(/^[A-Za-z0-9_-]{22,64}$/)"
+          }
+        },
         "maps": {
           "$mapId": {
             ".write": false

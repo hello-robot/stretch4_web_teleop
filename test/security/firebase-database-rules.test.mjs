@@ -331,6 +331,68 @@ suite("an invalid build in a multi-path update rejects the entire update", () =>
     });
 });
 
+suite("only the robot and its assigned operators reach its power record", () => {
+    const ROBOT_KEY = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const POWER = `robots/${FLEET_ID}/power/${ROBOT_KEY}`;
+    const COMMAND = `${POWER}/power_system_requests/power_command`;
+    const sleep = () => ({
+        action: "sleep",
+        id: "command-1",
+        acknowledged: false,
+        ts: Date.now(),
+    });
+
+    test("an assigned operator can ask the robot to sleep", async () => {
+        await assertSucceeds(asUser(OPERATOR_UID).ref(COMMAND).set(sleep()));
+        await assertFails(asUser(STRANGER_UID).ref(COMMAND).set(sleep()));
+        await assertFails(
+            testEnv
+                .unauthenticatedContext()
+                .database()
+                .ref(COMMAND)
+                .set(sleep()),
+        );
+    });
+
+    test("an operator assigned through an alias can ask the robot to sleep", async () => {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await context.database().ref().update({
+                "uids/aliased-auth-uid": "alice",
+                [`assignments/alice/robots/${FLEET_ID}`]: true,
+            });
+        });
+        await assertSucceeds(
+            asUser("aliased-auth-uid").ref(COMMAND).set(sleep()),
+        );
+    });
+
+    test("the robot publishes its status, and another robot can't", async () => {
+        const status = { power_state: "active", online: true, last_seen: 1 };
+        const path = `${POWER}/power_system_status`;
+        await assertSucceeds(asUser(ROBOT_UID).ref(path).set(status));
+        await assertFails(asUser(OTHER_ROBOT_UID).ref(path).set(status));
+    });
+
+    test("an assigned operator finds the robot key with the robot's record", async () => {
+        await assertSucceeds(asUser(OPERATOR_UID).ref(COMMAND).set(sleep()));
+        const seen = await assertSucceeds(
+            asUser(OPERATOR_UID).ref(`robots/${FLEET_ID}`).once("value"),
+        );
+        assert.deepEqual(Object.keys(seen.val().power), [ROBOT_KEY]);
+        await assertFails(
+            asUser(STRANGER_UID).ref(`robots/${FLEET_ID}/power`).once("value"),
+        );
+    });
+
+    test("a key that isn't shaped like a robot key is refused", async () => {
+        await assertFails(
+            asUser(OPERATOR_UID)
+                .ref(`robots/${FLEET_ID}/power/short/power_system_status`)
+                .set({ online: true }),
+        );
+    });
+});
+
 suite("the dashboard can read who holds the operator seat", () => {
     const firebaseSeat = () => ({
         active: true,

@@ -329,8 +329,18 @@
     transition: none;
 }
 
-.hr-pill--shutting-down {
+.hr-pill--shutting-down,
+.hr-pill--sleeping,
+.hr-pill--waking {
     cursor: default;
+}
+
+.hr-pill--disabled {
+    cursor: not-allowed;
+}
+
+.hr-pill--disabled .hr-pill__face--action.is-on {
+    opacity: 0.4;
 }
 
 .hr-pill--instant .hr-pill__chrome,
@@ -420,6 +430,13 @@
 .hr-pill__chrome--fill .hr-pill__cap,
 .hr-pill__chrome--fill .hr-pill__mid {
     background: hsla(0, 30%, 10%, 1);
+}
+
+.hr-pill--wake .hr-pill__chrome--fill .hr-pill__cap,
+.hr-pill--wake .hr-pill__chrome--fill .hr-pill__mid,
+.hr-pill--waking .hr-pill__chrome--fill .hr-pill__cap,
+.hr-pill--waking .hr-pill__chrome--fill .hr-pill__mid {
+    background: hsl(204, 40%, 12%);
 }
 
 .hr-pill__face {
@@ -529,8 +546,18 @@
     color: transparent;
 }
 
-.hr-pill__text--shutdown {
+.hr-pill__text--action {
     color: #ffcccc;
+}
+
+.hr-pill__face--wake .hr-pill__text--action,
+.hr-pill__face--waking .hr-pill__text--action {
+    color: #cce8ff;
+}
+
+.hr-pill__face--waking .hr-pill__spinner {
+    border-color: rgb(120 170 202 / 50%);
+    border-left-color: #78aaca;
 }
 
 .hr-pill__text--pulse {

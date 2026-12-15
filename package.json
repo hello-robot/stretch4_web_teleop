@@ -65,7 +65,7 @@
         "test:hosting:backend": "node --test test/hosting/hosting-backend.test.mjs",
         "test:hosting:guards": "node --test test/hosting/release-guards.test.mjs",
         "test:hosting:identity": "node --test test/hosting/build-identity.test.mjs",
-        "test:hosting:lobby": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/hosting/lobby-routing.test.mjs",
+        "test:hosting:lobby": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/hosting/lobby-routing.test.mjs test/hosting/robot-power.test.mjs",
         "test:rules:deploy": "node --test test/security/rules-deploy.test.mjs",
         "test:admin": "node --test test/admin/firebase-permissions.test.mjs test/admin/upload-map.test.mjs",
         "test:emulated": "npm run test:hosting:routes && npm run test:firebase-rules",

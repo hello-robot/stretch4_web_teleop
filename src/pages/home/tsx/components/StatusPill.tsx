@@ -3,6 +3,7 @@ import dotIdle from "home/public/icons/dot-idle.svg";
 import dotOffline from "home/public/icons/dot-offline.svg";
 import dotReady from "home/public/icons/dot-ready.svg";
 import powerMark from "home/public/icons/power.svg";
+import wakeMark from "home/public/icons/power-wake.svg";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { RobotPresence } from "../robotModel";
 
@@ -35,22 +36,40 @@ const PILLS: Record<RobotPresence, PillSpec> = {
     },
 };
 
-/** Ready and Idle can arm a shutdown control. Offline and In Use stay status chips. */
-export type PillPhase = "status" | "shutdown" | "shutting-down";
+/** Every chip but In Use can arm a power control: click once to arm, again to confirm. */
+export type PillPhase =
+    | "status"
+    | "shutdown"
+    | "shutting-down"
+    | "sleep"
+    | "sleeping"
+    | "wake"
+    | "waking";
+
+type ActionPhase = Exclude<PillPhase, "status">;
+
+/** Phases that show work in progress and take no clicks. */
+const BUSY_PHASES: PillPhase[] = ["shutting-down", "sleeping", "waking"];
 
 const PRESENCE_ORDER: RobotPresence[] = ["offline", "idle", "ready", "in-use"];
 
-type FaceId = RobotPresence | Exclude<PillPhase, "status">;
-
-const FACE_IDS: FaceId[] = [...PRESENCE_ORDER, "shutdown", "shutting-down"];
+type FaceId = RobotPresence | ActionPhase;
 
 const ACTION_COPY: Record<
-    Exclude<PillPhase, "status">,
+    ActionPhase,
     { label: string; icon?: string }
 > = {
     shutdown: { label: "Shutdown", icon: powerMark },
     "shutting-down": { label: "Shutting down" },
+    sleep: { label: "Sleep", icon: powerMark },
+    sleeping: { label: "Sleeping" },
+    wake: { label: "Wake", icon: wakeMark },
+    waking: { label: "Waking" },
 };
+
+const ACTION_IDS = Object.keys(ACTION_COPY) as ActionPhase[];
+
+const FACE_IDS: FaceId[] = [...PRESENCE_ORDER, ...ACTION_IDS];
 
 /** Caps are 35px circles. The middle stretches between their centers. */
 const CAP_PX = 35;
@@ -98,6 +117,7 @@ const PillChrome = ({
 export const StatusPill = ({
     presence,
     phase,
+    blocked,
     reduceMotion,
     onArm,
     onConfirm,
@@ -105,6 +125,8 @@ export const StatusPill = ({
 }: {
     presence: RobotPresence;
     phase: PillPhase;
+    /** Why the armed control can't be used, or null when it can. */
+    blocked: string | null;
     reduceMotion: boolean;
     onArm: () => void;
     onConfirm: () => void;
@@ -113,7 +135,8 @@ export const StatusPill = ({
     const faceEls = useRef<Partial<Record<FaceId, HTMLSpanElement>>>({});
     const [widths, widthsSet] = useState<Partial<Record<FaceId, number>>>({});
     const activeFace: FaceId = phase === "status" ? presence : phase;
-    const shuttingDown = phase === "shutting-down";
+    const busy = BUSY_PHASES.includes(phase);
+    const disabled = !busy && phase !== "status" && blocked !== null;
 
     useLayoutEffect(() => {
         const measure = () => {
@@ -140,12 +163,12 @@ export const StatusPill = ({
     const activeWidth = widths[activeFace];
     const fillWidth = phase === "status" ? presenceWidth : widths[phase];
     const onClick = () => {
-        if (shuttingDown) return;
-        if (phase === "shutdown") {
+        if (busy) return;
+        if (phase !== "status") {
             onConfirm();
             return;
         }
-        if (presence === "ready" || presence === "idle") onArm();
+        if (presence !== "in-use") onArm();
     };
 
     return (
@@ -156,12 +179,15 @@ export const StatusPill = ({
                 "hr-pill",
                 phase !== "status" ? `hr-pill--${phase}` : "",
                 presence === "offline" ? "hr-pill--offline" : "",
+                disabled ? "hr-pill--disabled" : "",
                 reduceMotion ? "hr-pill--instant" : "",
             ]
                 .filter(Boolean)
                 .join(" ")}
             style={activeWidth ? { width: px(activeWidth) } : undefined}
-            aria-busy={shuttingDown ? true : undefined}
+            aria-busy={busy ? true : undefined}
+            aria-disabled={disabled ? true : undefined}
+            title={disabled ? blocked ?? undefined : undefined}
             onClick={onClick}
         >
             {presenceWidth && pillMax ? (
@@ -200,7 +226,7 @@ export const StatusPill = ({
                     </span>
                 );
             })}
-            {(Object.keys(ACTION_COPY) as Exclude<PillPhase, "status">[]).map((id) => {
+            {ACTION_IDS.map((id) => {
                 const spec = ACTION_COPY[id];
                 const on = activeFace === id;
                 return (
@@ -210,7 +236,7 @@ export const StatusPill = ({
                             if (node) faceEls.current[id] = node;
                             else delete faceEls.current[id];
                         }}
-                        className={`hr-pill__face hr-pill__face--action${on ? " is-on" : ""}`}
+                        className={`hr-pill__face hr-pill__face--action hr-pill__face--${id}${on ? " is-on" : ""}`}
                         aria-hidden={on ? undefined : true}
                     >
                         {spec.icon ? (
@@ -218,9 +244,9 @@ export const StatusPill = ({
                         ) : (
                             <span className="hr-pill__spinner" aria-hidden="true" />
                         )}
-                        <span className="hr-pill__text hr-pill__text--shutdown">
+                        <span className="hr-pill__text hr-pill__text--action">
                             {spec.label}
-                            {id === "shutting-down" ? (
+                            {BUSY_PHASES.includes(id) ? (
                                 <span className="hr-button__ellipsis" aria-hidden="true" />
                             ) : null}
                         </span>

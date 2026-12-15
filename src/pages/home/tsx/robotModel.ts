@@ -1,4 +1,5 @@
 import featuresJson from "../../../../features.json";
+import type { PowerRecord } from "./robotPower";
 
 export type RobotStatus =
     | "online"
@@ -23,6 +24,8 @@ export interface RobotRecord {
     build?: BuildRecord;
     map_id?: string | null;
     config?: Record<string, boolean>;
+    /** Remote sleep and wake, by robot key. Absent until it is set up. */
+    power?: Record<string, PowerRecord>;
     is_active?: boolean;
 }
 

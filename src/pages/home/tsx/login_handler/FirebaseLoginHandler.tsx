@@ -19,10 +19,12 @@ import {
     getDatabase,
     onValue,
     ref,
+    serverTimestamp,
     set,
     update,
 } from "firebase/database";
 import { OperatorSeat } from "../robotModel";
+import { PowerCommandAction } from "../robotPower";
 import { LoginHandler, RobotRooms } from "./LoginHandler";
 const {
     reconcileAssignmentRecords,
@@ -34,6 +36,7 @@ export class FirebaseLoginHandler extends LoginHandler {
     private db: Database;
     private uid: string;
     private alias: string;
+    private serverTimeOffset = 0;
 
     constructor(
         onLoginHandlerReadyCallback: () => void,
@@ -44,6 +47,9 @@ export class FirebaseLoginHandler extends LoginHandler {
         const app = initializeApp(config);
         this.auth = getAuth(app);
         this.db = getDatabase(app);
+        onValue(ref(this.db, ".info/serverTimeOffset"), (snapshot) => {
+            this.serverTimeOffset = snapshot.val() || 0;
+        });
 
         onAuthStateChanged(this.auth, (user) => {
             this.uid = user ? user.uid : undefined;
@@ -122,6 +128,7 @@ export class FirebaseLoginHandler extends LoginHandler {
         console.log("[listRooms] Querying: assignments/" + this.alias + "/robots");
         const records: RobotRooms = {};
         const robotStops = new Map<string, () => void>();
+        const logged = new Map<string, string>();
         let currentAssignments: Record<string, unknown> = {};
         const emitSnapshot = () => resultCallback({ ...records });
         const stopAssignments = onValue(
@@ -163,10 +170,17 @@ export class FirebaseLoginHandler extends LoginHandler {
                                     name: robotId,
                                     status: "offline",
                                 };
-                            console.log(
-                                "[listRooms] Robot info for " + robotId + ":",
-                                robotInfo,
-                            );
+                            // power holds the robot key, which is a secret,
+                            // and changes with every heartbeat.
+                            const { power: _power, ...loggable } = robotInfo;
+                            const line = JSON.stringify(loggable);
+                            if (logged.get(robotId) !== line) {
+                                logged.set(robotId, line);
+                                console.log(
+                                    "[listRooms] Robot info for " + robotId + ":",
+                                    loggable,
+                                );
+                            }
                             records[robotId] = {
                                 ...robotInfo,
                                 is_active: Boolean(currentAssignments[robotId]),
@@ -479,5 +493,26 @@ export class FirebaseLoginHandler extends LoginHandler {
             requested_by: this.alias,
             requested_at: Date.now(),
         });
+    }
+
+    public requestRobotPower(
+        robo_uid: string,
+        robotKey: string,
+        action: PowerCommandAction,
+        id: string,
+    ): Promise<void> {
+        if (!this.alias) return Promise.reject("User not logged in");
+        // The robot ignores a command that isn't written whole.
+        return set(
+            ref(
+                this.db,
+                `robots/${robo_uid}/power/${robotKey}/power_system_requests/power_command`,
+            ),
+            { action, id, acknowledged: false, ts: serverTimestamp() },
+        );
+    }
+
+    public serverNow(): number {
+        return Date.now() + this.serverTimeOffset;
     }
 }
