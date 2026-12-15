@@ -13,6 +13,10 @@ Processes gripper camera RGB-D streams and generates real-time perception visual
 5. Robot State Schematic Icon displaying base, arm extension, and wrist yaw.
 
 Emits reticle state metadata and annotated compressed video stream.
+
+The grasp center and swept volume come from the calibrated stretch4_compliant_gripper
+model. On robots without that repo or its calibration, the grasp center falls back to
+grasp_center_link in the stretch4_urdf model, and the swept volume is unavailable.
 """
 
 import os
@@ -81,7 +85,7 @@ from stretch4_web_teleop_helpers.conversions import (
     ros_msg_to_cv2_image,
 )
 
-# Import compliant gripper modeling utilities
+# Import compliant gripper modeling utilities (optional; see _load_fingertip_model)
 gripper_pkg_dir = os.path.join(
     os.path.expanduser("~"), "repos/stretch4_compliant_gripper/src"
 )
@@ -163,9 +167,13 @@ class GraspingPerceptionNode(Node):
         self.grasp_center_3d_cam: np.ndarray | None = None
         self.grasp_center_radius_px: float = 9.0
 
+        # Calibrated compliant fingertip model, or None to use the URDF grasp center
+        self.fingertip_model: Any | None = self._load_fingertip_model()
+
         # Pre-compute compliant fingertip swept volume trajectory geometry
         self.swept_volume_data: list[dict[str, Any]] = []
         self.grasp_z_max: float = GRASP_Z_MAX_DEFAULT
+        self.grasp_z_near: float = Z_NEAR_M
 
         # Real-time statistics & state
         self.num_window_pts: int = 0
@@ -279,6 +287,34 @@ class GraspingPerceptionNode(Node):
         self.get_logger().info(
             "Grasping Perception Node fully initialized and running."
         )
+
+    def _load_fingertip_model(self) -> Any | None:
+        """
+        Load the calibrated compliant fingertip model, if this robot has one.
+
+        Args:
+            None.
+
+        Returns:
+            A FingertipVisualizer, or None if stretch4_compliant_gripper is not
+            installed or the gripper has not been calibrated.
+        """
+        if FingertipVisualizer is None or SweptVolumeModel is None or cu is None:
+            reason = "stretch4_compliant_gripper is not installed"
+        else:
+            model_path = cu.get_default_model_path()
+            if not model_path:
+                reason = "no compliant gripper calibration was found"
+            else:
+                try:
+                    return FingertipVisualizer(model_path)
+                except Exception as err:
+                    reason = f"'{model_path}' could not be loaded: {err}"
+
+        self.get_logger().warning(
+            f"Using the URDF grasp center without a swept volume, because {reason}."
+        )
+        return None
 
     def _load_urdf_joint_limits(self) -> dict[str, tuple[float, float]]:
         """
@@ -404,7 +440,7 @@ class GraspingPerceptionNode(Node):
             if self.grasp_center_2d is None or self.grasp_center_3d_cam is None:
                 self._init_tcp_reticle_projection()
 
-            if not self.swept_volume_data:
+            if self.fingertip_model is not None and not self.swept_volume_data:
                 self._init_swept_volume_model(max_open=self.max_open)
         else:
             self.get_logger().warning(
@@ -427,9 +463,11 @@ class GraspingPerceptionNode(Node):
             )
             return
 
-        grasp_center_3d, _ = self._compute_3d_grasp_center()
+        grasp_center_3d, source_desc = self._compute_3d_grasp_center()
         if grasp_center_3d is not None:
             self.grasp_center_3d_cam = grasp_center_3d.ravel()
+            xyz = ", ".join(f"{c:.4f}" for c in self.grasp_center_3d_cam)
+            self.get_logger().info(f"Grasp center ({xyz}) m from {source_desc}.")
             u, v = project_point_to_pixel(
                 self.grasp_center_3d_cam,
                 self.camera_matrix,
@@ -446,6 +484,14 @@ class GraspingPerceptionNode(Node):
                 default_radius_px=9.0,
             )
 
+            if self.fingertip_model is None:
+                # The default depth bounds describe the compliant gripper. Pull them in
+                # for shorter tools (e.g. the parallel jaw gripper) so that points well
+                # beyond the grasp center are not counted as graspable.
+                margin = GRASP_Z_MAX_DEFAULT - DEFAULT_TCP_Z
+                self.grasp_z_max = min(GRASP_Z_MAX_DEFAULT, z_tcp + margin)
+                self.grasp_z_near = min(Z_NEAR_M, z_tcp)
+
     def _compute_3d_grasp_center(self) -> tuple[np.ndarray | None, str]:
         """
         Compute 3D position of the tool grasp center in the camera frame.
@@ -459,22 +505,17 @@ class GraspingPerceptionNode(Node):
         grasp_center_3d = None
         source_desc = ""
 
-        if FingertipVisualizer is not None and cu is not None:
-            model_path = cu.get_default_model_path()
-            if model_path and os.path.exists(model_path):
-                try:
-                    vis_model = FingertipVisualizer(model_path)
-                    pos_l, _ = vis_model.predict("left", 0.0)
-                    pos_r, _ = vis_model.predict("right", 0.0)
-                    if pos_l is not None and pos_r is not None:
-                        grasp_center_3d = (pos_l + pos_r) / 2.0
-                        source_desc = (
-                            f"FingertipVisualizer ('{os.path.basename(model_path)}')"
-                        )
-                except Exception as err:
-                    self.get_logger().warning(
-                        f"Failed computing grasp center with FingertipVisualizer: {err}"
-                    )
+        if self.fingertip_model is not None:
+            try:
+                pos_l, _ = self.fingertip_model.predict("left", 0.0)
+                pos_r, _ = self.fingertip_model.predict("right", 0.0)
+                if pos_l is not None and pos_r is not None:
+                    grasp_center_3d = (pos_l + pos_r) / 2.0
+                    source_desc = "calibrated compliant fingertip model"
+            except Exception as err:
+                self.get_logger().warning(
+                    f"Failed computing grasp center with FingertipVisualizer: {err}"
+                )
 
         if grasp_center_3d is None:
             try:
@@ -514,25 +555,13 @@ class GraspingPerceptionNode(Node):
 
         self.swept_volume_data = []
 
-        if FingertipVisualizer is None or SweptVolumeModel is None or cu is None:
-            self.get_logger().warning(
-                "SweptVolumeModel or FingertipVisualizer not available."
-            )
-            return
-
-        model_path = cu.get_default_model_path()
-        if not model_path or not os.path.exists(model_path):
-            self.get_logger().warning(
-                "Compliant gripper model path not found for swept volume."
-            )
+        if self.fingertip_model is None:
             return
 
         try:
-            vis_model = FingertipVisualizer(model_path)
-
             for side in ["left", "right"]:
                 sv_model = SweptVolumeModel(
-                    kinematic_model=vis_model,
+                    kinematic_model=self.fingertip_model,
                     side=side,
                     start_cfg=max_open,
                     end_cfg=0.0,
@@ -631,6 +660,14 @@ class GraspingPerceptionNode(Node):
         Returns:
             Populated Trigger.Response object.
         """
+        if self.fingertip_model is None:
+            res.success = False
+            res.message = (
+                "Swept volume overlay requires a calibrated compliant gripper model."
+            )
+            self.get_logger().warning(res.message)
+            return res
+
         self.show_swept_volume = not self.show_swept_volume
         res.success = True
         res.message = f"Swept volume overlay {'enabled' if self.show_swept_volume else 'disabled'}."
@@ -765,6 +802,8 @@ class GraspingPerceptionNode(Node):
             z_tcp=z_tcp,
             grasp_center_radius_px=self.grasp_center_radius_px,
             window_half_width_m=WINDOW_HALF_WIDTH_M,
+            # The swept volume normally bounds the top of the window
+            limit_top=not self.swept_volume_data,
         )
 
     def _update_reticle_depth_window(
@@ -799,7 +838,7 @@ class GraspingPerceptionNode(Node):
             depth_m=depth_img,
             counting_mask=counting_mask,
             z_max=z_max,
-            z_near_m=Z_NEAR_M,
+            z_near_m=self.grasp_z_near,
             min_yellow=N_POINTS_MIN_YELLOW,
             min_green=N_POINTS_MIN_GREEN,
         )

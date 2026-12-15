@@ -315,6 +315,7 @@ def compute_reticle_window_mask(
     z_tcp: float,
     grasp_center_radius_px: float,
     window_half_width_m: float = WINDOW_HALF_WIDTH_M,
+    limit_top: bool = False,
 ) -> np.ndarray:
     """
     Compute a 2D boolean mask representing the rectangular reticle evaluation window.
@@ -327,6 +328,8 @@ def compute_reticle_window_mask(
         z_tcp: Depth distance in meters to the TCP.
         grasp_center_radius_px: Projected radius of the reticle circle in pixels.
         window_half_width_m: Physical half-width of the evaluation window in meters.
+        limit_top: Start the window one half-width above the TCP instead of at the top
+            of the image. Use when no swept volume mask will bound the window.
 
     Returns:
         Boolean mask of shape (vis_h, vis_w) with True inside the evaluation window.
@@ -339,10 +342,11 @@ def compute_reticle_window_mask(
 
     u_min = max(0, int(round(u_reticle - w_half_px)))
     u_max = min(vis_w, int(round(u_reticle + w_half_px)))
+    v_top = max(0, int(round(v_reticle - w_half_px))) if limit_top else 0
     v_bottom = max(0, min(vis_h, int(round(v_reticle + r_px))))
 
     window_mask = np.zeros((vis_h, vis_w), dtype=bool)
-    window_mask[:v_bottom, u_min:u_max] = True
+    window_mask[v_top:v_bottom, u_min:u_max] = True
     return window_mask
 
 
