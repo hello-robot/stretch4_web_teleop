@@ -82,6 +82,7 @@ export const MobileOperator = (props: {
     >([]);
     const [moveBaseState, setMoveBaseState] = React.useState<MoveBaseState>();
     const [autoDockState, setAutoDockState] = React.useState<ActionState>();
+    const [undockState, setUndockState] = React.useState<ActionState>();
     const [playbackPosesState, setPlaybackPosesState] = React.useState<ActionState>(undefined);
     const [cameraID, setCameraID] = React.useState<CameraViewId>(
         CameraViewId.overhead
@@ -467,29 +468,45 @@ export const MobileOperator = (props: {
     }, [moveBaseState]);
 
     React.useEffect(() => {
-        let autoDockClearTimeout: ReturnType<typeof setTimeout> | undefined;
-        const unsubscribe = mapFunctionProvider.setAutoDockCallback(
+        const clearTimeouts = new Map<
+            string,
+            ReturnType<typeof setTimeout> | undefined
+        >();
+        const showStatus =
+            (
+                name: string,
+                setState: (state: ActionState | undefined) => void,
+            ) =>
             (state: ActionState) => {
-                if (autoDockClearTimeout) {
-                    clearTimeout(autoDockClearTimeout);
-                }
-                setAutoDockState(state);
+                clearTimeout(clearTimeouts.get(name));
+                clearTimeouts.set(name, undefined);
+                setState(state);
                 if (state.alert_type === "info") {
                     isCameraVeilVisibleSet(true);
                     return;
                 }
-                const holdMs = state.alert_type === "error" ? 2500 : 1500;
-                autoDockClearTimeout = setTimeout(() => {
-                    setAutoDockState(undefined);
-                    isCameraVeilVisibleSet(false);
-                }, holdMs);
-            },
+                const holdMs = state.alert_type === "error" ? 4000 : 1500;
+                clearTimeouts.set(
+                    name,
+                    setTimeout(() => {
+                        setState(undefined);
+                        clearTimeouts.delete(name);
+                        if (clearTimeouts.size === 0) {
+                            isCameraVeilVisibleSet(false);
+                        }
+                    }, holdMs),
+                );
+            };
+        const unsubscribeAutoDock = mapFunctionProvider.setAutoDockCallback(
+            showStatus("autoDock", setAutoDockState),
+        );
+        const unsubscribeUndock = mapFunctionProvider.setUndockCallback(
+            showStatus("undock", setUndockState),
         );
         return () => {
-            unsubscribe();
-            if (autoDockClearTimeout) {
-                clearTimeout(autoDockClearTimeout);
-            }
+            unsubscribeAutoDock();
+            unsubscribeUndock();
+            clearTimeouts.forEach((timeout) => clearTimeout(timeout));
         };
     }, []);
 
@@ -498,6 +515,13 @@ export const MobileOperator = (props: {
             MapFunction.StopAutoDock,
         ) as (() => void) | undefined;
         stopAutoDock?.();
+    }, []);
+
+    const handleStopUndock = React.useCallback(() => {
+        const stopUndock = mapFunctionProvider?.provideFunctions(
+            MapFunction.StopUndock,
+        ) as (() => void) | undefined;
+        stopUndock?.();
     }, []);
 
     // Callback for when the move base state is updated (e.g., the ROS2 action returns)
@@ -701,6 +725,8 @@ export const MobileOperator = (props: {
                             onExitFlyingGripper={exitFlyingGripper}
                             autoDockState={autoDockState}
                             onStopAutoDock={handleStopAutoDock}
+                            undockState={undockState}
+                            onStopUndock={handleStopUndock}
                         />
                         <GripperCamPIP
                             cameraID={CameraViewId.gripper}

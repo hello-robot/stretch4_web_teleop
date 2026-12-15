@@ -493,6 +493,7 @@ function stopAllRobotMovement(onlyCancelActiveGoalUi: boolean = true): void {
     underMapFunctionProvider?.cancelGoal(onlyCancelActiveGoalUi);
     movementRecorderFunctionProvider?.cancelPlayback();
     remoteRobot?.stopAutoDock();
+    remoteRobot?.stopUndock();
 }
 
 /**

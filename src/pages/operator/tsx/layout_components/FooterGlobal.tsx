@@ -213,6 +213,8 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             }
             if (state.alert_type === "info") {
                 undockStatusSet("loading");
+                isMainMenuOpenSet(false);
+                swipeableViewsIdxSet(0);
                 return;
             }
             if (state.alert_type === "success") {
@@ -235,7 +237,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 }, AUTODOCK_STATUS_HOLD_MS);
             }
         });
-    }, []);
+    }, [isMainMenuOpenSet, swipeableViewsIdxSet]);
 
     useEffect(() => {
         const timeout = setTimeout(

@@ -44,6 +44,8 @@ interface PilotModeProps {
     onExitFlyingGripper: () => void;
     autoDockState?: ActionState;
     onStopAutoDock?: () => void;
+    undockState?: ActionState;
+    onStopUndock?: () => void;
 }
 
 const PilotMode: React.FC<PilotModeProps> = ({
@@ -69,14 +71,25 @@ const PilotMode: React.FC<PilotModeProps> = ({
     onExitFlyingGripper,
     autoDockState,
     onStopAutoDock,
+    undockState,
+    onStopUndock,
 }) => {
     const [isRecording, isRecordingSet] = React.useState<boolean>(false);
 
-    const isAutoDockActive = autoDockState?.alert_type === "info";
-    const autoDockStatusbarType: StatusbarType =
-        autoDockState?.alert_type === "warning"
+    // Docking and undocking share one status bar and Stop button. Show whichever
+    // is running, so a leftover result from one can't hide Stop for the other.
+    const isUndockShown =
+        Boolean(undockState) &&
+        (undockState?.alert_type === "info" ||
+            autoDockState?.alert_type !== "info");
+    const dockActionLabel = isUndockShown ? "Undock" : "AutoDock";
+    const dockActionState = isUndockShown ? undockState : autoDockState;
+    const onStopDockAction = isUndockShown ? onStopUndock : onStopAutoDock;
+    const isDockActionActive = dockActionState?.alert_type === "info";
+    const dockActionStatusbarType: StatusbarType =
+        dockActionState?.alert_type === "warning"
             ? "warning"
-            : autoDockState?.alert_type === "error"
+            : dockActionState?.alert_type === "error"
               ? "error"
               : "success";
 
@@ -193,15 +206,15 @@ const PilotMode: React.FC<PilotModeProps> = ({
                 />
                 <div className="mrecord">
                     <PlaybackStatusbar
-                        isVisible={Boolean(autoDockState)}
-                        type={autoDockStatusbarType}
+                        isVisible={Boolean(dockActionState)}
+                        type={dockActionStatusbarType}
                     >
-                        {autoDockState && (
+                        {dockActionState && (
                             <div className="mrecord-statusbar-row mrecord-statusbar-row--loose">
-                                AutoDock{" "}
+                                {dockActionLabel}{" "}
                                 <span className="mrecord-statusbar-muted">
-                                    {autoDockState.state}
-                                    {isAutoDockActive && (
+                                    {dockActionState.state}
+                                    {isDockActionActive && (
                                         <>
                                             &nbsp;
                                             <Ellipsis />
@@ -212,8 +225,8 @@ const PilotMode: React.FC<PilotModeProps> = ({
                         )}
                     </PlaybackStatusbar>
                     <ButtonCancelPlayback
-                        isRecordingPlaying={isAutoDockActive}
-                        handlePlaybackCancel={() => onStopAutoDock?.()}
+                        isRecordingPlaying={isDockActionActive}
+                        handlePlaybackCancel={() => onStopDockAction?.()}
                     />
                 </div>
             </div>
