@@ -331,64 +331,74 @@ suite("an invalid build in a multi-path update rejects the entire update", () =>
     });
 });
 
-suite("only the robot and its assigned operators reach its power record", () => {
+suite("the robot key alone gives access to a robot's power record", () => {
     const ROBOT_KEY = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
     const POWER = `robots/${FLEET_ID}/power/${ROBOT_KEY}`;
     const COMMAND = `${POWER}/power_system_requests/power_command`;
+    const STATUS = { power_state: "active", online: true, last_seen: 1 };
     const sleep = () => ({
         action: "sleep",
         id: "command-1",
         acknowledged: false,
         ts: Date.now(),
     });
+    const signedOut = () => testEnv.unauthenticatedContext().database();
 
-    test("an assigned operator can ask the robot to sleep", async () => {
-        await assertSucceeds(asUser(OPERATOR_UID).ref(COMMAND).set(sleep()));
-        await assertFails(asUser(STRANGER_UID).ref(COMMAND).set(sleep()));
-        await assertFails(
-            testEnv
-                .unauthenticatedContext()
-                .database()
-                .ref(COMMAND)
-                .set(sleep()),
-        );
-    });
-
-    test("an operator assigned through an alias can ask the robot to sleep", async () => {
-        await testEnv.withSecurityRulesDisabled(async (context) => {
-            await context.database().ref().update({
-                "uids/aliased-auth-uid": "alice",
-                [`assignments/alice/robots/${FLEET_ID}`]: true,
-            });
-        });
+    test("an ESP32 that does not sign in publishes, and takes commands", async () => {
         await assertSucceeds(
-            asUser("aliased-auth-uid").ref(COMMAND).set(sleep()),
+            signedOut().ref(`${POWER}/power_system_status`).set(STATUS),
+        );
+        await assertSucceeds(asUser(OPERATOR_UID).ref(COMMAND).set(sleep()));
+        const seen = await assertSucceeds(
+            signedOut().ref(COMMAND).once("value"),
+        );
+        assert.equal(seen.val().action, "sleep");
+        await assertSucceeds(
+            signedOut().ref(`${COMMAND}/acknowledged`).set(true),
         );
     });
 
-    test("the robot publishes its status, and another robot can't", async () => {
-        const status = { power_state: "active", online: true, last_seen: 1 };
-        const path = `${POWER}/power_system_status`;
-        await assertSucceeds(asUser(ROBOT_UID).ref(path).set(status));
-        await assertFails(asUser(OTHER_ROBOT_UID).ref(path).set(status));
+    test("an ESP32 that signs in as the robot does too", async () => {
+        await assertSucceeds(
+            asUser(ROBOT_UID).ref(`${POWER}/power_system_status`).set(STATUS),
+        );
+        await assertSucceeds(asUser(ROBOT_UID).ref(COMMAND).once("value"));
     });
 
-    test("an assigned operator finds the robot key with the robot's record", async () => {
-        await assertSucceeds(asUser(OPERATOR_UID).ref(COMMAND).set(sleep()));
+    test("only the robot's assigned operators can look the key up", async () => {
+        await assertSucceeds(
+            signedOut().ref(`${POWER}/power_system_status`).set(STATUS),
+        );
         const seen = await assertSucceeds(
             asUser(OPERATOR_UID).ref(`robots/${FLEET_ID}`).once("value"),
         );
         assert.deepEqual(Object.keys(seen.val().power), [ROBOT_KEY]);
+        for (const path of [
+            "robots",
+            `robots/${FLEET_ID}`,
+            `robots/${FLEET_ID}/power`,
+        ]) {
+            await assertFails(signedOut().ref(path).once("value"));
+            await assertFails(asUser(STRANGER_UID).ref(path).once("value"));
+        }
+    });
+
+    test("the key opens nothing else about the robot", async () => {
         await assertFails(
-            asUser(STRANGER_UID).ref(`robots/${FLEET_ID}/power`).once("value"),
+            signedOut().ref(`robots/${FLEET_ID}/status`).set("online"),
+        );
+        await assertFails(
+            signedOut().ref(`robots/${FLEET_ID}/power`).set({
+                [ROBOT_KEY]: { power_system_status: STATUS },
+            }),
         );
     });
 
     test("a key that isn't shaped like a robot key is refused", async () => {
         await assertFails(
-            asUser(OPERATOR_UID)
+            signedOut()
                 .ref(`robots/${FLEET_ID}/power/short/power_system_status`)
-                .set({ online: true }),
+                .set(STATUS),
         );
     });
 });

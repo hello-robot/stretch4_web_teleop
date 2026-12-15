@@ -75,13 +75,11 @@ suite("what the power control does", () => {
         });
         const asleep = view(record("sleeping"), false);
         assert.deepEqual(asleep.control, { action: "wake", robotKey: KEY });
-        assert.equal(asleep.asleep, true);
         assert.equal(asleep.activity, null);
     });
 
-    test("asleep outranks a daemon the server still lists as online", () => {
+    test("asleep offers Wake while the server still lists the daemon as online", () => {
         const power = view(record("sleeping"), true);
-        assert.equal(power.asleep, true);
         assert.equal(power.control.action, "wake");
     });
 
@@ -134,6 +132,21 @@ suite("what the power control does", () => {
             robotKey: KEY,
         });
     });
+});
+
+test("a record stamped in the future can't take the robot's place", () => {
+    const forged = record("sleeping", { status: { last_seen: NOW + 9e9 } });
+    assert.deepEqual(
+        robotPower({ [OLD_KEY]: forged, [KEY]: record("active") }, true, NOW)
+            .control,
+        { action: "sleep", robotKey: KEY },
+    );
+    assert.deepEqual(robotPower({ [OLD_KEY]: forged }, true, NOW).control, {
+        action: "shutdown",
+    });
+    // A browser whose clock estimate is a little behind still sees the robot.
+    const early = record("active", { status: { last_seen: NOW + 2000 } });
+    assert.equal(view(early, true).control.robotKey, KEY);
 });
 
 suite("sleeping and waking, from the request to the end", () => {

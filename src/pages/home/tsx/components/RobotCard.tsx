@@ -171,9 +171,9 @@ export const RobotCard = ({
     const railAvailable = useRailAvailable(rail);
     const refusal = railNotice(rail, railAvailable);
     const power = useRobotPower(robot);
-    // Asleep outranks the daemon's status, which can read online for a while
-    // after its computer is off.
-    const status = power.asleep ? "offline" : normalizeStatus(robot.status);
+    // From the daemon alone, which signs in. The power record takes only a
+    // robot key to write, so it must not decide whether teleop is offered.
+    const status = normalizeStatus(robot.status);
     const presence = presenceFor(status, seat !== null);
     const tone = toneForStatus(status);
     const mapName = robot.map_id

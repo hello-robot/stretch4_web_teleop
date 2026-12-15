@@ -530,8 +530,10 @@ A robot set up for remote power (`stretch_esp32_jog`, then `f`, in `stretch4_bod
 
 The command format, results, and timeouts are in `stretch_firmware_ii/arduino/hello_esp/README.md`, "Firebase".
 
-- **The robot's ESP32 has to sign in.** The `power` rules in `database.rules.json` are the ones `stretch_esp32_jog` publishes when the robot signs in as a Firebase user (`Esp32Firebase.rules(sign_in=True)`), and must stay the same as those. A robot set up with only a robot key is refused by them (`401 unauthorized`): run `stretch_esp32_jog`, `f`, `n` on it again and choose to sign in.
-- **The robot key is a secret.** It is the `<robotKey>` in the path, and anyone who can read `robots/<fleetId>` can read it. Don't log the `power` node.
+- **The robot key is all it takes.** The `power` rules in `database.rules.json` are the ones `stretch_esp32_jog` publishes by default (`Esp32Firebase.rules()`): reading or writing `robots/<fleetId>/power/<robotKey>` needs the key, signed in or not. An ESP32 set up with a Firebase user works with them as well.
+- **The robot key is a secret.** Only the robot and its assigned operators can look it up, by reading `robots/<fleetId>`. Don't log the `power` node.
+- **The power record is not proof of anything else.** Anyone can write one under a key they made up, so the lobby ignores records stamped in the future, and takes whether teleop is available only from the daemon's `status`.
+- **Choosing sign-in in `stretch_esp32_jog` changes the rules for every robot.** The tool then offers to publish rules that require it, which shuts out robots that have only a key. `npm run deploy:rules` puts the rules here back.
 
 ### Shared plane vs. versioned plane
 

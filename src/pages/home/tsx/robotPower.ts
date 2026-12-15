@@ -56,8 +56,6 @@ export type PowerControl =
 export interface RobotPower {
     /** The transition in progress, if any. */
     activity: "sleeping" | "waking" | null;
-    /** The robot's computer is off, or on its way there, to be woken later. */
-    asleep: boolean;
     control: PowerControl;
     /** The last command, when it did not do what was asked. */
     failure: { id: string; action: PowerCommandAction; reason: string } | null;
@@ -69,6 +67,8 @@ const ROBOT_KEY = /^[A-Za-z0-9_-]{22,64}$/;
 const DEFAULT_HEARTBEAT_S = 5;
 /** Heartbeats missed before the ESP32 counts as offline. */
 const MISSED_HEARTBEATS = 3;
+/** Slack for this browser's estimate of the server's clock. */
+const CLOCK_SLACK_MS = 10_000;
 
 /** The robot does not act on a command older than this (CMD_MAX_AGE_MS). */
 export const COMMAND_TTL_MS = 60_000;
@@ -90,17 +90,23 @@ export const WAKE_UNREACHABLE =
  * A robot that was given a new key leaves the old record behind until someone
  * deletes it, so the record with the latest heartbeat is the live one.
  *
+ * The robot key is all it takes to write here, so anyone can add a record
+ * under a key of their own. The robot stamps its heartbeats with the server's
+ * time, so one from the future is not a robot's, and would outrank it for good.
+ *
  * @param power `robots/{id}/power`, or undefined when the robot has none.
  * @returns The live record, or null when no robot has published one.
  */
 const livePower = (
-    power: Record<string, PowerRecord> | undefined
+    power: Record<string, PowerRecord> | undefined,
+    now: number
 ): { robotKey: string; record: PowerRecord } | null => {
     const published = Object.entries(power ?? {})
         .filter(
             ([key, record]) =>
                 ROBOT_KEY.test(key) &&
-                typeof record?.power_system_status?.last_seen === "number"
+                typeof record?.power_system_status?.last_seen === "number" &&
+                record.power_system_status.last_seen <= now + CLOCK_SLACK_MS
         )
         .sort(
             ([, a], [, b]) =>
@@ -196,7 +202,7 @@ export const robotPower = (
     daemonOnline: boolean,
     now: number
 ): RobotPower => {
-    const live = livePower(power);
+    const live = livePower(power, now);
     const withoutRemotePower = (reason: string): PowerControl =>
         daemonOnline
             ? { action: "shutdown" }
@@ -204,7 +210,6 @@ export const robotPower = (
     if (!live) {
         return {
             activity: null,
-            asleep: false,
             control: withoutRemotePower(WAKE_NOT_CONFIGURED),
             failure: null,
         };
@@ -247,7 +252,6 @@ export const robotPower = (
                 : goingToSleep
                   ? "sleeping"
                   : null,
-        asleep,
         control,
         failure:
             progress.state === "failed"
