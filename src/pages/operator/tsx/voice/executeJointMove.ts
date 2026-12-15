@@ -14,6 +14,7 @@
 import { type ValidJoints } from "shared/util";
 import type { ButtonFunctionProvider } from "../function_providers/ButtonFunctionProvider";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
+import { findDockStagingPose } from "../function_providers/MapFunctionProvider";
 import {
     batteryStateFunctionProvider,
     flyingGripperFunctionProvider,
@@ -30,7 +31,6 @@ import {
     type JointMoveAction,
 } from "./constants";
 import { VoiceMoveExecutor } from "./VoiceMoveExecutor";
-import { executeBaseMoveOnProvider } from "./executeBaseMove";
 import { isPoseMacroName, isVoiceMacroName, VOICE_MACROS } from "./voiceMacros";
 
 // ── Action metadata ───────────────────────────────────────────────────────────
@@ -367,7 +367,7 @@ export function executeMacroOnProvider(
             return { ok: false, detail: "Robot not connected." };
         }
         FunctionProvider.stopAllActions(true);
-        FunctionProvider.remoteRobot.autoDock();
+        FunctionProvider.remoteRobot.autoDock(findDockStagingPose());
         VoiceMoveExecutor.emitFeedback({
             kind: "macro_started",
             action: macroName,
@@ -379,17 +379,22 @@ export function executeMacroOnProvider(
         if (!batteryStateFunctionProvider.isCharging) {
             return { ok: false, detail: "Robot is not on the charger." };
         }
-        const res = executeBaseMoveOnProvider(provider, {
-            action: "strafe_right",
-            distance_m: 0.3048,
-        });
-        if (res.ok) {
+        if (!FunctionProvider.remoteRobot) {
             VoiceMoveExecutor.emitFeedback({
-                kind: "macro_started",
-                action: macroName,
+                kind: "rejected",
+                reason: "disconnected",
             });
+            return { ok: false, detail: "Robot not connected." };
         }
-        return res;
+        // The undocking server checks that the robot's right side is clear
+        // before moving off the dock, and refuses if it isn't.
+        FunctionProvider.stopAllActions(true);
+        FunctionProvider.remoteRobot.undock();
+        VoiceMoveExecutor.emitFeedback({
+            kind: "macro_started",
+            action: macroName,
+        });
+        return { ok: true, detail: `Macro "${macroName}" started.` };
     }
 
     if (!isPoseMacroName(macroName)) {

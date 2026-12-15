@@ -148,7 +148,7 @@ export var flyingGripperFunctionProvider = new FlyingGripperFunctionProvider();
 export var runStopFunctionProvider = new RunStopFunctionProvider();
 export var batteryStateFunctionProvider =
     new BatteryStateFunctionProvider();
-export var mapFunctionProvider: MapFunctionProvider;
+export var mapFunctionProvider = new MapFunctionProvider();
 export var underMapFunctionProvider: UnderMapFunctionProvider;
 export var movementRecorderFunctionProvider: MovementRecorderFunctionProvider;
 export var homeTheRobotFunctionProvider: HomeTheRobotFunctionProvider =
@@ -381,6 +381,10 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             console.log("autoDockState", message.message);
             mapFunctionProvider.setAutoDockState(message.message);
             break;
+        case "undockState":
+            console.log("undockState", message.message);
+            mapFunctionProvider.setUndockState(message.message);
+            break;
         case "relativePose":
             remoteRobot.setRelativePose(message.message);
             break;
@@ -442,7 +446,7 @@ function configureRemoteRobot() {
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
     remoteRobot.getMaxEeSpeed();
     FunctionProvider.addRemoteRobot(remoteRobot);
-    mapFunctionProvider = new MapFunctionProvider();
+    remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
         buttonFunctionProvider.updateJointStates
     );
@@ -489,6 +493,7 @@ function stopAllRobotMovement(onlyCancelActiveGoalUi: boolean = true): void {
     underMapFunctionProvider?.cancelGoal(onlyCancelActiveGoalUi);
     movementRecorderFunctionProvider?.cancelPlayback();
     remoteRobot?.stopAutoDock();
+    remoteRobot?.stopUndock();
 }
 
 /**

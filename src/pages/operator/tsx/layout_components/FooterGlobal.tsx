@@ -56,6 +56,12 @@ const ACTION_TILE_IDS = new Set([
 ]);
 const LOCALIZE_SUCCESS_HOLD_MS = 1500;
 const AUTODOCK_STATUS_HOLD_MS = 2500;
+// How long the charging state must hold before the dock tile flips between
+// AutoDock and Undock.
+const DOCK_TILE_SETTLE_MS = 1500;
+
+/** Which action the dock tile offers. */
+type DockTileMode = "dock" | "undock";
 
 // @flag voice_control_interface
 // Loaded lazily so the animated voice chrome is fetched only once
@@ -83,8 +89,12 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     isSettingRobotPoseSet,
 }) => {
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
-    const [batteryPercentage, batteryPercentageSet] = useState<number>(0);
-    const [isCharging, isChargingSet] = useState<boolean>(false);
+    const [batteryPercentage, batteryPercentageSet] = useState<number>(
+        batteryStateFunctionProvider.percentage
+    );
+    const [isCharging, isChargingSet] = useState<boolean>(
+        batteryStateFunctionProvider.isCharging
+    );
     const [isRobotAudioMuted, isRobotAudioMutedSet] = useState<boolean>(
         RobotAudioPlayer.getInstance().getMuted()
     );
@@ -103,8 +113,17 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     const autoDockStatusRef = useRef<SceneItemStatus>(autoDockStatus);
     const autoDockStatusTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
+    const [undockStatus, undockStatusSet] = useState<SceneItemStatus>("idle");
+    const undockStatusRef = useRef<SceneItemStatus>(undockStatus);
+    const undockStatusTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+
+    // Charging state, updated only after it has held for DOCK_TILE_SETTLE_MS.
+    const [isChargingSettled, isChargingSettledSet] = useState<boolean>(false);
+    const [dockTileMode, dockTileModeSet] = useState<DockTileMode>("dock");
+
     localizeStatusRef.current = localizeStatus;
     autoDockStatusRef.current = autoDockStatus;
+    undockStatusRef.current = undockStatus;
     const { connected: voiceConnected, micMuted } = useVoiceStatus();
 
     useEffect(() => {
@@ -115,6 +134,9 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                     if (stopped && autoDockStatusRef.current === "loading") {
                         autoDockStatusSet("idle");
                     }
+                    if (stopped && undockStatusRef.current === "loading") {
+                        undockStatusSet("idle");
+                    }
                 }
             );
         return () => {
@@ -123,8 +145,13 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     }, []);
     const functs: RunStopFunctions = runStopFunctionProvider.provideFunctions();
 
-    batteryStateFunctionProvider.setPercentageChangeCallback(batteryPercentageSet);
-    batteryStateFunctionProvider.setChargeStateChangeCallback(isChargingSet);
+    useEffect(() => {
+        batteryStateFunctionProvider.setPercentageChangeCallback(batteryPercentageSet);
+        batteryStateFunctionProvider.setChargeStateChangeCallback(isChargingSet);
+        // Pick up any update that arrived before these callbacks were set.
+        batteryPercentageSet(batteryStateFunctionProvider.percentage);
+        isChargingSet(batteryStateFunctionProvider.isCharging);
+    }, []);
     const batteryFuncts: BatteryStateFunctions = batteryStateFunctionProvider.provideFunctions();
 
     // Re-register each render (provider may be created after first mount).
@@ -149,7 +176,6 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     });
 
     useEffect(() => {
-        if (!mapFunctionProvider) return;
         return mapFunctionProvider.setAutoDockCallback((state: ActionState) => {
             if (autoDockStatusTimeoutRef.current) {
                 clearTimeout(autoDockStatusTimeoutRef.current);
@@ -181,6 +207,54 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     }, [isMainMenuOpenSet, swipeableViewsIdxSet]);
 
     useEffect(() => {
+        return mapFunctionProvider.setUndockCallback((state: ActionState) => {
+            if (undockStatusTimeoutRef.current) {
+                clearTimeout(undockStatusTimeoutRef.current);
+            }
+            if (state.alert_type === "info") {
+                undockStatusSet("loading");
+                isMainMenuOpenSet(false);
+                swipeableViewsIdxSet(0);
+                return;
+            }
+            if (state.alert_type === "success") {
+                undockStatusSet("success");
+                undockStatusTimeoutRef.current = setTimeout(() => {
+                    undockStatusSet("idle");
+                }, LOCALIZE_SUCCESS_HOLD_MS);
+                return;
+            }
+            if (state.alert_type === "warning") {
+                undockStatusSet("idle");
+                return;
+            }
+            if (state.alert_type === "error") {
+                // Usually the undocking server refusing because something is
+                // in the way on the robot's right.
+                undockStatusSet("error");
+                undockStatusTimeoutRef.current = setTimeout(() => {
+                    undockStatusSet("idle");
+                }, AUTODOCK_STATUS_HOLD_MS);
+            }
+        });
+    }, [isMainMenuOpenSet, swipeableViewsIdxSet]);
+
+    useEffect(() => {
+        const timeout = setTimeout(
+            () => isChargingSettledSet(isCharging),
+            DOCK_TILE_SETTLE_MS
+        );
+        return () => clearTimeout(timeout);
+    }, [isCharging]);
+
+    const isDockTileBusy = autoDockStatus !== "idle" || undockStatus !== "idle";
+    useEffect(() => {
+        if (!isDockTileBusy) {
+            dockTileModeSet(isChargingSettled ? "undock" : "dock");
+        }
+    }, [isChargingSettled, isDockTileBusy]);
+
+    useEffect(() => {
         const unsubscribe = RobotAudioPlayer.getInstance().addMuteListener(
             (muted) => isRobotAudioMutedSet(muted)
         );
@@ -191,6 +265,9 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             }
             if (autoDockStatusTimeoutRef.current) {
                 clearTimeout(autoDockStatusTimeoutRef.current);
+            }
+            if (undockStatusTimeoutRef.current) {
+                clearTimeout(undockStatusTimeoutRef.current);
             }
         };
     }, []);
@@ -226,6 +303,26 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         ) as (() => void) | undefined;
         autoDock?.();
     };
+
+    const startUndock = () => {
+        if (undockStatusRef.current === "loading") {
+            return;
+        }
+        FunctionProvider.stopAllActions(true);
+        if (undockStatusTimeoutRef.current) {
+            clearTimeout(undockStatusTimeoutRef.current);
+        }
+        undockStatusSet("loading");
+        isMainMenuOpenSet(false);
+        swipeableViewsIdxSet(0);
+        const undock = mapFunctionProvider?.provideFunctions(
+            MapFunction.Undock
+        ) as (() => void) | undefined;
+        undock?.();
+    };
+
+    const dockTileStatus =
+        dockTileMode === "undock" ? undockStatus : autoDockStatus;
 
     const scenes: SceneItem[] = useMemo(
         () => [
@@ -329,20 +426,34 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 },
                 enabled: true,
             },
-            {
-                id: "autodock",
-                name: "AutoDock",
-                description: "Dock onto a nearby charging station",
-                onClick: startAutoDock,
-                icon: <CheckCircleIcon />,
-                enabled: autoDockStatus !== "loading" && !isRunStopped,
-                status: autoDockStatus,
-            },
+            dockTileMode === "undock"
+                ? {
+                      id: "autodock",
+                      name: "Undock",
+                      description:
+                          "Strafe off the charging station, once the space beside it is clear",
+                      onClick: startUndock,
+                      icon: <CheckCircleIcon />,
+                      enabled: undockStatus !== "loading" && !isRunStopped,
+                      status: undockStatus,
+                  }
+                : {
+                      id: "autodock",
+                      name: "AutoDock",
+                      description:
+                          "Dock onto the charging station, driving to a saved \"Dock\" location first if there is one",
+                      onClick: startAutoDock,
+                      icon: <CheckCircleIcon />,
+                      enabled: autoDockStatus !== "loading" && !isRunStopped,
+                      status: autoDockStatus,
+                  },
         ],
         [
             voiceSvc,
             localizeStatus,
             autoDockStatus,
+            undockStatus,
+            dockTileMode,
             isRunStopped,
             onSceneSelectedChange,
             swipeableViewsIdxSet,
@@ -369,7 +480,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             return;
         }
         if (scene.id === "autodock") {
-            if (autoDockStatus === "loading") {
+            if (dockTileStatus === "loading") {
                 return;
             }
             scene.onClick?.();

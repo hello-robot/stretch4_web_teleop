@@ -82,6 +82,24 @@ export enum GoalStatus {
 const moveBaseActionName = "/navigate_to_pose";
 const followJointTrajectoryActionName = "/follow_joint_trajectory";
 const dockRobotActionName = "/dock_robot";
+const undockRobotActionName = "/undock_robot";
+
+// What to tell the operator for each nav2_msgs/action/DockRobot feedback state.
+// State 0 covers stowing the arm before the robot moves.
+const DOCK_PROGRESS_TEXT: Record<number, string> = {
+    0: "getting ready",
+    1: "navigating to the dock", // NAV_TO_STAGING_POSE
+    2: "navigating to the dock", // INITIAL_PERCEPTION: still driving, now looking
+    3: "docking", // CONTROLLING
+    4: "docking", // WAIT_FOR_CHARGE
+    5: "lost the dock, navigating back", // RETRY
+};
+// nav2_msgs/action/DockRobot result code FAILED_TO_DETECT_DOCK.
+const DOCK_NOT_DETECTED_ERROR = /"error_code":\s*904\b/;
+// How long AutoDock waits for earlier navigation to cancel before starting.
+const NAV_CANCEL_TIMEOUT_MS = 2000;
+// Seconds the robot has to drive to a saved dock location before docking fails.
+const DOCK_STAGING_TIMEOUT_S = 230.0;
 // Path Nav2's FollowPath is given (no smoother in the BT)
 const navPlanTopicName = "/plan";
 /** Minimum spacing (m) between forwarded path points. */
@@ -168,6 +186,9 @@ export class Robot extends React.Component {
     private dockRobotStatusLastEmitted?: number;
     private dockRobotTerminalBaseline?: number;
     private dockRobotSessionEpoch = 0;
+    private dockRobotProgress?: string;
+    private undockRobotClient?: Action;
+    private undockRobotGoalID?: string;
     /** Drive with obstacle stopping: collision_monitor forwards this to /cmd_vel. */
     private cmdVelNavTopic?: Topic;
     /** Drive straight to the driver (or to /teleop/cmd_vel when velocity limiter is active). */
@@ -203,6 +224,7 @@ export class Robot extends React.Component {
     private odomCallback: (odom: ROSOdometry) => void;
     private moveBaseResultCallback: (goalState: ActionState) => void;
     private autoDockResultCallback?: (goalState: ActionState) => void;
+    private undockResultCallback?: (goalState: ActionState) => void;
     private playbackPosesResultCallback: (goalState: ActionState) => void;
     private amclPoseCallback: (pose: Transform) => void;
     private navPlanCallback: (points: number[]) => void;
@@ -238,6 +260,7 @@ export class Robot extends React.Component {
         odomCallback: (odom: ROSOdometry) => void;
         moveBaseResultCallback: (goalState: ActionState) => void;
         autoDockResultCallback?: (goalState: ActionState) => void;
+        undockResultCallback?: (goalState: ActionState) => void;
         playbackPosesResultCallback: (goalState: ActionState) => void;
         amclPoseCallback: (pose: Transform) => void;
         navPlanCallback: (points: number[]) => void;
@@ -277,8 +300,15 @@ export class Robot extends React.Component {
                 this.dockRobotStatusWatching = false;
                 this.dockRobotStatusSeenActive = false;
                 this.dockRobotTerminalBaseline = undefined;
+                this.dockRobotProgress = undefined;
             }
             props.autoDockResultCallback?.(goalState);
+        };
+        this.undockResultCallback = (goalState) => {
+            if (goalState.alert_type !== "info") {
+                this.undockRobotGoalID = undefined;
+            }
+            props.undockResultCallback?.(goalState);
         };
         this.playbackPosesResultCallback = props.playbackPosesResultCallback;
         this.amclPoseCallback = props.amclPoseCallback;
@@ -438,6 +468,7 @@ export class Robot extends React.Component {
         this.createTrajectoryClient();
         this.createMoveBaseClient();
         this.createDockRobotClient();
+        this.createUndockRobotClient();
         // Primary completion signal: rosbridge sendGoal result callbacks are
         // unreliable; Nav2 /_action/status is the durable path for Stop UI.
         this.subscribeToActionResult(
@@ -451,7 +482,12 @@ export class Robot extends React.Component {
         this.subscribeToActionResult(
             dockRobotActionName,
             (goalState) => {
-                this.autoDockResultCallback?.(goalState);
+                const isRunning = goalState.alert_type === "info";
+                this.autoDockResultCallback?.(
+                    isRunning && this.dockRobotProgress
+                        ? { ...goalState, state: this.dockRobotProgress }
+                        : goalState,
+                );
             },
             "docking",
             "canceled",
@@ -1215,6 +1251,21 @@ export class Robot extends React.Component {
         });
     }
 
+    /**
+     * Create the client for /undock_robot (nav2_msgs/action/UndockRobot),
+     * which stretch_nav2's undocking_server provides.
+     *
+     * Returns:
+     *     None.
+     */
+    createUndockRobotClient(): void {
+        this.undockRobotClient = new Action({
+            ros: this.ros,
+            name: undockRobotActionName,
+            actionType: "nav2_msgs/action/UndockRobot",
+        });
+    }
+
     createCmdVelTopics() {
         if (FEATURE_EE_VELOCITY_LIMITER) {
             this.cmdVelDirectTopic = new Topic({
@@ -1611,16 +1662,21 @@ export class Robot extends React.Component {
     }
 
     /**
-     * Execute near-dock autonomous docking via /dock_robot (nav2_msgs/action/DockRobot).
+     * Dock the robot via /dock_robot (nav2_msgs/action/DockRobot).
      *
-     * Switches stretch_driver to navigation mode before sending the goal with
-     * navigate_to_staging_pose and use_dock_id disabled. Action lifecycle state
-     * is tracked durably via /dock_robot/_action/status.
+     * Switches to navigation mode first. Given a staging pose, the docking
+     * server drives there with Nav2, looks for the dock as it gets close, then
+     * lines up and docks. Without one, the robot only docks if it can already
+     * see the dock. Progress is followed on /dock_robot/_action/status.
+     *
+     * Args:
+     *     stagingPose: Where to drive before docking, in map coordinates,
+     *         e.g. a saved "Dock" location. Leave out to dock from here.
      *
      * Returns:
      *     Promise resolving once the docking goal has been dispatched or rejected.
      */
-    async executeAutoDock(): Promise<void> {
+    async executeAutoDock(stagingPose?: ROSPose): Promise<void> {
         if (this.isRunStopped || robotMode === ("runstopped" as any)) {
             console.warn("Ignoring executeAutoDock while robot is runstopped");
             this.autoDockResultCallback?.({
@@ -1638,6 +1694,9 @@ export class Robot extends React.Component {
         }
 
         await this.switchToNavigationMode();
+        // Wait for old navigation to be canceled. The docking server may start its
+        // own drive right away, and a late cancel would stop that one instead.
+        await this.cancelNavigationAndWait();
         if (this.isRunStopped || robotMode === ("runstopped" as any)) {
             this.autoDockResultCallback?.({
                 state: "aborted",
@@ -1655,14 +1714,24 @@ export class Robot extends React.Component {
         };
         this.cmdVelTopic?.publish(zeroTwist);
         this.eeCmdVelTopic?.publish(zeroTwist);
-        this.stopMoveBaseClient();
 
         const goal = {
             use_dock_id: false,
             dock_id: "",
             dock_type: "stretch4_dock",
-            max_staging_time: 0.0,
-            navigate_to_staging_pose: false,
+            ...(stagingPose
+                ? {
+                      dock_pose: {
+                          header: { frame_id: "map" },
+                          pose: stagingPose,
+                      },
+                      max_staging_time: DOCK_STAGING_TIMEOUT_S,
+                      navigate_to_staging_pose: true,
+                  }
+                : {
+                      max_staging_time: 0.0,
+                      navigate_to_staging_pose: false,
+                  }),
         };
 
         const sessionEpoch = ++this.dockRobotSessionEpoch;
@@ -1671,8 +1740,9 @@ export class Robot extends React.Component {
         this.dockRobotStatusLastEmitted = undefined;
         this.dockRobotTerminalBaseline = undefined;
 
+        this.dockRobotProgress = DOCK_PROGRESS_TEXT[0];
         this.autoDockResultCallback?.({
-            state: "docking",
+            state: this.dockRobotProgress,
             alert_type: "info",
         });
 
@@ -1699,18 +1769,41 @@ export class Robot extends React.Component {
                     alert_type: ok ? "success" : "error",
                 });
             },
-            (feedback: unknown) => {
-                if (sessionEpoch === this.dockRobotSessionEpoch) {
-                    this.dockRobotStatusSeenActive = true;
-                }
+            (feedback: { state?: number }) => {
                 console.log("AutoDock feedback:", feedback);
+                // Late feedback from a finished goal must not bring Stop back.
+                if (
+                    sessionEpoch !== this.dockRobotSessionEpoch ||
+                    this.dockRobotGoalID === undefined
+                ) {
+                    return;
+                }
+                this.dockRobotStatusSeenActive = true;
+                const progress = DOCK_PROGRESS_TEXT[Number(feedback?.state)];
+                if (progress && progress !== this.dockRobotProgress) {
+                    this.dockRobotProgress = progress;
+                    this.autoDockResultCallback?.({
+                        state: progress,
+                        alert_type: "info",
+                    });
+                }
             },
             (error: string) => {
                 console.warn("AutoDock failed/canceled:", error);
-                if (
-                    sessionEpoch !== this.dockRobotSessionEpoch ||
-                    this.dockRobotStatusLastEmitted !== undefined
-                ) {
+                if (sessionEpoch !== this.dockRobotSessionEpoch) {
+                    return;
+                }
+                if (DOCK_NOT_DETECTED_ERROR.test(String(error))) {
+                    this.dockRobotStatusLastEmitted = GoalStatus.STATUS_ABORTED;
+                    this.autoDockResultCallback?.({
+                        state: stagingPose
+                            ? "can't find the dock"
+                            : "can't find the dock, no dock location saved",
+                        alert_type: "error",
+                    });
+                    return;
+                }
+                if (this.dockRobotStatusLastEmitted !== undefined) {
                     return;
                 }
                 this.dockRobotStatusLastEmitted = GoalStatus.STATUS_ABORTED;
@@ -1745,6 +1838,96 @@ export class Robot extends React.Component {
         }
         if (this.dockRobotGoalID) {
             this.dockRobotClient.cancelGoal(this.dockRobotGoalID);
+        }
+    }
+
+    /**
+     * Undock the robot via /undock_robot (nav2_msgs/action/UndockRobot).
+     *
+     * Switches to navigation mode first. The undocking server checks that the
+     * robot's right side is clear before moving off the dock, and refuses if
+     * it isn't.
+     *
+     * Returns:
+     *     Promise that resolves once the undock request is sent or refused.
+     */
+    async executeUndock(): Promise<void> {
+        const abort = () =>
+            this.undockResultCallback?.({
+                state: "aborted",
+                alert_type: "error",
+            });
+        if (this.isRunStopped || robotMode === ("runstopped" as any)) {
+            console.warn("Ignoring executeUndock while robot is runstopped");
+            abort();
+            return;
+        }
+        if (!this.undockRobotClient) {
+            abort();
+            return;
+        }
+
+        await this.switchToNavigationMode();
+        if (this.isRunStopped || robotMode === ("runstopped" as any)) {
+            abort();
+            return;
+        }
+
+        this.stopTrajectoryClient();
+        this.stopMoveBaseClient();
+        this.stopDockRobotClient();
+
+        this.undockResultCallback?.({
+            state: "undocking",
+            alert_type: "info",
+        });
+
+        // max_undocking_time 0 means the server picks how far to move.
+        this.undockRobotGoalID = this.undockRobotClient.sendGoal(
+            { dock_type: "stretch4_dock", max_undocking_time: 0.0 },
+            (result: {
+                success?: boolean;
+                error_code?: number;
+                error_msg?: string;
+            }) => {
+                console.log("Undock result:", result);
+                const ok = Boolean(result?.success);
+                this.undockResultCallback?.({
+                    state: ok ? "succeeded" : "aborted",
+                    alert_type: ok ? "success" : "error",
+                });
+            },
+            (feedback: unknown) => {
+                console.log("Undock feedback:", feedback);
+            },
+            (error: string) => {
+                console.warn("Undock failed/canceled:", error);
+                if (String(error).includes("Action was canceled")) {
+                    this.undockResultCallback?.({
+                        state: "canceled",
+                        alert_type: "warning",
+                    });
+                    return;
+                }
+                abort();
+            },
+        );
+    }
+
+    /**
+     * Cancel the undock in progress, if there is one.
+     *
+     * Returns:
+     *     None.
+     */
+    stopUndockRobotClient(): void {
+        if (!this.undockRobotClient || this.undockRobotGoalID === undefined) {
+            return;
+        }
+        try {
+            this.undockRobotClient.cancelGoal(this.undockRobotGoalID);
+        } catch (e) {
+            console.warn("Error canceling undock goal:", e);
         }
     }
 
@@ -2586,6 +2769,7 @@ export class Robot extends React.Component {
     stopAutonomousClients() {
         this.stopMoveBaseClient();
         this.stopDockRobotClient();
+        this.stopUndockRobotClient();
     }
 
     /**
@@ -2631,15 +2815,21 @@ export class Robot extends React.Component {
      * Cancel active navigation execution on the move_base / navigate_to_pose action client.
      * Cancels any active goals via rosbridge without throwing if uninitialized,
      * resets state tracking, and emits a cancellation alert if navigation was active.
+     *
+     * Args:
+     *     cancelAll: Also cancel goals this page didn't send. This isn't waited
+     *         for, so it can hit a goal sent right after it.
      */
-    stopMoveBaseClient(): void {
+    stopMoveBaseClient(cancelAll: boolean = true): void {
         if (!this.moveBaseClient) return;
 
         const hadActiveGoal = this.moveBaseGoalID !== undefined || this.moveBaseStatusWatching;
-        try {
-            this.moveBaseClient.cancelAllGoals();
-        } catch (e) {
-            console.warn("Error calling cancelAllGoals on moveBaseClient:", e);
+        if (cancelAll) {
+            try {
+                this.moveBaseClient.cancelAllGoals();
+            } catch (e) {
+                console.warn("Error calling cancelAllGoals on moveBaseClient:", e);
+            }
         }
 
         if (this.moveBaseGoalID) {
@@ -2664,6 +2854,37 @@ export class Robot extends React.Component {
                 });
             }
         }
+    }
+
+    /**
+     * Cancel every navigation goal and wait until Nav2 has taken the request, so
+     * it can't cancel a goal sent afterwards.
+     *
+     * Returns:
+     *     Promise that resolves once Nav2 answers, or after
+     *     NAV_CANCEL_TIMEOUT_MS if it doesn't.
+     */
+    private cancelNavigationAndWait(): Promise<void> {
+        this.stopMoveBaseClient(false);
+        return new Promise((resolve) => {
+            const timeout = setTimeout(() => {
+                console.warn("Timed out waiting for navigation to cancel");
+                resolve();
+            }, NAV_CANCEL_TIMEOUT_MS);
+            const done = () => {
+                clearTimeout(timeout);
+                resolve();
+            };
+            // An empty request cancels all goals.
+            new Service({
+                ros: this.ros,
+                name: `${moveBaseActionName}/_action/cancel_goal`,
+                serviceType: "action_msgs/srv/CancelGoal",
+            }).callService({}, done, (error) => {
+                console.warn("Error canceling navigation:", error);
+                done();
+            });
+        });
     }
 
     getJointValue(jointName: ValidJoints): number {

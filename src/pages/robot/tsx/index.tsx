@@ -51,6 +51,8 @@ export const robot = new Robot({
         forwardActionState(goalState, "moveBaseState"),
     autoDockResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "autoDockState"),
+    undockResultCallback: (goalState: ActionState) =>
+        forwardActionState(goalState, "undockState"),
     playbackPosesResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "playbackPosesState"),
     amclPoseCallback: forwardAMCLPose,
@@ -482,10 +484,16 @@ function handleMessage(message: WebRTCMessage) {
             robot.setInitialPose(message.pose);
             break;
         case "autoDock":
-            void robot.executeAutoDock();
+            void robot.executeAutoDock(message.stagingPose);
             break;
         case "stopAutoDock":
             robot.stopDockRobotClient();
+            break;
+        case "undock":
+            void robot.executeUndock();
+            break;
+        case "stopUndock":
+            robot.stopUndockRobotClient();
             break;
         case "shutdown":
             robot.shutdown((response) => {
