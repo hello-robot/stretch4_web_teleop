@@ -17,6 +17,14 @@ export interface SceneItem {
     icon?: React.ReactNode;
     enabled: boolean;
     status?: SceneItemStatus;
+    /** Show `icon` even when this tile is not the selected scene. */
+    iconAlways?: boolean;
+    /** Label and active-glow hue. Branding blue (204) when omitted. */
+    accentHue?: number;
+    /** Inset glow, independent of the selected scene. */
+    active?: boolean;
+    /** Toggle tiles report pressed state. */
+    ariaPressed?: boolean;
 }
 
 export type SceneCarouselHandle = InfiniteCarouselHandle;
@@ -70,21 +78,33 @@ const SceneCarousel = forwardRef<SceneCarouselHandle, SceneCarouselProps>(
                     const hasStatusIcon = status !== "idle";
                     const isDisabled = !scene.enabled || status === "loading";
                     const showIcon =
-                        hasStatusIcon || (Boolean(scene.icon) && isSelected);
+                        hasStatusIcon ||
+                        (Boolean(scene.icon) &&
+                            (isSelected || scene.iconAlways));
                     const iconNode = hasStatusIcon
                         ? statusIcon(status)
                         : scene.icon;
+                    const accentStyle =
+                        scene.accentHue != null
+                            ? ({
+                                  "--tile-h": scene.accentHue,
+                              } as React.CSSProperties)
+                            : undefined;
 
                     return (
                         <button
                             className={[
                                 "scene-carousel-item",
                                 isSelected ? "selected" : "",
+                                scene.accentHue != null ? "has-accent" : "",
+                                scene.active ? "is-active" : "",
                                 hasStatusIcon ? `status-${status}` : "",
                             ]
                                 .filter(Boolean)
                                 .join(" ")}
+                            style={accentStyle}
                             disabled={isDisabled}
+                            aria-pressed={scene.ariaPressed}
                             onClick={
                                 isDisabled
                                     ? undefined

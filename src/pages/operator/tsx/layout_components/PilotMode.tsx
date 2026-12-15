@@ -1,4 +1,5 @@
-import React, { useCallback } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { SimpleCameraView } from "./SimpleCameraView";
 import { TabGroup } from "../basic_components/TabGroup";
 import FooterPilotMode from "./FooterPilotMode";
@@ -12,6 +13,8 @@ import { MovementRecorder } from "./MovementRecorder";
 import { SharedState } from "./CustomizableComponent";
 import { PilotControlsToggle } from "../static_components/PilotControlsToggle";
 import FlyingGripperPad from "../static_components/FlyingGripperPad";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
+import { collisionAvoidanceFunctionProvider } from "..";
 import "../../css/PilotMode.css";
 
 const PAD_SWAP_TRANSITION = { duration: 0.3, ease: "easeOut" } as const;
@@ -63,6 +66,21 @@ const PilotMode: React.FC<PilotModeProps> = ({
     onExitFlyingGripper,
 }) => {
     const [isRecording, isRecordingSet] = React.useState<boolean>(false);
+    const [collisionAvoidance, collisionAvoidanceSet] = useState(
+        collisionAvoidanceFunctionProvider.getState()
+    );
+
+    useEffect(
+        () =>
+            collisionAvoidanceFunctionProvider.setStateChangeCallback(
+                collisionAvoidanceSet
+            ),
+        []
+    );
+
+    const collisionOn =
+        collisionAvoidance.collisionMonitorActive &&
+        collisionAvoidance.enabled;
 
     const wrapperClassName = [
         "pilot-mode-wrapper",
@@ -74,15 +92,28 @@ const PilotMode: React.FC<PilotModeProps> = ({
 
     return (
         <div className={wrapperClassName}>
-            <div className="controls">
-                <div className="simple-camera-view-wrapper_XP">
-                    <SimpleCameraView
-                        id={CameraViewId.overhead}
-                        remoteStreams={remoteStreams}
-                        isCameraVeilVisible={isCameraVeilVisible}
-                    />
+            <div className={`controls${collisionOn ? " collision-on" : ""}`}>
+                <div className="collision-status" aria-hidden="true">
+                    <span className="collision-status-icon-slot" />
+                    {createPortal(
+                        <img
+                            src={antiCollisionIcon}
+                            alt=""
+                            className={`collision-status-icon${collisionOn ? " is-on" : ""}`}
+                        />,
+                        document.getElementById("mobile-operator-body") ??
+                            document.body
+                    )}
                 </div>
-                <AnimatePresence initial={false} mode="wait">
+                <div className="pilot-video-stage">
+                    <div className="simple-camera-view-wrapper_XP">
+                        <SimpleCameraView
+                            id={CameraViewId.overhead}
+                            remoteStreams={remoteStreams}
+                            isCameraVeilVisible={isCameraVeilVisible}
+                        />
+                    </div>
+                    <AnimatePresence initial={false} mode="wait">
                     {!isCameraVeilVisible && (
                         <motion.div
                             key="main-group"
@@ -160,21 +191,24 @@ const PilotMode: React.FC<PilotModeProps> = ({
                         </motion.div>
                     )}
                 </AnimatePresence>
-                {/* Movement Recorder button <MovementRecordButton */}
-                <MovementRecorder
-                    sharedState={sharedState}
-                    isCameraVeilVisible={isCameraVeilVisible}
-                    setCameraVeilCallback={isCameraVeilVisibleSet}
-                    isRecording={isRecording}
-                    isRecordingSet={isRecordingSet}
-                    hideButton={isFlyingGripper}
-                />
+                    {/* Movement Recorder button <MovementRecordButton */}
+                    <MovementRecorder
+                        sharedState={sharedState}
+                        isCameraVeilVisible={isCameraVeilVisible}
+                        setCameraVeilCallback={isCameraVeilVisibleSet}
+                        isRecording={isRecording}
+                        isRecordingSet={isRecordingSet}
+                        hideButton={isFlyingGripper}
+                    />
 
-                <PilotControlsToggle
-                    onChange={setPilotControlsCurrent}
-                    isCameraVeilVisible={isCameraVeilVisible || isFlyingGripper}
-                    pilotControlsCurrent={pilotControlsCurrent}
-                />
+                    <PilotControlsToggle
+                        onChange={setPilotControlsCurrent}
+                        isCameraVeilVisible={
+                            isCameraVeilVisible || isFlyingGripper
+                        }
+                        pilotControlsCurrent={pilotControlsCurrent}
+                    />
+                </div>
             </div>
             <FooterPilotMode
                 cameraID={cameraID}

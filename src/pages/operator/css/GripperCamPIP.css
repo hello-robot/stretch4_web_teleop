@@ -30,7 +30,9 @@
     border-radius: var(--border-radius);
     translate: -50% 0;
     transform: translate(0%, 0);
-    transition: transform 300ms ease-out;
+    transition:
+        transform 300ms ease-out,
+        margin-top 300ms ease-out;
     /* The wrapper spans the whole top of the video; let taps on its empty area reach
        what is underneath. */
     pointer-events: none;
@@ -44,6 +46,28 @@
 /* Overwrite `transform` rule when .hidden */
 .gripper-cam-pip-wrapper.hidden {
     transform: translate(100%, 0);
+}
+
+/* The small picture-in-picture follows the overhead video down. The flying
+   hero stays clear of the pad: its top drops by the status row and its size
+   shrinks by the same amount, so the bottom edge does not move. */
+.pilot-mode-wrapper:has(.controls.collision-on)
+    > .gripper-cam-pip-wrapper:not(.flying) {
+    margin-top: calc(10px + var(--collision-banner));
+}
+
+.pilot-mode-wrapper:has(.controls.collision-on)
+    > .gripper-cam-pip-wrapper.flying
+    .gripper-cam-frame {
+    top: calc(var(--gripper-cam-pip-top) + var(--collision-banner));
+    width: calc(var(--gripper-cam-hero-width) - var(--collision-banner));
+    right: calc(
+        (100% - var(--gripper-cam-hero-width) + var(--collision-banner)) / 2
+    );
+    transition:
+        top var(--collision-move),
+        width var(--collision-move),
+        right var(--collision-move);
 }
 
 .gripper-cam-pip-wrapper .controls {
