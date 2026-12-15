@@ -159,8 +159,12 @@ export class ButtonFunctionProvider extends FunctionProvider {
 
         const button = this.lastDriveButton;
         if (!button) return;
+        // A flying-gripper heartbeat must not paint the last drive arrow.
+        const ownsHeartbeat =
+            this.isVelocityHeartbeatActive() &&
+            this.activeButtonPadFunction === button;
         const isRecent =
-            this.isVelocityHeartbeatActive() ||
+            ownsHeartbeat ||
             Date.now() - this.lastDrivePressAt <=
                 COLLISION_MONITOR_FEEDBACK_WINDOW_MS;
         if (!isRecent) return;
