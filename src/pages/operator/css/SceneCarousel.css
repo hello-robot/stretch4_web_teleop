@@ -59,6 +59,45 @@
     box-shadow: 0 0 40px 0 #008cea inset;
 }
 
+/* Accent tiles keep their hue when on; they do not turn white like a selected scene.
+   Label matches the HROBO-Demo Anti-Collision tile (~#f7c38e, hue 30). */
+.scene-carousel-item.has-accent {
+    background-color: #0a0500;
+    color: hsl(var(--tile-h) 85% 76%);
+}
+
+.scene-carousel-item.has-accent .scene-carousel-item-icon {
+    color: hsl(var(--tile-h) 85% 76%);
+}
+
+/* Figma inner shadow on the active tile: X 0, Y 0, blur 45, spread 0, #EFC397 at 50%. */
+.scene-carousel-item.has-accent.is-active {
+    border-color: transparent;
+    background-image: none;
+    box-shadow: 0 0 45px 0 rgb(239 195 151 / 50%) inset;
+    color: hsl(var(--tile-h) 85% 76%);
+}
+
+/* 25px frame; the bitmap is larger so the ring can paint past the frame. */
+.anti-collision-icon-slot {
+    position: relative;
+    width: 25px;
+    height: 25px;
+    flex: none;
+    overflow: visible;
+}
+
+.anti-collision-icon {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 38px;
+    height: 38px;
+    max-width: none;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
 .scene-carousel-item.status-loading,
 .scene-carousel-item.status-loading:disabled {
     opacity: 1;
@@ -108,6 +147,7 @@
 }
 
 .scene-carousel-item-name {
+    padding: 0px 10px;
     width: 100%;
     font-size: 16px;
     font-weight: 700;

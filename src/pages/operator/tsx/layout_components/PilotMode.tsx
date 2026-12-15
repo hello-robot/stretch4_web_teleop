@@ -1,4 +1,5 @@
-import React, { useCallback } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { SimpleCameraView } from "./SimpleCameraView";
 import { TabGroup } from "../basic_components/TabGroup";
 import FooterPilotMode from "./FooterPilotMode";
@@ -12,6 +13,8 @@ import { MovementRecorder } from "./MovementRecorder";
 import { SharedState } from "./CustomizableComponent";
 import { PilotControlsToggle } from "../static_components/PilotControlsToggle";
 import FlyingGripperPad from "../static_components/FlyingGripperPad";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
+import { collisionAvoidanceFunctionProvider } from "..";
 import { PlaybackStatusbar, StatusbarType } from "../basic_components/PlaybackStatusbar";
 import { ButtonCancelPlayback } from "../static_components/ButtonCancelPlayback";
 import Ellipsis from "../basic_components/Ellipsis";
@@ -75,6 +78,21 @@ const PilotMode: React.FC<PilotModeProps> = ({
     onStopUndock,
 }) => {
     const [isRecording, isRecordingSet] = React.useState<boolean>(false);
+    const [collisionAvoidance, collisionAvoidanceSet] = useState(
+        collisionAvoidanceFunctionProvider.getState()
+    );
+
+    useEffect(
+        () =>
+            collisionAvoidanceFunctionProvider.setStateChangeCallback(
+                collisionAvoidanceSet
+            ),
+        []
+    );
+
+    const collisionOn =
+        collisionAvoidance.collisionMonitorActive &&
+        collisionAvoidance.enabled;
 
     // Docking and undocking share one status bar and Stop button. Show whichever
     // is running, so a leftover result from one can't hide Stop for the other.
@@ -103,15 +121,28 @@ const PilotMode: React.FC<PilotModeProps> = ({
 
     return (
         <div className={wrapperClassName}>
-            <div className="controls">
-                <div className="simple-camera-view-wrapper_XP">
-                    <SimpleCameraView
-                        id={CameraViewId.overhead}
-                        remoteStreams={remoteStreams}
-                        isCameraVeilVisible={isCameraVeilVisible}
-                    />
+            <div className={`controls${collisionOn ? " collision-on" : ""}`}>
+                <div className="collision-status" aria-hidden="true">
+                    <span className="collision-status-icon-slot" />
+                    {createPortal(
+                        <img
+                            src={antiCollisionIcon}
+                            alt=""
+                            className={`collision-status-icon${collisionOn ? " is-on" : ""}`}
+                        />,
+                        document.getElementById("mobile-operator-body") ??
+                            document.body
+                    )}
                 </div>
-                <AnimatePresence initial={false} mode="wait">
+                <div className="pilot-video-stage">
+                    <div className="simple-camera-view-wrapper_XP">
+                        <SimpleCameraView
+                            id={CameraViewId.overhead}
+                            remoteStreams={remoteStreams}
+                            isCameraVeilVisible={isCameraVeilVisible}
+                        />
+                    </div>
+                    <AnimatePresence initial={false} mode="wait">
                     {!isCameraVeilVisible && (
                         <motion.div
                             key="main-group"
@@ -189,45 +220,48 @@ const PilotMode: React.FC<PilotModeProps> = ({
                         </motion.div>
                     )}
                 </AnimatePresence>
-                {/* Movement Recorder button <MovementRecordButton */}
-                <MovementRecorder
-                    sharedState={sharedState}
-                    isCameraVeilVisible={isCameraVeilVisible}
-                    setCameraVeilCallback={isCameraVeilVisibleSet}
-                    isRecording={isRecording}
-                    isRecordingSet={isRecordingSet}
-                    hideButton={isFlyingGripper}
-                />
-
-                <PilotControlsToggle
-                    onChange={setPilotControlsCurrent}
-                    isCameraVeilVisible={isCameraVeilVisible || isFlyingGripper}
-                    pilotControlsCurrent={pilotControlsCurrent}
-                />
-                <div className="mrecord">
-                    <PlaybackStatusbar
-                        isVisible={Boolean(dockActionState)}
-                        type={dockActionStatusbarType}
-                    >
-                        {dockActionState && (
-                            <div className="mrecord-statusbar-row mrecord-statusbar-row--loose">
-                                {dockActionLabel}{" "}
-                                <span className="mrecord-statusbar-muted">
-                                    {dockActionState.state}
-                                    {isDockActionActive && (
-                                        <>
-                                            &nbsp;
-                                            <Ellipsis />
-                                        </>
-                                    )}
-                                </span>
-                            </div>
-                        )}
-                    </PlaybackStatusbar>
-                    <ButtonCancelPlayback
-                        isRecordingPlaying={isDockActionActive}
-                        handlePlaybackCancel={() => onStopDockAction?.()}
+                    {/* Movement Recorder button <MovementRecordButton */}
+                    <MovementRecorder
+                        sharedState={sharedState}
+                        isCameraVeilVisible={isCameraVeilVisible}
+                        setCameraVeilCallback={isCameraVeilVisibleSet}
+                        isRecording={isRecording}
+                        isRecordingSet={isRecordingSet}
+                        hideButton={isFlyingGripper}
                     />
+
+                    <PilotControlsToggle
+                        onChange={setPilotControlsCurrent}
+                        isCameraVeilVisible={
+                            isCameraVeilVisible || isFlyingGripper
+                        }
+                        pilotControlsCurrent={pilotControlsCurrent}
+                    />
+                    <div className="mrecord">
+                        <PlaybackStatusbar
+                            isVisible={Boolean(dockActionState)}
+                            type={dockActionStatusbarType}
+                        >
+                            {dockActionState && (
+                                <div className="mrecord-statusbar-row mrecord-statusbar-row--loose">
+                                    {dockActionLabel}{" "}
+                                    <span className="mrecord-statusbar-muted">
+                                        {dockActionState.state}
+                                        {isDockActionActive && (
+                                            <>
+                                                &nbsp;
+                                                <Ellipsis />
+                                            </>
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+                        </PlaybackStatusbar>
+                        <ButtonCancelPlayback
+                            isRecordingPlaying={isDockActionActive}
+                            handlePlaybackCancel={() => onStopDockAction?.()}
+                        />
+                    </div>
                 </div>
             </div>
             <FooterPilotMode

@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from "react";
 import "operator/css/PilotControlsToggle.css";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
 import { PilotButtonPadType } from "../utils/component_definitions";
-import { CollisionAvoidanceToggle } from "./CollisionAvoidanceToggle";
 
 // Button icons (small, for main button)
 import pilotIconDrive from "operator/icons/Pilot_Icon_Drive.svg";
@@ -89,7 +88,6 @@ export const PilotControlsToggle: React.FC<PilotControlsToggleProps> = ({
                 className="pilot-controls-toggle-slot"
                 aria-hidden={isCameraVeilVisible}
             >
-                {isDrive && <CollisionAvoidanceToggle />}
                 <div className="pilot-controls-toggle">
                     <div className="pilot-controls-toggle-toggle-wrap">
                         {/* Toggle button! */}
