@@ -64,8 +64,11 @@ export function findDockStagingPose(): ROSPose | undefined {
 
 export class MapFunctionProvider extends FunctionProvider {
     private operatorCallback?: (state: ActionState) => void = undefined;
-    private autoDockCallbacks = new Set<(state: ActionState) => void>();
-    private undockCallbacks = new Set<(state: ActionState) => void>();
+    // Kept on the class, not the instance: a new provider is created each time
+    // the robot connects, and listeners registered before that must still hear
+    // dock and undock updates.
+    private static autoDockCallbacks = new Set<(state: ActionState) => void>();
+    private static undockCallbacks = new Set<(state: ActionState) => void>();
 
     constructor() {
         super();
@@ -91,7 +94,7 @@ export class MapFunctionProvider extends FunctionProvider {
      *     None.
      */
     public setAutoDockState(state: ActionState): void {
-        this.autoDockCallbacks.forEach((callback) => callback(state));
+        MapFunctionProvider.autoDockCallbacks.forEach((callback) => callback(state));
     }
 
     /**
@@ -103,12 +106,12 @@ export class MapFunctionProvider extends FunctionProvider {
      * Returns:
      *     Unsubscribe function removing the registered callback.
      */
-    public setAutoDockCallback(
+    public static setAutoDockCallback(
         callback: (state: ActionState) => void
     ): () => void {
-        this.autoDockCallbacks.add(callback);
+        MapFunctionProvider.autoDockCallbacks.add(callback);
         return () => {
-            this.autoDockCallbacks.delete(callback);
+            MapFunctionProvider.autoDockCallbacks.delete(callback);
         };
     }
 
@@ -122,7 +125,7 @@ export class MapFunctionProvider extends FunctionProvider {
      *     None.
      */
     public setUndockState(state: ActionState): void {
-        this.undockCallbacks.forEach((callback) => callback(state));
+        MapFunctionProvider.undockCallbacks.forEach((callback) => callback(state));
     }
 
     /**
@@ -134,12 +137,12 @@ export class MapFunctionProvider extends FunctionProvider {
      * Returns:
      *     A function that stops listening.
      */
-    public setUndockCallback(
+    public static setUndockCallback(
         callback: (state: ActionState) => void
     ): () => void {
-        this.undockCallbacks.add(callback);
+        MapFunctionProvider.undockCallbacks.add(callback);
         return () => {
-            this.undockCallbacks.delete(callback);
+            MapFunctionProvider.undockCallbacks.delete(callback);
         };
     }
 

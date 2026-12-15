@@ -25,6 +25,7 @@ import {
     ButtonStateMap,
 } from "./function_providers/ButtonFunctionProvider";
 import { FunctionProvider } from "./function_providers/FunctionProvider";
+import { MapFunctionProvider } from "./function_providers/MapFunctionProvider";
 import { ButtonPad } from "./layout_components/ButtonPad";
 import { SharedState } from "./layout_components/CustomizableComponent";
 import type {
@@ -468,7 +469,7 @@ export const MobileOperator = (props: {
 
     React.useEffect(() => {
         let autoDockClearTimeout: ReturnType<typeof setTimeout> | undefined;
-        const unsubscribe = mapFunctionProvider.setAutoDockCallback(
+        const unsubscribe = MapFunctionProvider.setAutoDockCallback(
             (state: ActionState) => {
                 if (autoDockClearTimeout) {
                     clearTimeout(autoDockClearTimeout);
