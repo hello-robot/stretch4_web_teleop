@@ -23,6 +23,8 @@ import {
     SetTaskSpaceVelocityCommand,
     ShutdownCommand,
     StopAutoDockCommand,
+    StopUndockCommand,
+    UndockCommand,
     ToggleCommand,
     VelocityCommand
 } from "shared/commands";
@@ -361,14 +363,45 @@ export class RemoteRobot extends React.Component<{}, any> {
     }
 
     /**
-     * Send an autonomous near-dock docking command to the robot.
+     * Tell the robot to dock.
+     *
+     * Args:
+     *     stagingPose: Where to drive before docking, in map coordinates.
+     *         Leave out to dock only if the robot can already see the dock.
      *
      * Returns:
      *     None.
      */
-    autoDock(): void {
+    autoDock(stagingPose?: ROSPose): void {
         let cmd: AutoDockCommand = {
             type: "autoDock",
+            ...(stagingPose ? { stagingPose } : {}),
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Send an undock command, served by the undocking server's /undock_robot.
+     *
+     * Returns:
+     *     None.
+     */
+    undock(): void {
+        let cmd: UndockCommand = {
+            type: "undock",
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Cancel an active undock goal.
+     *
+     * Returns:
+     *     None.
+     */
+    stopUndock(): void {
+        let cmd: StopUndockCommand = {
+            type: "stopUndock",
         };
         this.robotChannel(cmd);
     }

@@ -58,6 +58,8 @@ export enum MapFunction {
     SetInitialPose,
     AutoDock,
     StopAutoDock,
+    Undock,
+    StopUndock,
 }
 
 /**

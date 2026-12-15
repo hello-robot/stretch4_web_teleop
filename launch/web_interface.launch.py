@@ -486,4 +486,13 @@ def generate_launch_description() -> LaunchDescription:
     )
     ld.add_action(docking_server_node)
 
+    # Undocking Server Node
+    undocking_server_node = Node(
+        package="stretch_nav2",
+        executable="undocking_server.py",
+        name="undocking_server",
+        output="screen",
+    )
+    ld.add_action(undocking_server_node)
+
     return ld

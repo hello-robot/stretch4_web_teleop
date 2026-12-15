@@ -381,6 +381,10 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             console.log("autoDockState", message.message);
             mapFunctionProvider.setAutoDockState(message.message);
             break;
+        case "undockState":
+            console.log("undockState", message.message);
+            mapFunctionProvider.setUndockState(message.message);
+            break;
         case "relativePose":
             remoteRobot.setRelativePose(message.message);
             break;

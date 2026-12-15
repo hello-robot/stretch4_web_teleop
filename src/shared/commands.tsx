@@ -25,12 +25,28 @@ export type cmd =
     | SetInitialPoseCommand
     | AutoDockCommand
     | StopAutoDockCommand
+    | UndockCommand
+    | StopUndockCommand
     | ShutdownCommand
     | GetVoiceCapabilityCommand
     | RequestVoiceTokenCommand;
 
 export interface AutoDockCommand {
     type: "autoDock";
+    /**
+     * Where to drive before docking: the saved "Dock" location, in map
+     * coordinates. Without it the robot stays put and only docks if it can
+     * already see the dock.
+     */
+    stagingPose?: ROSPose;
+}
+
+export interface UndockCommand {
+    type: "undock";
+}
+
+export interface StopUndockCommand {
+    type: "stopUndock";
 }
 
 export interface StopAutoDockCommand {
