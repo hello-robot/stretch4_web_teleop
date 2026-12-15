@@ -371,7 +371,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             </div>
             <div className="scene-menu-button-container">
                 <button
-                    className={`scene-menu-button ${isDrinkLocked ? "scene-menu-button--drink-lock" : ""}`}
+                    className="scene-menu-button"
                     onPointerDown={() => {
                         FunctionProvider.stopAllActions(true);
                     }}
@@ -399,17 +399,6 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                             {sceneNameCurrent}
                         </span>
                     )}
-                    {isDrinkLocked ? (
-                        <span className="scene-menu-button__drink-lock">
-                            <span>DrinkLock</span>
-                            <img
-                                src={iconDrink}
-                                alt=""
-                                aria-hidden="true"
-                                className="scene-menu-button__drink-lock-icon"
-                            />
-                        </span>
-                    ) : null}
                 </button>
                 <MainMenu
                     isOpen={isMainMenuOpen}
