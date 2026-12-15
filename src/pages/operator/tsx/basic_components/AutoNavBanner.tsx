@@ -7,6 +7,9 @@ import Ellipsis from "./Ellipsis";
 import spinnerIcon from "operator/icons/Spinner_Calibration.svg";
 import "operator/css/AutoNavBanner.css";
 
+// How long a problem stays up if it isn't dismissed
+const PROBLEM_DURATION = 15000;
+
 export interface AutoNavBannerProps {
     /** Latest navigation status from the robot. */
     moveBaseState?: ActionState;
@@ -30,6 +33,12 @@ export const AutoNavBanner = ({ moveBaseState }: AutoNavBannerProps) => {
     }, [moveBaseState]);
 
     const isProblem = shown?.alert_type === "warning";
+
+    useEffect(() => {
+        if (!isProblem) return;
+        const timer = setTimeout(() => shownSet(undefined), PROBLEM_DURATION);
+        return () => clearTimeout(timer);
+    }, [shown, isProblem]);
 
     return (
         <AnimatePresence>

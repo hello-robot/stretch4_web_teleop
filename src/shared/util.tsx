@@ -67,9 +67,13 @@ export interface BatteryState extends Message {
     power_supply_status: number;
 }
 
-/** Whether the battery is charging. */
+/**
+ * Whether the robot is on a charger.
+ */
 export function isBatteryCharging(battery: BatteryState): boolean {
-    return battery.power_supply_status === 1; // POWER_SUPPLY_STATUS_CHARGING
+    return (
+        battery.power_supply_status === 1 || battery.power_supply_status === 3
+    );
 }
 
 export interface ROSCompressedImage extends Message {
