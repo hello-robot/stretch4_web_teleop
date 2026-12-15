@@ -14,6 +14,7 @@ import {
     CardTone,
     holdsOperatorSeat,
     isUnreleasedBuild,
+    occupantLabel,
     MapIndex,
     normalizeStatus,
     operatorHref,
@@ -233,7 +234,7 @@ export const RobotCard = ({
         (status === "online" || status === "occupied") &&
         seat &&
         !holdsOperatorSeat(seat, loginHandler.getUserUid())
-            ? seat.initials || seat.email || "Another operator"
+            ? occupantLabel(seat)
             : null;
 
     /**

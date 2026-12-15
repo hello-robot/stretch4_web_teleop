@@ -1,6 +1,7 @@
 import React from "react";
 import { Quaternion, Transform, Vector3 } from "roslib";
 import {
+    AutoDockCommand,
     CameraPerspectiveCommand,
     cmd,
     DriveCommand,
@@ -23,6 +24,9 @@ import {
     setRobotModeCommand,
     SetTaskSpaceVelocityCommand,
     ShutdownCommand,
+    StopAutoDockCommand,
+    StopUndockCommand,
+    UndockCommand,
     ToggleCommand,
     VelocityCommand
 } from "shared/commands";
@@ -376,6 +380,63 @@ export class RemoteRobot extends React.Component<{}, any> {
         let cmd: SetInitialPoseCommand = {
             type: "setInitialPose",
             pose: pose,
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Tell the robot to dock.
+     *
+     * Args:
+     *     stagingPose: Where to drive before docking, in map coordinates.
+     *         Leave out to dock only if the robot can already see the dock.
+     *
+     * Returns:
+     *     None.
+     */
+    autoDock(stagingPose?: ROSPose): void {
+        let cmd: AutoDockCommand = {
+            type: "autoDock",
+            ...(stagingPose ? { stagingPose } : {}),
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Send an undock command, served by the undocking server's /undock_robot.
+     *
+     * Returns:
+     *     None.
+     */
+    undock(): void {
+        let cmd: UndockCommand = {
+            type: "undock",
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Cancel an active undock goal.
+     *
+     * Returns:
+     *     None.
+     */
+    stopUndock(): void {
+        let cmd: StopUndockCommand = {
+            type: "stopUndock",
+        };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Send a command to cancel an active autonomous docking goal.
+     *
+     * Returns:
+     *     None.
+     */
+    stopAutoDock(): void {
+        let cmd: StopAutoDockCommand = {
+            type: "stopAutoDock",
         };
         this.robotChannel(cmd);
     }

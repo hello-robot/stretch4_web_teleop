@@ -13,6 +13,7 @@ import {
 import {
     buttonFunctionProvider,
     homeTheRobotFunctionProvider,
+    mapFunctionProvider,
     movementRecorderFunctionProvider,
     runStopFunctionProvider,
     subscribeToolMetadata,
@@ -43,7 +44,7 @@ import {
 // import Swipe from "./static_components/Swipe";
 import SwipeableViews from "react-swipeable-views";
 import { TabGroup } from "./basic_components/TabGroup";
-import AutoNav from "./layout_components/AutoNav";
+import AutoNav, { MapFunction } from "./layout_components/AutoNav";
 
 import { HomingBanner } from "./basic_components/HomingBanner";
 import FooterGlobal from "./layout_components/FooterGlobal";
@@ -80,6 +81,8 @@ export const MobileOperator = (props: {
         ButtonPadButton[]
     >([]);
     const [moveBaseState, setMoveBaseState] = React.useState<MoveBaseState>();
+    const [autoDockState, setAutoDockState] = React.useState<ActionState>();
+    const [undockState, setUndockState] = React.useState<ActionState>();
     const [playbackPosesState, setPlaybackPosesState] = React.useState<ActionState>(undefined);
     const [cameraID, setCameraID] = React.useState<CameraViewId>(
         CameraViewId.overhead
@@ -464,6 +467,63 @@ export const MobileOperator = (props: {
         }
     }, [moveBaseState]);
 
+    React.useEffect(() => {
+        const clearTimeouts = new Map<
+            string,
+            ReturnType<typeof setTimeout> | undefined
+        >();
+        const showStatus =
+            (
+                name: string,
+                setState: (state: ActionState | undefined) => void,
+            ) =>
+            (state: ActionState) => {
+                clearTimeout(clearTimeouts.get(name));
+                clearTimeouts.set(name, undefined);
+                setState(state);
+                if (state.alert_type === "info") {
+                    isCameraVeilVisibleSet(true);
+                    return;
+                }
+                const holdMs = state.alert_type === "error" ? 4000 : 1500;
+                clearTimeouts.set(
+                    name,
+                    setTimeout(() => {
+                        setState(undefined);
+                        clearTimeouts.delete(name);
+                        if (clearTimeouts.size === 0) {
+                            isCameraVeilVisibleSet(false);
+                        }
+                    }, holdMs),
+                );
+            };
+        const unsubscribeAutoDock = mapFunctionProvider.setAutoDockCallback(
+            showStatus("autoDock", setAutoDockState),
+        );
+        const unsubscribeUndock = mapFunctionProvider.setUndockCallback(
+            showStatus("undock", setUndockState),
+        );
+        return () => {
+            unsubscribeAutoDock();
+            unsubscribeUndock();
+            clearTimeouts.forEach((timeout) => clearTimeout(timeout));
+        };
+    }, []);
+
+    const handleStopAutoDock = React.useCallback(() => {
+        const stopAutoDock = mapFunctionProvider?.provideFunctions(
+            MapFunction.StopAutoDock,
+        ) as (() => void) | undefined;
+        stopAutoDock?.();
+    }, []);
+
+    const handleStopUndock = React.useCallback(() => {
+        const stopUndock = mapFunctionProvider?.provideFunctions(
+            MapFunction.StopUndock,
+        ) as (() => void) | undefined;
+        stopUndock?.();
+    }, []);
+
     // Callback for when the move base state is updated (e.g., the ROS2 action returns)
     // Used to render alerts to the operator.
     function playbackPosesCallback(state: ActionState) {
@@ -663,6 +723,10 @@ export const MobileOperator = (props: {
                             sharedState={sharedState}
                             isFlyingGripper={isFlyingGripper}
                             onExitFlyingGripper={exitFlyingGripper}
+                            autoDockState={autoDockState}
+                            onStopAutoDock={handleStopAutoDock}
+                            undockState={undockState}
+                            onStopUndock={handleStopUndock}
                         />
                         <GripperCamPIP
                             cameraID={CameraViewId.gripper}
