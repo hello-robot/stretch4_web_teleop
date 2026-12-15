@@ -269,7 +269,7 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
                 }}
                 aria-label="Close flying gripper"
             >
-                Close
+                Exit
             </button>
             <PadButtonEl
                 button={BAR_RIGHT}
