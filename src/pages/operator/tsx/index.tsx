@@ -148,7 +148,7 @@ export var flyingGripperFunctionProvider = new FlyingGripperFunctionProvider();
 export var runStopFunctionProvider = new RunStopFunctionProvider();
 export var batteryStateFunctionProvider =
     new BatteryStateFunctionProvider();
-export var mapFunctionProvider: MapFunctionProvider;
+export var mapFunctionProvider = new MapFunctionProvider();
 export var underMapFunctionProvider: UnderMapFunctionProvider;
 export var movementRecorderFunctionProvider: MovementRecorderFunctionProvider;
 export var homeTheRobotFunctionProvider: HomeTheRobotFunctionProvider =
@@ -446,7 +446,7 @@ function configureRemoteRobot() {
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
     remoteRobot.getMaxEeSpeed();
     FunctionProvider.addRemoteRobot(remoteRobot);
-    mapFunctionProvider = new MapFunctionProvider();
+    remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
         buttonFunctionProvider.updateJointStates
     );

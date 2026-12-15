@@ -28,7 +28,6 @@ import {
 } from "..";
 import { BatteryStateFunctions } from "../function_providers/BatteryStateFunctionProvider";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
-import { MapFunctionProvider } from "../function_providers/MapFunctionProvider";
 import { RunStopFunctions } from "../function_providers/RunStopFunctionProvider";
 import { UnderMapButton } from "../function_providers/UnderMapFunctionProvider";
 import {
@@ -177,7 +176,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     });
 
     useEffect(() => {
-        return MapFunctionProvider.setAutoDockCallback((state: ActionState) => {
+        return mapFunctionProvider.setAutoDockCallback((state: ActionState) => {
             if (autoDockStatusTimeoutRef.current) {
                 clearTimeout(autoDockStatusTimeoutRef.current);
             }
@@ -208,7 +207,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     }, [isMainMenuOpenSet, swipeableViewsIdxSet]);
 
     useEffect(() => {
-        return MapFunctionProvider.setUndockCallback((state: ActionState) => {
+        return mapFunctionProvider.setUndockCallback((state: ActionState) => {
             if (undockStatusTimeoutRef.current) {
                 clearTimeout(undockStatusTimeoutRef.current);
             }
