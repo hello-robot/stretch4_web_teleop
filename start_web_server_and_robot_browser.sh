@@ -13,8 +13,7 @@ usage() {
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--hosting)
-		# Whether the cloud door is opened as well as the LAN one, and so which
-		# bundles to build.
+		# Which doors to open and which bundles to build.
 		#   local     dist/ only; / and /local/ both serve it (default)
 		#   firebase  dist-firebase/ at / with dist/ at /local/
 		if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
@@ -212,8 +211,27 @@ if [ "$HOSTING_MODE" = "firebase" ]; then
 	start_hosting_autodeploy || exit 1
 fi
 
+# Pre-flight cleanup: remove any dangling Playwright lock symlinks from prior crashes
+for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
+	if [ -L "$lock" ] && [ ! -e "$lock" ]; then
+		rm -f "$lock"
+	fi
+done
+
 echo "Start local server..."
 cd "$REPO_DIR" && pm2 start -s --update-env server.js &>>$REDIRECT_LOGFILE
 
 echo "Start robot browser..."
 cd "$REPO_DIR" && pm2 start -s --update-env start_robot_browser.js &>>$REDIRECT_LOGFILE
+
+# pm2 start reports success the moment it spawns a process, even one that
+# crashes on its first line. Make sure both actually stay up, and fail the
+# launch with their logs if not. Output goes to the terminal, which
+# launch_interface.sh tees into this run's log.
+echo "Check local server and robot browser stay up..."
+if ! node "$REPO_DIR/scripts/checkPm2Health.js" server start_robot_browser; then
+	pm2 delete server start_robot_browser &>>$REDIRECT_LOGFILE || true
+	stop_cloud_mode
+	echo "Web server or robot browser failed to start."
+	exit 1
+fi

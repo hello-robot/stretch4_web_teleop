@@ -36,9 +36,23 @@ export type MapIndex = Record<string, MapRecord>;
 /** Person currently in `rooms/<robotAuthUid>/operator`, if the seat is active. */
 export interface OperatorSeat {
     uid: string;
-    initials?: string;
+    /** Auth email of a signed-in operator, when the seat recorded one. */
     email?: string;
+    /** `local` is a no-login Tailscale session. `firebase` is a signed-in operator. */
+    transport?: "local" | "firebase";
 }
+
+/**
+ * Who the dashboard should name for this seat.
+ *
+ * A signed-in operator is their Auth email. A Tailscale session has no
+ * account, so it is named as anonymous rather than left as "someone else".
+ */
+export const occupantLabel = (seat: OperatorSeat): string => {
+    if (seat.email) return seat.email;
+    if (seat.transport === "local") return "an anonymous Tailscale user";
+    return "another operator";
+};
 
 export const holdsOperatorSeat = (
     seat: OperatorSeat | null,

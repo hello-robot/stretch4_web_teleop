@@ -5,6 +5,7 @@ import sys
 from ament_index_python import get_package_share_directory
 from ament_index_python.packages import get_package_share_path
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 from stretch4_body.core.robot_params import RobotParams
 
@@ -72,7 +73,14 @@ def check_valid_configuration(model, has_head_cams):
         sys.exit(1)
 
 
-def generate_launch_description():
+def generate_launch_description() -> LaunchDescription:
+    """
+    Build the launch description for the Stretch 4 web teleop ROS 2 stack.
+
+    Returns:
+        Configured LaunchDescription containing driver, cameras, navigation,
+        safety filters, and web teleop auxiliary nodes.
+    """
     teleop_interface_package = str(get_package_share_path("stretch4_web_teleop"))
     core_package = str(get_package_share_path("stretch_core"))
     rosbridge_package = str(get_package_share_path("rosbridge_server"))
@@ -119,6 +127,16 @@ def generate_launch_description():
         description="Full path to the ROS2 parameters file to use for all launched nodes",
     )
 
+    use_compliant_gripper_calibration_arg = DeclareLaunchArgument(
+        "use_compliant_gripper_calibration",
+        default_value="true",
+        choices=["true", "false", "True", "False"],
+        description=(
+            "Use the stretch4_compliant_gripper calibration for the grasp center when "
+            "it is available. Set to false to always use the stretch4_urdf grasp center."
+        ),
+    )
+
     bt_param = DeclareLaunchArgument(
         "bt_tree_path",
         default_value=os.path.join(
@@ -150,6 +168,7 @@ def generate_launch_description():
             certfile_arg,
             keyfile_arg,
             bt_param,
+            use_compliant_gripper_calibration_arg,
             map_path_check_action,
         ]
     )
@@ -250,6 +269,23 @@ def generate_launch_description():
             ],
         )
         ld.add_action(configure_video_streams_node)
+
+    # Grasping Perception Node
+    grasping_perception_node = Node(
+        package="stretch4_web_teleop",
+        executable="grasping_perception_node.py",
+        name="grasping_perception_node",
+        output="screen",
+        parameters=[
+            {
+                "use_compliant_gripper_calibration": ParameterValue(
+                    LaunchConfiguration("use_compliant_gripper_calibration"),
+                    value_type=bool,
+                )
+            }
+        ],
+    )
+    ld.add_action(grasping_perception_node)
 
     # Nav2 stack if a map_yaml is provided
     navigation_bringup_launch = GroupAction(
@@ -469,5 +505,23 @@ def generate_launch_description():
         output="screen",
     )
     ld.add_action(shutdown_robot_node)
+
+    # Autodocking Server Node
+    docking_server_node = Node(
+        package="stretch_nav2",
+        executable="docking_server.py",
+        name="docking_server",
+        output="screen",
+    )
+    ld.add_action(docking_server_node)
+
+    # Undocking Server Node
+    undocking_server_node = Node(
+        package="stretch_nav2",
+        executable="undocking_server.py",
+        name="undocking_server",
+        output="screen",
+    )
+    ld.add_action(undocking_server_node)
 
     return ld

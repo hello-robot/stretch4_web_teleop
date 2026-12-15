@@ -150,7 +150,7 @@ export var runStopFunctionProvider = new RunStopFunctionProvider();
 export var drinkLockFunctionProvider = new DrinkLockFunctionProvider();
 export var batteryStateFunctionProvider =
     new BatteryStateFunctionProvider();
-export var mapFunctionProvider: MapFunctionProvider;
+export var mapFunctionProvider = new MapFunctionProvider();
 export var underMapFunctionProvider: UnderMapFunctionProvider;
 export var movementRecorderFunctionProvider: MovementRecorderFunctionProvider;
 export var homeTheRobotFunctionProvider: HomeTheRobotFunctionProvider =
@@ -382,6 +382,14 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             console.log("seedLocalizationState", message.message);
             mapFunctionProvider.setSeedLocalizationState(message.message);
             break;
+        case "autoDockState":
+            console.log("autoDockState", message.message);
+            mapFunctionProvider.setAutoDockState(message.message);
+            break;
+        case "undockState":
+            console.log("undockState", message.message);
+            mapFunctionProvider.setUndockState(message.message);
+            break;
         case "relativePose":
             remoteRobot.setRelativePose(message.message);
             break;
@@ -444,7 +452,7 @@ function configureRemoteRobot() {
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
     remoteRobot.getMaxEeSpeed();
     FunctionProvider.addRemoteRobot(remoteRobot);
-    mapFunctionProvider = new MapFunctionProvider();
+    remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
         buttonFunctionProvider.updateJointStates
     );
@@ -503,6 +511,8 @@ function stopAllRobotMovement(onlyCancelActiveGoalUi: boolean = true): void {
     FunctionProvider.stopAllActions(true);
     underMapFunctionProvider?.cancelGoal(onlyCancelActiveGoalUi);
     movementRecorderFunctionProvider?.cancelPlayback();
+    remoteRobot?.stopAutoDock();
+    remoteRobot?.stopUndock();
 }
 
 /**

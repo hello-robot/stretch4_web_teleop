@@ -56,6 +56,10 @@ export enum MapFunction {
     MoveBase,
     SeedLocalization,
     SetInitialPose,
+    AutoDock,
+    StopAutoDock,
+    Undock,
+    StopUndock,
 }
 
 /**

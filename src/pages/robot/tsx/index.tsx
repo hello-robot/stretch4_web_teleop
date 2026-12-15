@@ -50,6 +50,10 @@ export const robot = new Robot({
     odomCallback: forwardOdom,
     moveBaseResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "moveBaseState"),
+    autoDockResultCallback: (goalState: ActionState) =>
+        forwardActionState(goalState, "autoDockState"),
+    undockResultCallback: (goalState: ActionState) =>
+        forwardActionState(goalState, "undockState"),
     playbackPosesResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "playbackPosesState"),
     amclPoseCallback: forwardAMCLPose,
@@ -74,6 +78,7 @@ connection = new WebRTCConnection({
     polite: false,
     onRobotConnectionStart: handleSessionStart,
     onMessage: handleMessage,
+    onDisconnect: () => robot.stopExecution(true),
 });
 robot.setOnRosConnectCallback(async () => {
     robot.subscribeToVideo({
@@ -83,7 +88,7 @@ robot.setOnRosConnectCallback(async () => {
     navigationStream.start();
 
     robot.subscribeToVideo({
-        topicName: "/gripper_camera/image_raw/cropped/compressed",
+        topicName: "/grasping_perception/annotated_image/compressed",
         callback: gripperStream.updateImage,
     });
     gripperStream.start();
@@ -121,6 +126,7 @@ robot.connect();
  * and opens the bidirectional data channels.
  */
 function handleSessionStart(): void {
+    robot.stopExecution(true);
     connection.removeTracks();
 
     console.log("adding local media stream to peer connection");
@@ -494,6 +500,18 @@ function handleMessage(message: WebRTCMessage) {
             break;
         case "setInitialPose":
             robot.setInitialPose(message.pose);
+            break;
+        case "autoDock":
+            void robot.executeAutoDock(message.stagingPose);
+            break;
+        case "stopAutoDock":
+            robot.stopDockRobotClient();
+            break;
+        case "undock":
+            void robot.executeUndock();
+            break;
+        case "stopUndock":
+            robot.stopUndockRobotClient();
             break;
         case "shutdown":
             robot.shutdown((response) => {

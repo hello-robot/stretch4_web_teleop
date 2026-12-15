@@ -12,6 +12,10 @@ import { MovementRecorder } from "./MovementRecorder";
 import { SharedState } from "./CustomizableComponent";
 import { PilotControlsToggle } from "../static_components/PilotControlsToggle";
 import FlyingGripperPad from "../static_components/FlyingGripperPad";
+import { PlaybackStatusbar, StatusbarType } from "../basic_components/PlaybackStatusbar";
+import { ButtonCancelPlayback } from "../static_components/ButtonCancelPlayback";
+import Ellipsis from "../basic_components/Ellipsis";
+import { ActionState } from "shared/util";
 import "../../css/PilotMode.css";
 
 const PAD_SWAP_TRANSITION = { duration: 0.3, ease: "easeOut" } as const;
@@ -38,6 +42,10 @@ interface PilotModeProps {
     sharedState?: SharedState;
     isFlyingGripper: boolean;
     onExitFlyingGripper: () => void;
+    autoDockState?: ActionState;
+    onStopAutoDock?: () => void;
+    undockState?: ActionState;
+    onStopUndock?: () => void;
 }
 
 const PilotMode: React.FC<PilotModeProps> = ({
@@ -61,8 +69,29 @@ const PilotMode: React.FC<PilotModeProps> = ({
     sharedState,
     isFlyingGripper,
     onExitFlyingGripper,
+    autoDockState,
+    onStopAutoDock,
+    undockState,
+    onStopUndock,
 }) => {
     const [isRecording, isRecordingSet] = React.useState<boolean>(false);
+
+    // Docking and undocking share one status bar and Stop button. Show whichever
+    // is running, so a leftover result from one can't hide Stop for the other.
+    const isUndockShown =
+        Boolean(undockState) &&
+        (undockState?.alert_type === "info" ||
+            autoDockState?.alert_type !== "info");
+    const dockActionLabel = isUndockShown ? "Undock" : "AutoDock";
+    const dockActionState = isUndockShown ? undockState : autoDockState;
+    const onStopDockAction = isUndockShown ? onStopUndock : onStopAutoDock;
+    const isDockActionActive = dockActionState?.alert_type === "info";
+    const dockActionStatusbarType: StatusbarType =
+        dockActionState?.alert_type === "warning"
+            ? "warning"
+            : dockActionState?.alert_type === "error"
+              ? "error"
+              : "success";
 
     const wrapperClassName = [
         "pilot-mode-wrapper",
@@ -175,6 +204,31 @@ const PilotMode: React.FC<PilotModeProps> = ({
                     isCameraVeilVisible={isCameraVeilVisible || isFlyingGripper}
                     pilotControlsCurrent={pilotControlsCurrent}
                 />
+                <div className="mrecord">
+                    <PlaybackStatusbar
+                        isVisible={Boolean(dockActionState)}
+                        type={dockActionStatusbarType}
+                    >
+                        {dockActionState && (
+                            <div className="mrecord-statusbar-row mrecord-statusbar-row--loose">
+                                {dockActionLabel}{" "}
+                                <span className="mrecord-statusbar-muted">
+                                    {dockActionState.state}
+                                    {isDockActionActive && (
+                                        <>
+                                            &nbsp;
+                                            <Ellipsis />
+                                        </>
+                                    )}
+                                </span>
+                            </div>
+                        )}
+                    </PlaybackStatusbar>
+                    <ButtonCancelPlayback
+                        isRecordingPlaying={isDockActionActive}
+                        handlePlaybackCancel={() => onStopDockAction?.()}
+                    />
+                </div>
             </div>
             <FooterPilotMode
                 cameraID={cameraID}
