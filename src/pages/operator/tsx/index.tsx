@@ -415,6 +415,9 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             buttonFunctionProvider.updateCollisionMonitorFeedback(
                 (message as CollisionMonitorFeedbackMessage).status
             );
+            flyingGripperFunctionProvider.updateCollisionMonitorFeedback(
+                (message as CollisionMonitorFeedbackMessage).status
+            );
             break;
         case "collisionAvoidance":
             collisionAvoidanceFunctionProvider.updateState({

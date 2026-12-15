@@ -214,7 +214,12 @@ export class Robot extends React.Component {
         collisionMonitorActive: boolean
     ) => void;
     /** The operator's current non-zero base drive command, and when it started. */
-    private pilotDrive?: { key: string; startedAt: number };
+    private pilotDrive?: {
+        key: string;
+        startedAt: number;
+        /** Base drive expects cmd_vel. Task-space motion only counts when the monitor acts. */
+        source: "base" | "task";
+    };
     /** nav2_msgs/CollisionMonitorState action_type; 0 (DO_NOTHING) when not acting. */
     private collisionMonitorAction = 0;
     private collisionMonitorFeedback: CollisionMonitorFeedback = "clear";
@@ -2105,7 +2110,7 @@ export class Robot extends React.Component {
         const isZeroStop =
             props.linVelX === 0 && props.linVelY === 0 && props.angVel === 0;
         if (isZeroStop) {
-            this.pilotDrive = undefined;
+            if (this.pilotDrive?.source === "base") this.pilotDrive = undefined;
             this.setCollisionMonitorFeedback("clear");
             if (!this.cmdVelTopic) return;
             this.cmdVelTopic.publish({
@@ -2143,8 +2148,8 @@ export class Robot extends React.Component {
         // The operator resends the same command every 25 ms while driving; only a new
         // command restarts the settle time in onCmdVelOutput.
         const key = `${props.linVelX},${props.linVelY},${props.angVel}`;
-        if (this.pilotDrive?.key !== key) {
-            this.pilotDrive = { key, startedAt: Date.now() };
+        if (this.pilotDrive?.key !== key || this.pilotDrive.source !== "base") {
+            this.pilotDrive = { key, startedAt: Date.now(), source: "base" };
         }
     };
 
@@ -2235,9 +2240,22 @@ export class Robot extends React.Component {
             Math.abs(output?.angular?.z ?? 0) > EPSILON;
         // nav2_msgs/CollisionMonitorState: DO_NOTHING = 0
         const DO_NOTHING = 0;
+        const monitorActing = this.collisionMonitorAction !== DO_NOTHING;
+        // Task-space motion does not always command the base. Zero output with
+        // the monitor idle is not a block; base drive still treats zero as blocked.
+        if (drive.source === "task") {
+            if (!isMoving && monitorActing) {
+                this.setCollisionMonitorFeedback("blocked");
+            } else if (isMoving && monitorActing) {
+                this.setCollisionMonitorFeedback("slowed");
+            } else {
+                this.setCollisionMonitorFeedback("clear");
+            }
+            return;
+        }
         if (!isMoving) {
             this.setCollisionMonitorFeedback("blocked");
-        } else if (this.collisionMonitorAction !== DO_NOTHING) {
+        } else if (monitorActing) {
             this.setCollisionMonitorFeedback("slowed");
         } else {
             this.setCollisionMonitorFeedback("clear");
@@ -2262,6 +2280,10 @@ export class Robot extends React.Component {
         const isZeroStop =
             linear_X === 0 && linear_Y === 0 && linear_Z === 0;
         if (isZeroStop) {
+            if (this.pilotDrive?.source === "task") {
+                this.pilotDrive = undefined;
+                this.setCollisionMonitorFeedback("clear");
+            }
             if (!this.eeCmdVelTopic) return;
             this.eeCmdVelTopic.publish({
                 linear: { x: 0, y: 0, z: 0 },
@@ -2292,6 +2314,10 @@ export class Robot extends React.Component {
         };
         if (!this.eeCmdVelTopic) throw "eeCmdVelTopic is undefined";
         this.eeCmdVelTopic.publish(twist);
+        const key = `${linear_X},${linear_Y},${linear_Z}`;
+        if (this.pilotDrive?.key !== key || this.pilotDrive.source !== "task") {
+            this.pilotDrive = { key, startedAt: Date.now(), source: "task" };
+        }
     }
 
     /**

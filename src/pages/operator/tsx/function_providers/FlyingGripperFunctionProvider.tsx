@@ -1,4 +1,5 @@
 import {
+    CollisionMonitorFeedback,
     JOINT_INCREMENTS,
     TASK_SPACE_LINEAR_VEL,
 } from "shared/util";
@@ -36,11 +37,28 @@ const TRANSLATION: Record<
 
 const GRIPPER_JOINT = "gripper_joint" as const;
 
+/** Same hold as the drive pad, so a short tap still shows orange or red. */
+const COLLISION_MONITOR_FEEDBACK_MIN_MS = 800;
+const COLLISION_MONITOR_FEEDBACK_WINDOW_MS = 1500;
+
+export type FlyingCollisionMonitorFeedback = {
+    button: FlyingGripperButton;
+    state: "collision-monitor-slowed" | "collision-monitor-blocked";
+} | null;
+
 /**
  * Flying-gripper pad: six tool-frame translations plus gripper open/close.
  */
 export class FlyingGripperFunctionProvider extends FunctionProvider {
     private activeFlyingButton?: FlyingGripperButton;
+    private lastTranslationButton?: FlyingGripperButton;
+    private lastTranslationAt = 0;
+    private collisionMonitorFeedback: FlyingCollisionMonitorFeedback = null;
+    private collisionMonitorFeedbackShownAt = 0;
+    private collisionMonitorFeedbackClearTimer?: ReturnType<typeof setTimeout>;
+    private collisionMonitorListeners = new Set<
+        (feedback: FlyingCollisionMonitorFeedback) => void
+    >();
 
     /**
      * Initializes the flying gripper function provider and binds handler methods.
@@ -56,6 +74,108 @@ export class FlyingGripperFunctionProvider extends FunctionProvider {
      */
     protected onActionStopped(): void {
         this.activeFlyingButton = undefined;
+    }
+
+    /**
+     * The collision-monitor color currently shown on a flying-gripper button.
+     */
+    public getCollisionMonitorFeedback(): FlyingCollisionMonitorFeedback {
+        return this.collisionMonitorFeedback;
+    }
+
+    /**
+     * Registers a listener for collision-monitor colors. Invoked immediately
+     * with the current feedback.
+     *
+     * Args:
+     *     listener: Callback receiving the button to color, or null.
+     *
+     * Returns:
+     *     Unsubscribe function.
+     */
+    public subscribeCollisionMonitorFeedback(
+        listener: (feedback: FlyingCollisionMonitorFeedback) => void
+    ): () => void {
+        this.collisionMonitorListeners.add(listener);
+        listener(this.collisionMonitorFeedback);
+        return () => {
+            this.collisionMonitorListeners.delete(listener);
+        };
+    }
+
+    /**
+     * Paints the latest translation button amber when the monitor slows the
+     * base, and red when it blocks it.
+     *
+     * Args:
+     *     status: The robot's report for the current motion.
+     */
+    public updateCollisionMonitorFeedback(status: CollisionMonitorFeedback) {
+        const button = this.lastTranslationButton;
+        if (!button) return;
+        if (status === "clear") {
+            if (!this.collisionMonitorFeedback) return;
+            const remaining =
+                this.collisionMonitorFeedbackShownAt +
+                COLLISION_MONITOR_FEEDBACK_MIN_MS -
+                Date.now();
+            if (remaining <= 0) {
+                this.clearCollisionMonitorFeedback();
+            } else {
+                clearTimeout(this.collisionMonitorFeedbackClearTimer);
+                this.collisionMonitorFeedbackClearTimer = setTimeout(
+                    () => this.clearCollisionMonitorFeedback(),
+                    remaining
+                );
+            }
+            return;
+        }
+        const ownsMotion = this.activeFlyingButton === button;
+        const isRecent =
+            ownsMotion ||
+            Date.now() - this.lastTranslationAt <=
+                COLLISION_MONITOR_FEEDBACK_WINDOW_MS;
+        if (!isRecent) return;
+        clearTimeout(this.collisionMonitorFeedbackClearTimer);
+        this.collisionMonitorFeedbackClearTimer = undefined;
+        const state =
+            status === "blocked"
+                ? "collision-monitor-blocked"
+                : "collision-monitor-slowed";
+        if (
+            this.collisionMonitorFeedback?.button === button &&
+            this.collisionMonitorFeedback.state === state
+        ) {
+            return;
+        }
+        this.collisionMonitorFeedback = { button, state };
+        this.collisionMonitorFeedbackShownAt = Date.now();
+        this.emitCollisionMonitorFeedback();
+    }
+
+    private noteTranslation(button: FlyingGripperButton) {
+        this.lastTranslationButton = button;
+        this.lastTranslationAt = Date.now();
+        if (
+            this.collisionMonitorFeedback &&
+            this.collisionMonitorFeedback.button !== button
+        ) {
+            this.clearCollisionMonitorFeedback();
+        }
+    }
+
+    private clearCollisionMonitorFeedback() {
+        clearTimeout(this.collisionMonitorFeedbackClearTimer);
+        this.collisionMonitorFeedbackClearTimer = undefined;
+        if (!this.collisionMonitorFeedback) return;
+        this.collisionMonitorFeedback = null;
+        this.emitCollisionMonitorFeedback();
+    }
+
+    private emitCollisionMonitorFeedback() {
+        for (const listener of this.collisionMonitorListeners) {
+            listener(this.collisionMonitorFeedback);
+        }
     }
 
     /**
@@ -116,6 +236,7 @@ export class FlyingGripperFunctionProvider extends FunctionProvider {
         const [x, y, z] = translation;
 
         FunctionProvider.stopAllActions(true);
+        this.noteTranslation(button);
         this.continuousTaskSpaceMovement(
             x * linScale,
             y * linScale,
@@ -161,6 +282,7 @@ export class FlyingGripperFunctionProvider extends FunctionProvider {
 
         const startAction = () => {
             if (translation) {
+                this.noteTranslation(button);
                 const [x, y, z] = translation;
                 this.continuousTaskSpaceMovement(
                     x * linScale,
