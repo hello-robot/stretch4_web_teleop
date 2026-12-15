@@ -67,6 +67,11 @@ export interface BatteryState extends Message {
     power_supply_status: number;
 }
 
+/** Whether the battery is charging. */
+export function isBatteryCharging(battery: BatteryState): boolean {
+    return battery.power_supply_status === 1; // POWER_SUPPLY_STATUS_CHARGING
+}
+
 export interface ROSCompressedImage extends Message {
     header: string;
     format: "jpeg" | "png";
@@ -198,6 +203,7 @@ export interface StretchToolMessage {
 export interface ActionState {
     state: string;
     alert_type: string;
+    detail?: string;
 }
 
 export interface ActionStateMessage {

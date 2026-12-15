@@ -14,6 +14,7 @@ import {
     BatteryStateMessage,
     delay,
     gripperProps,
+    isBatteryCharging,
     IsHomedMessage,
     IsRunStoppedMessage,
     LeaseStatusMessage,
@@ -285,7 +286,7 @@ function forwardBatteryState(batteryState: BatteryState) {
     connection.sendData({
         type: "batteryState",
         percentage: batteryState.percentage,
-        isCharging: batteryState.power_supply_status === 1,
+        isCharging: isBatteryCharging(batteryState),
     } as BatteryStateMessage);
 }
 
@@ -447,7 +448,7 @@ function handleMessage(message: WebRTCMessage) {
             robot.executePoseGoals(message.poses, 0);
             break;
         case "moveBase":
-            robot.executeMoveBaseGoal(message.pose);
+            void robot.executeMoveBaseGoal(message.pose);
             break;
         case "setExpandedGripper":
             robot.setExpandedGripper(message.toggle);
