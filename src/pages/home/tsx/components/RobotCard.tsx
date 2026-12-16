@@ -150,7 +150,9 @@ export const RobotCard = ({
     const [powerArmed, powerArmedSet] = useState(false);
     const [shuttingDown, shuttingDownSet] = useState(false);
     /** The sleep or wake this card asked for, until its outcome is known. */
-    const sentPowerCommand = useRef<string | null>(null);
+    const sentPowerCommand = useRef<{ id: string; robotKey: string } | null>(
+        null
+    );
     const cardRef = useRef<HTMLElement>(null);
     const dialogRef = useRef<HTMLElement>(null);
     const pillRef = useRef<HTMLButtonElement>(null);
@@ -207,10 +209,16 @@ export const RobotCard = ({
         // with the robot is not this command's.
         if (power.activity !== null) return;
         const { failure } = power;
-        if (failure && failure.id === sentPowerCommand.current) {
-            onError(`${POWER_LABEL[failure.action]} failed: ${failure.reason}.`);
-        }
+        const sent = sentPowerCommand.current;
         sentPowerCommand.current = null;
+        if (!failure || failure.id !== sent?.id) return;
+        const label = POWER_LABEL[failure.action];
+        onError(`${label} failed: ${failure.reason}.`);
+        // A robot that never acknowledged it may still come back and act on
+        // it, after the user was told it failed. No effect on one it has seen.
+        loginHandler
+            .withdrawRobotPower(uid, sent.robotKey, sent.id)
+            .catch(report(`Cancelling ${label}`));
     }, [power.activity, power.failure?.id]);
 
     useEffect(() => {
@@ -327,7 +335,7 @@ export const RobotCard = ({
             return;
         }
         const id = newCommandId();
-        sentPowerCommand.current = id;
+        sentPowerCommand.current = { id, robotKey: control.robotKey };
         loginHandler
             .requestRobotPower(uid, control.robotKey, control.action, id)
             .catch(report(POWER_LABEL[control.action]));

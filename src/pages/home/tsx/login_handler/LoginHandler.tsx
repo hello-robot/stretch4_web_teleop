@@ -111,6 +111,17 @@ export abstract class LoginHandler {
         );
     }
 
+    /** Keep the robot from acting on a power command it has not seen yet. */
+    public withdrawRobotPower(
+        _robo_uid: string,
+        _robotKey: string,
+        _id: string
+    ): Promise<void> {
+        return Promise.reject(
+            Error("LoginHandler.withdrawRobotPower() is not implemented")
+        );
+    }
+
     /** The time by the clock that stamps server timestamps, in ms. */
     public serverNow(): number {
         return Date.now();

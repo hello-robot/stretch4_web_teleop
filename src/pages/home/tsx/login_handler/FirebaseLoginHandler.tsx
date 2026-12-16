@@ -19,12 +19,13 @@ import {
     getDatabase,
     onValue,
     ref,
+    runTransaction,
     serverTimestamp,
     set,
     update,
 } from "firebase/database";
 import { OperatorSeat } from "../robotModel";
-import { PowerCommandAction } from "../robotPower";
+import { PowerCommand, PowerCommandAction } from "../robotPower";
 import { LoginHandler, RobotRooms } from "./LoginHandler";
 const {
     reconcileAssignmentRecords,
@@ -503,12 +504,34 @@ export class FirebaseLoginHandler extends LoginHandler {
     ): Promise<void> {
         if (!this.alias) return Promise.reject("User not logged in");
         // The robot ignores a command that isn't written whole.
-        return set(
-            ref(
-                this.db,
-                `robots/${robo_uid}/power/${robotKey}/power_system_requests/power_command`,
-            ),
-            { action, id, acknowledged: false, ts: serverTimestamp() },
+        return set(this.powerCommandRef(robo_uid, robotKey), {
+            action,
+            id,
+            acknowledged: false,
+            ts: serverTimestamp(),
+        });
+    }
+
+    public async withdrawRobotPower(
+        robo_uid: string,
+        robotKey: string,
+        id: string,
+    ): Promise<void> {
+        // The robot skips a command marked acknowledged. A transaction, so a
+        // newer command, from here or another dashboard, is left alone.
+        await runTransaction(
+            this.powerCommandRef(robo_uid, robotKey),
+            (command: PowerCommand | null) =>
+                command?.id === id && !command.acknowledged
+                    ? { ...command, acknowledged: true }
+                    : undefined,
+        );
+    }
+
+    private powerCommandRef(robo_uid: string, robotKey: string) {
+        return ref(
+            this.db,
+            `robots/${robo_uid}/power/${robotKey}/power_system_requests/power_command`,
         );
     }
 

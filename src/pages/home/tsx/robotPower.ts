@@ -76,8 +76,11 @@ const MISSED_HEARTBEATS = 3;
 /** Slack for this browser's estimate of the server's clock. */
 const CLOCK_SLACK_MS = 10_000;
 
-/** The robot does not act on a command older than this (CMD_MAX_AGE_MS). */
-export const COMMAND_TTL_MS = 60_000;
+/**
+ * How long the robot gets to acknowledge a command. It would still act on the
+ * command for 60 s (CMD_MAX_AGE_MS), so one given up on has to be withdrawn.
+ */
+export const ACK_TIMEOUT_MS = 10_000;
 /** The robot gives up on a command after 120 s; the rest is slack for the write. */
 export const PENDING_TTL_MS = 130_000;
 /** The ack and the status are separate writes, so one can be seen first. */
@@ -167,9 +170,9 @@ const commandProgress = (
     if (ack?.id !== id) {
         // Typed into the console without a ts, its age can't be known.
         if (typeof command?.ts !== "number") return settled;
-        return now - command.ts < COMMAND_TTL_MS
+        return now - command.ts < ACK_TIMEOUT_MS
             ? running
-            : failed("the robot did not respond");
+            : failed("the robot did not acknowledge the request");
     }
 
     const age = now - (ack.at ?? 0);

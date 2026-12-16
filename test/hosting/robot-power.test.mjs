@@ -15,8 +15,8 @@ import { suite, test } from "node:test";
 import "./jsonImports.mjs";
 
 const {
+    ACK_TIMEOUT_MS,
     BOOT_TTL_MS,
-    COMMAND_TTL_MS,
     newCommandId,
     PENDING_TTL_MS,
     robotPower,
@@ -293,10 +293,10 @@ suite("a command that did not work ends, and says why", () => {
     test("no answer, or one stuck at pending", () => {
         assert.match(
             failure(
-                record("active", { command: command("sleep", COMMAND_TTL_MS) }),
+                record("active", { command: command("sleep", ACK_TIMEOUT_MS) }),
                 true,
             ).reason,
-            /did not respond/,
+            /did not acknowledge/,
         );
         assert.match(
             failure(
@@ -308,6 +308,31 @@ suite("a command that did not work ends, and says why", () => {
             ).reason,
             /did not change/,
         );
+    });
+
+    test("the robot has 10 s to acknowledge, and longer to carry it out", () => {
+        assert.equal(ACK_TIMEOUT_MS, 10_000);
+        const sent = { command: command("sleep", ACK_TIMEOUT_MS - 1) };
+        assert.equal(view(record("active", sent), true).activity, "sleeping");
+        const slow = {
+            command: command("sleep", 60_000),
+            ack: ack("sleep", "pending", 59_000),
+        };
+        assert.equal(view(record("active", slow), true).activity, "sleeping");
+    });
+
+    test("a command withdrawn after no answer stays failed", () => {
+        const withdrawn = {
+            ...command("sleep", ACK_TIMEOUT_MS + 1000),
+            acknowledged: true,
+        };
+        assert.match(
+            failure(record("active", { command: withdrawn }), true).reason,
+            /did not acknowledge/,
+        );
+        // Unless the robot had taken it just before, and its answer was late.
+        const late = { command: withdrawn, ack: ack("sleep", "pending") };
+        assert.equal(view(record("active", late), true).activity, "sleeping");
     });
 
     test("a wake that falls back asleep, or whose daemon never connects", () => {

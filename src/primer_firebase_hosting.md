@@ -538,6 +538,7 @@ While the daemon is offline, the same record decides what the card's tag says:
 
 The command format, results, and timeouts are in `stretch_firmware_ii/arduino/hello_esp/README.md`, "Firebase".
 
+- **A robot that doesn't acknowledge a command within 10 s is reported.** The card that sent it says so, goes back to the robot's status, and withdraws the command by setting `acknowledged` to `true`. Otherwise an ESP32 that reconnects within 60 s would still act on it. If the page is closed before then, the command isn't withdrawn.
 - **The robot key is all it takes.** The `power` rules in `database.rules.json` are the ones `stretch_esp32_jog` publishes by default (`Esp32Firebase.rules()`): reading or writing `robots/<fleetId>/power/<robotKey>` needs the key, signed in or not. An ESP32 set up with a Firebase user works with them as well.
 - **The robot key is a secret.** Only the robot and its assigned operators can look it up, by reading `robots/<fleetId>`. Don't log the `power` node.
 - **The power record is not proof of anything else.** Anyone can write one under a key they made up, so the lobby ignores records stamped in the future, and takes whether teleop is available only from the daemon's `status`.
