@@ -4,9 +4,9 @@ import dotOffline from "home/public/icons/dot-offline.svg";
 import dotReady from "home/public/icons/dot-ready.svg";
 import powerMark from "home/public/icons/power.svg";
 import wakeMark from "home/public/icons/power-wake.svg";
-import Tooltip from "@mui/material/Tooltip";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { RobotPresence } from "../robotModel";
+import { HoverTip } from "./HoverTip";
 
 type PillSpec = {
     label: string;
@@ -198,12 +198,7 @@ export const StatusPill = ({
     };
 
     return (
-        <Tooltip
-            title={tooltip ?? ""}
-            describeChild
-            placement="bottom-end"
-            slotProps={{ tooltip: { className: "hr-tooltip" } }}
-        >
+        <HoverTip text={tooltip ?? null} placement="above">
             <button
                 ref={pillRef}
                 type="button"
@@ -285,6 +280,6 @@ export const StatusPill = ({
                     );
                 })}
             </button>
-        </Tooltip>
+        </HoverTip>
     );
 };
