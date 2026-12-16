@@ -63,7 +63,10 @@ export interface RobotPower {
      */
     awake: boolean | null;
     control: PowerControl;
-    /** The last command, when it did not do what was asked. */
+    /**
+     * The last command, when it did not do what was asked. `reason` says what
+     * the robot did, and reads on from its name: "did not ...", "is ...".
+     */
     failure: { id: string; action: PowerCommandAction; reason: string } | null;
 }
 
@@ -131,10 +134,10 @@ const livePower = (
 const KNOWN_OFF = ["going_to_sleep", "sleeping", "shutting_down"];
 
 const FAILURES: Record<string, string> = {
-    failed: "the robot did not change its power state",
-    rejected: "the robot is shutting down",
-    expired: "the robot received the request too late",
-    invalid: "the robot did not understand the request",
+    failed: "did not change its power state",
+    rejected: "is shutting down",
+    expired: "received the request too late",
+    invalid: "did not understand the request",
 };
 
 type CommandProgress =
@@ -151,7 +154,8 @@ type CommandProgress =
 const commandProgress = (
     record: PowerRecord,
     daemonOnline: boolean,
-    now: number
+    now: number,
+    daemonSeenAt: number
 ): CommandProgress => {
     const settled: CommandProgress = { state: "settled" };
     const command = record.power_system_requests?.power_command;
@@ -172,7 +176,7 @@ const commandProgress = (
         if (typeof command?.ts !== "number") return settled;
         return now - command.ts < ACK_TIMEOUT_MS
             ? running
-            : failed("the robot did not acknowledge the request");
+            : failed("did not acknowledge the request");
     }
 
     const age = now - (ack.at ?? 0);
@@ -188,18 +192,19 @@ const commandProgress = (
         return powerState === "active" && age < SETTLE_MS ? running : settled;
     }
     // "done" is the start of the wake: the computer still has to boot, and the
-    // robot goes back to sleep if it doesn't.
-    if (daemonOnline) return settled;
+    // robot goes back to sleep if it doesn't. Once the daemon has reported in
+    // the wake is over, even if it has gone offline again since.
+    if (daemonOnline || daemonSeenAt > (ack.at ?? 0)) return settled;
     if (powerState === "sleeping" || powerState === "going_to_sleep") {
         return age < SETTLE_MS
             ? running
             : age < BOOT_TTL_MS
-              ? failed("the robot's computer did not start")
+              ? failed("did not start its computer")
               : settled;
     }
     return age < BOOT_TTL_MS
         ? running
-        : failed("the robot is awake, but its web service did not connect");
+        : failed("is awake, but its web teleop server did not connect");
 };
 
 /**
@@ -208,11 +213,14 @@ const commandProgress = (
  * @param power `robots/{id}/power`, or undefined when the robot has none.
  * @param daemonOnline Whether the robot's daemon reports any status but offline.
  * @param now Server time in ms. The robot's timestamps are server timestamps.
+ * @param daemonSeenAt When the daemon last reported a status (`last_updated`).
+ *     Losing the daemon does not change it.
  */
 export const robotPower = (
     power: Record<string, PowerRecord> | undefined,
     daemonOnline: boolean,
-    now: number
+    now: number,
+    daemonSeenAt = 0
 ): RobotPower => {
     const live = livePower(power, now);
     const withoutRemotePower = (reason: string): PowerControl =>
@@ -240,7 +248,12 @@ export const robotPower = (
         goingToSleep || (reachable && status.power_state === "sleeping");
 
     // A daemon the server hasn't noticed is gone still reads as online.
-    const progress = commandProgress(record, daemonOnline && !asleep, now);
+    const progress = commandProgress(
+        record,
+        daemonOnline && !asleep,
+        now,
+        daemonSeenAt
+    );
 
     let control: PowerControl;
     if (!reachable) {

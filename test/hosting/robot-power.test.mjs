@@ -251,6 +251,27 @@ suite("sleeping and waking, from the request to the end", () => {
         }
     });
 
+    test("a wake is over once the daemon has reported in, though it drops again", () => {
+        const doneAt = NOW - 30_000;
+        const woken = (state) => ({
+            [KEY]: record(state, {
+                command: command("wake", 35_000),
+                ack: ack("wake", "done", 30_000),
+            }),
+        });
+        const dropped = robotPower(woken("active"), false, NOW, doneAt + 20_000);
+        assert.equal(dropped.activity, null);
+        assert.equal(dropped.failure, null);
+        assert.equal(presenceFor("offline", false, dropped.awake), "server-offline");
+        // Put back to sleep with its power button: not a wake that failed.
+        const asleep = robotPower(woken("sleeping"), false, NOW, doneAt + 20_000);
+        assert.equal(asleep.activity, null);
+        assert.equal(asleep.failure, null);
+        // Last heard from before it slept: still booting.
+        const booting = robotPower(woken("active"), false, NOW, doneAt - 60_000);
+        assert.equal(booting.activity, "waking");
+    });
+
     test("a new command is not settled by the last one's ack", () => {
         const power = view(
             record("sleeping", {

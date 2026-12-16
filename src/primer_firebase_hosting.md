@@ -524,11 +524,11 @@ A robot set up for remote power (`stretch_esp32_jog`, then `f`, in `stretch4_bod
 | Robot | Power control |
 | --- | --- |
 | Awake, ESP32 online | **Sleep**, then **Sleeping...**: writes a `sleep` command |
-| Asleep, ESP32 online | **Wake**, then **Waking...** until the daemon reports in: writes a `wake` command |
+| Asleep, ESP32 online | **Wake**, then **Waking...** until the daemon reports in (`last_updated` is newer than the wake): writes a `wake` command |
 | Daemon online, no remote power or ESP32 offline | **Shutdown**: writes `control` for the daemon, as before |
 | Daemon offline, no remote power or ESP32 offline | **Wake**, disabled: the robot has to be turned on with its power button |
 
-While the daemon is offline, the same record decides what the card's tag says:
+While the daemon is offline, the same record decides what the card's tag says. Each one explains itself in a tooltip:
 
 | Tag | Meaning |
 | --- | --- |

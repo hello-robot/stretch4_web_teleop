@@ -213,7 +213,9 @@ export const RobotCard = ({
         sentPowerCommand.current = null;
         if (!failure || failure.id !== sent?.id) return;
         const label = POWER_LABEL[failure.action];
-        onError(`${label} failed: ${failure.reason}.`);
+        onError(
+            `${label} failed: the robot ${robotDisplayId(name)} ${failure.reason}.`
+        );
         // A robot that never acknowledged it may still come back and act on
         // it, after the user was told it failed. No effect on one it has seen.
         loginHandler

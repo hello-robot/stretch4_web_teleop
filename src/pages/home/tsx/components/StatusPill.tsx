@@ -4,22 +4,42 @@ import dotOffline from "home/public/icons/dot-offline.svg";
 import dotReady from "home/public/icons/dot-ready.svg";
 import powerMark from "home/public/icons/power.svg";
 import wakeMark from "home/public/icons/power-wake.svg";
+import Tooltip from "@mui/material/Tooltip";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { RobotPresence } from "../robotModel";
 
-type PillSpec = { label: string; dot: string; dotClass: string; textClass: string };
+type PillSpec = {
+    label: string;
+    dot: string;
+    dotClass: string;
+    textClass: string;
+    /** Shown on hover and focus, for a label that does not explain itself. */
+    tooltip?: string;
+};
 
 const OFFLINE_PILL: PillSpec = {
     label: "Offline",
     dot: dotOffline,
     dotClass: "hr-pill__dot-flat",
     textClass: "hr-pill__text--muted",
+    tooltip:
+        "The robot's web teleop server isn't connected. The dashboard can't tell whether the robot itself is on.",
 };
 
 const PILLS: Record<RobotPresence, PillSpec> = {
     offline: OFFLINE_PILL,
-    "robot-offline": { ...OFFLINE_PILL, label: "Robot offline" },
-    "server-offline": { ...OFFLINE_PILL, label: "Server offline" },
+    "robot-offline": {
+        ...OFFLINE_PILL,
+        label: "Robot offline",
+        tooltip:
+            "The robot is asleep, shut down, or off the network, so its web teleop server isn't connected either.",
+    },
+    "server-offline": {
+        ...OFFLINE_PILL,
+        label: "Server offline",
+        tooltip:
+            "The robot is awake, but its web teleop server isn't connected.",
+    },
     idle: {
         label: "Idle",
         dot: dotIdle,
@@ -166,6 +186,8 @@ export const StatusPill = ({
     const presenceWidth = widths[presence];
     const activeWidth = widths[activeFace];
     const fillWidth = phase === "status" ? presenceWidth : widths[phase];
+    const tooltip =
+        phase === "status" ? PILLS[presence].tooltip : disabled ? blocked : null;
     const onClick = () => {
         if (busy) return;
         if (phase !== "status") {
@@ -176,87 +198,93 @@ export const StatusPill = ({
     };
 
     return (
-        <button
-            ref={pillRef}
-            type="button"
-            className={[
-                "hr-pill",
-                phase !== "status" ? `hr-pill--${phase}` : "",
-                PILLS[presence].dot === dotOffline ? "hr-pill--offline" : "",
-                disabled ? "hr-pill--disabled" : "",
-                reduceMotion ? "hr-pill--instant" : "",
-            ]
-                .filter(Boolean)
-                .join(" ")}
-            style={activeWidth ? { width: px(activeWidth) } : undefined}
-            aria-busy={busy ? true : undefined}
-            aria-disabled={disabled ? true : undefined}
-            title={disabled ? blocked ?? undefined : undefined}
-            onClick={onClick}
+        <Tooltip
+            title={tooltip ?? ""}
+            describeChild
+            placement="bottom-end"
+            slotProps={{ tooltip: { className: "hr-tooltip" } }}
         >
-            {presenceWidth && pillMax ? (
-                <PillChrome
-                    kind="line"
-                    width={presenceWidth}
-                    max={pillMax}
-                    on={phase === "status"}
-                />
-            ) : null}
-            {fillWidth && pillMax ? (
-                <PillChrome
-                    kind="fill"
-                    width={fillWidth}
-                    max={pillMax}
-                    on={phase !== "status"}
-                />
-            ) : null}
-            {PRESENCE_ORDER.map((id) => {
-                const spec = PILLS[id];
-                const on = activeFace === id;
-                return (
-                    <span
-                        key={id}
-                        ref={(node) => {
-                            if (node) faceEls.current[id] = node;
-                            else delete faceEls.current[id];
-                        }}
-                        className={`hr-pill__face hr-pill__face--status${on ? " is-on" : ""}`}
-                        aria-hidden={on ? undefined : true}
-                    >
-                        <span className="hr-pill__dot">
-                            <img alt="" className={spec.dotClass} src={spec.dot} />
+            <button
+                ref={pillRef}
+                type="button"
+                className={[
+                    "hr-pill",
+                    phase !== "status" ? `hr-pill--${phase}` : "",
+                    PILLS[presence].dot === dotOffline ? "hr-pill--offline" : "",
+                    disabled ? "hr-pill--disabled" : "",
+                    reduceMotion ? "hr-pill--instant" : "",
+                ]
+                    .filter(Boolean)
+                    .join(" ")}
+                style={activeWidth ? { width: px(activeWidth) } : undefined}
+                aria-busy={busy ? true : undefined}
+                aria-disabled={disabled ? true : undefined}
+                onClick={onClick}
+            >
+                {presenceWidth && pillMax ? (
+                    <PillChrome
+                        kind="line"
+                        width={presenceWidth}
+                        max={pillMax}
+                        on={phase === "status"}
+                    />
+                ) : null}
+                {fillWidth && pillMax ? (
+                    <PillChrome
+                        kind="fill"
+                        width={fillWidth}
+                        max={pillMax}
+                        on={phase !== "status"}
+                    />
+                ) : null}
+                {PRESENCE_ORDER.map((id) => {
+                    const spec = PILLS[id];
+                    const on = activeFace === id;
+                    return (
+                        <span
+                            key={id}
+                            ref={(node) => {
+                                if (node) faceEls.current[id] = node;
+                                else delete faceEls.current[id];
+                            }}
+                            className={`hr-pill__face hr-pill__face--status${on ? " is-on" : ""}`}
+                            aria-hidden={on ? undefined : true}
+                        >
+                            <span className="hr-pill__dot">
+                                <img alt="" className={spec.dotClass} src={spec.dot} />
+                            </span>
+                            <span className={`hr-pill__text ${spec.textClass}`}>{spec.label}</span>
                         </span>
-                        <span className={`hr-pill__text ${spec.textClass}`}>{spec.label}</span>
-                    </span>
-                );
-            })}
-            {ACTION_IDS.map((id) => {
-                const spec = ACTION_COPY[id];
-                const on = activeFace === id;
-                return (
-                    <span
-                        key={id}
-                        ref={(node) => {
-                            if (node) faceEls.current[id] = node;
-                            else delete faceEls.current[id];
-                        }}
-                        className={`hr-pill__face hr-pill__face--action hr-pill__face--${id}${on ? " is-on" : ""}`}
-                        aria-hidden={on ? undefined : true}
-                    >
-                        {spec.icon ? (
-                            <img alt="" className="hr-pill__mark" src={spec.icon} />
-                        ) : (
-                            <span className="hr-pill__spinner" aria-hidden="true" />
-                        )}
-                        <span className="hr-pill__text hr-pill__text--action">
-                            {spec.label}
-                            {BUSY_PHASES.includes(id) ? (
-                                <span className="hr-button__ellipsis" aria-hidden="true" />
-                            ) : null}
+                    );
+                })}
+                {ACTION_IDS.map((id) => {
+                    const spec = ACTION_COPY[id];
+                    const on = activeFace === id;
+                    return (
+                        <span
+                            key={id}
+                            ref={(node) => {
+                                if (node) faceEls.current[id] = node;
+                                else delete faceEls.current[id];
+                            }}
+                            className={`hr-pill__face hr-pill__face--action hr-pill__face--${id}${on ? " is-on" : ""}`}
+                            aria-hidden={on ? undefined : true}
+                        >
+                            {spec.icon ? (
+                                <img alt="" className="hr-pill__mark" src={spec.icon} />
+                            ) : (
+                                <span className="hr-pill__spinner" aria-hidden="true" />
+                            )}
+                            <span className="hr-pill__text hr-pill__text--action">
+                                {spec.label}
+                                {BUSY_PHASES.includes(id) ? (
+                                    <span className="hr-button__ellipsis" aria-hidden="true" />
+                                ) : null}
+                            </span>
                         </span>
-                    </span>
-                );
-            })}
-        </button>
+                    );
+                })}
+            </button>
+        </Tooltip>
     );
 };

@@ -343,6 +343,20 @@
     opacity: 0.4;
 }
 
+/* Outweighs the MUI class it sits beside. */
+.hr-tooltip.hr-tooltip {
+    max-width: 260px;
+    padding: 9px 12px;
+    border: 1px solid hsl(204, 30%, 22%);
+    border-radius: 8px;
+    background: hsl(204, 30%, 12%);
+    color: var(--hr-text);
+    font-family: var(--hr-font-sans);
+    font-weight: 400;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
 .hr-pill--instant .hr-pill__chrome,
 .hr-pill--instant .hr-pill__cap--left,
 .hr-pill--instant .hr-pill__mid,

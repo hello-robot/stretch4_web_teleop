@@ -7,7 +7,8 @@ const read = (robot: RobotRecord): RobotPower =>
     robotPower(
         robot.power,
         normalizeStatus(robot.status) !== "offline",
-        loginHandler.serverNow()
+        loginHandler.serverNow(),
+        robot.last_updated
     );
 
 /**
