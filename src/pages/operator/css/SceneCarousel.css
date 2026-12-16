@@ -252,7 +252,7 @@
 
 /* Equal columns so MagneticWrapper (width:100%) does not leave the
  * next button content-sized and left-aligned in a wide slot. */
-.scene-carousel-footer>* {
+.scene-carousel-footer > * {
     flex: 1 1 0;
     min-width: 0;
     display: flex;
