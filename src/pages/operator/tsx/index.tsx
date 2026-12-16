@@ -552,6 +552,14 @@ function showOperatorSeatNotice(detail: string) {
     host.append(notice);
 }
 
+/**
+ * Firebase Hosting operator bundle (not the Tailscale/localstorage one).
+ * Compile-time — do not sniff hostname; preview channels and custom domains vary.
+ */
+function isFirebaseOperatorBundle(): boolean {
+    return process.env.storage === "firebase";
+}
+
 /** Up-chevron used by the Dashboard control on the boot screen. */
 function appendChevronUp(parent: HTMLElement) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -578,22 +586,9 @@ function createBootScreen(label: string): HTMLDivElement {
     const screen = document.createElement("div");
     screen.className = "boot-screen";
 
-    const dashboard = document.createElement("a");
-    dashboard.className = "boot-screen__dashboard";
-    dashboard.href = "/";
-    dashboard.setAttribute("aria-label", "Dashboard");
-    dashboard.addEventListener("click", (event) => {
-        event.preventDefault();
-        window.history.back();
-    });
-    const icon = document.createElement("span");
-    icon.className = "boot-screen__dashboard-icon";
-    icon.setAttribute("aria-hidden", "true");
-    appendChevronUp(icon);
-    const dashboardLabel = document.createElement("span");
-    dashboardLabel.className = "boot-screen__dashboard-label";
-    dashboardLabel.textContent = "Dashboard";
-    dashboard.append(icon, dashboardLabel);
+    const dashboard = isFirebaseOperatorBundle()
+        ? createBootDashboardLink()
+        : null;
 
     const spinner = document.createElement("div");
     spinner.className = "boot-screen__spinner";
@@ -615,8 +610,26 @@ function createBootScreen(label: string): HTMLDivElement {
         window.location.reload();
     });
 
-    screen.append(dashboard, spinner, reload);
+    if (dashboard) screen.append(dashboard);
+    screen.append(spinner, reload);
     return screen;
+}
+
+/** Dashboard control on the boot screen. Only built for the firebase operator bundle. */
+function createBootDashboardLink(): HTMLAnchorElement {
+    const dashboard = document.createElement("a");
+    dashboard.className = "boot-screen__dashboard";
+    dashboard.href = process.env.PUBLIC_HOSTING_ORIGIN || "/";
+    dashboard.setAttribute("aria-label", "Dashboard");
+    const icon = document.createElement("span");
+    icon.className = "boot-screen__dashboard-icon";
+    icon.setAttribute("aria-hidden", "true");
+    appendChevronUp(icon);
+    const dashboardLabel = document.createElement("span");
+    dashboardLabel.className = "boot-screen__dashboard-label";
+    dashboardLabel.textContent = "Dashboard";
+    dashboard.append(icon, dashboardLabel);
+    return dashboard;
 }
 
 /**
