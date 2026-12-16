@@ -24,6 +24,7 @@ const {
     WAKE_NOT_CONFIGURED,
     WAKE_UNREACHABLE,
 } = await import("../../src/pages/home/tsx/robotPower.ts");
+const { presenceFor } = await import("../../src/pages/home/tsx/robotModel.ts");
 
 const KEY = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
 const OLD_KEY = "ZbCdEfGhIjKlMnOpQrStUvWxYz012345";
@@ -131,6 +132,41 @@ suite("what the power control does", () => {
             action: "sleep",
             robotKey: KEY,
         });
+    });
+});
+
+suite("what an offline daemon is blamed on", () => {
+    const presence = (power) =>
+        presenceFor("offline", false, robotPower(power, false, NOW).awake);
+
+    test("an awake robot: only its server is offline", () => {
+        assert.equal(presence({ [KEY]: record("active") }), "server-offline");
+    });
+
+    test("asleep, shut down or gone quiet: the robot is offline", () => {
+        for (const rec of [
+            record("sleeping"),
+            record("going_to_sleep"),
+            record("shutting_down"),
+            record("active", { status: { last_seen: NOW - 15_001 } }),
+            record("active", { status: { online: false } }),
+        ]) {
+            assert.equal(presence({ [KEY]: rec }), "robot-offline");
+        }
+    });
+
+    test("nothing to tell them apart: just offline", () => {
+        for (const power of [undefined, {}, { [KEY]: record("unknown") }]) {
+            assert.equal(presence(power), "offline");
+        }
+    });
+
+    test("a daemon that is up is never called offline", () => {
+        for (const awake of [true, false, null]) {
+            assert.equal(presenceFor("standby", false, awake), "idle");
+            assert.equal(presenceFor("online", false, awake), "ready");
+            assert.equal(presenceFor("online", true, awake), "in-use");
+        }
     });
 });
 

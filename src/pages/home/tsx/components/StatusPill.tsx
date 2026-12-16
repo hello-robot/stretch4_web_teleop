@@ -9,13 +9,17 @@ import { RobotPresence } from "../robotModel";
 
 type PillSpec = { label: string; dot: string; dotClass: string; textClass: string };
 
+const OFFLINE_PILL: PillSpec = {
+    label: "Offline",
+    dot: dotOffline,
+    dotClass: "hr-pill__dot-flat",
+    textClass: "hr-pill__text--muted",
+};
+
 const PILLS: Record<RobotPresence, PillSpec> = {
-    offline: {
-        label: "Offline",
-        dot: dotOffline,
-        dotClass: "hr-pill__dot-flat",
-        textClass: "hr-pill__text--muted",
-    },
+    offline: OFFLINE_PILL,
+    "robot-offline": { ...OFFLINE_PILL, label: "Robot offline" },
+    "server-offline": { ...OFFLINE_PILL, label: "Server offline" },
     idle: {
         label: "Idle",
         dot: dotIdle,
@@ -51,7 +55,7 @@ type ActionPhase = Exclude<PillPhase, "status">;
 /** Phases that show work in progress and take no clicks. */
 const BUSY_PHASES: PillPhase[] = ["shutting-down", "sleeping", "waking"];
 
-const PRESENCE_ORDER: RobotPresence[] = ["offline", "idle", "ready", "in-use"];
+const PRESENCE_ORDER = Object.keys(PILLS) as RobotPresence[];
 
 type FaceId = RobotPresence | ActionPhase;
 
@@ -178,7 +182,7 @@ export const StatusPill = ({
             className={[
                 "hr-pill",
                 phase !== "status" ? `hr-pill--${phase}` : "",
-                presence === "offline" ? "hr-pill--offline" : "",
+                PILLS[presence].dot === dotOffline ? "hr-pill--offline" : "",
                 disabled ? "hr-pill--disabled" : "",
                 reduceMotion ? "hr-pill--instant" : "",
             ]

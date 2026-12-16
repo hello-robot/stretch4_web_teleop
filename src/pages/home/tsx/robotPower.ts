@@ -56,6 +56,12 @@ export type PowerControl =
 export interface RobotPower {
     /** The transition in progress, if any. */
     activity: "sleeping" | "waking" | null;
+    /**
+     * Whether the robot's computer is on, going by the ESP32. False when the
+     * ESP32 has gone quiet too. Null when nothing can say: the robot has no
+     * remote power, or its ESP32 has lost the power board.
+     */
+    awake: boolean | null;
     control: PowerControl;
     /** The last command, when it did not do what was asked. */
     failure: { id: string; action: PowerCommandAction; reason: string } | null;
@@ -117,6 +123,9 @@ const livePower = (
         ? { robotKey: published[0][0], record: published[0][1] }
         : null;
 };
+
+/** The `power_state`s in which the robot's computer is off or on its way there. */
+const KNOWN_OFF = ["going_to_sleep", "sleeping", "shutting_down"];
 
 const FAILURES: Record<string, string> = {
     failed: "the robot did not change its power state",
@@ -210,6 +219,7 @@ export const robotPower = (
     if (!live) {
         return {
             activity: null,
+            awake: null,
             control: withoutRemotePower(WAKE_NOT_CONFIGURED),
             failure: null,
         };
@@ -243,7 +253,14 @@ export const robotPower = (
             : { action: "wake", robotKey };
     }
 
+    let awake: boolean | null = false;
+    if (reachable && status.power_state === "active") awake = true;
+    else if (reachable && !KNOWN_OFF.includes(status.power_state ?? "")) {
+        awake = null;
+    }
+
     return {
+        awake,
         activity:
             progress.state === "running"
                 ? progress.action === "sleep"

@@ -528,6 +528,14 @@ A robot set up for remote power (`stretch_esp32_jog`, then `f`, in `stretch4_bod
 | Daemon online, no remote power or ESP32 offline | **Shutdown**: writes `control` for the daemon, as before |
 | Daemon offline, no remote power or ESP32 offline | **Wake**, disabled: the robot has to be turned on with its power button |
 
+While the daemon is offline, the same record decides what the card's tag says:
+
+| Tag | Meaning |
+| --- | --- |
+| **Server offline** | The robot is awake, but its web teleop server is not connected |
+| **Robot offline** | The robot is asleep, shut down, or off the network |
+| **Offline** | The daemon is offline and nothing can say whether the robot is awake: it has no remote power, or its ESP32 has lost the power board |
+
 The command format, results, and timeouts are in `stretch_firmware_ii/arduino/hello_esp/README.md`, "Firebase".
 
 - **The robot key is all it takes.** The `power` rules in `database.rules.json` are the ones `stretch_esp32_jog` publishes by default (`Esp32Firebase.rules()`): reading or writing `robots/<fleetId>/power/<robotKey>` needs the key, signed in or not. An ESP32 set up with a Firebase user works with them as well.

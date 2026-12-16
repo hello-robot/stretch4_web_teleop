@@ -174,7 +174,7 @@ export const RobotCard = ({
     // From the daemon alone, which signs in. The power record takes only a
     // robot key to write, so it must not decide whether teleop is offered.
     const status = normalizeStatus(robot.status);
-    const presence = presenceFor(status, seat !== null);
+    const presence = presenceFor(status, seat !== null, power.awake);
     const tone = toneForStatus(status);
     const mapName = robot.map_id
         ? maps[robot.map_id]?.name ?? robot.map_id
