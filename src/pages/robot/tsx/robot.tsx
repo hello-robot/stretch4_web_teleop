@@ -99,6 +99,8 @@ const DOCK_PROGRESS_TEXT: Record<number, string> = {
 const DOCK_NOT_DETECTED_ERROR = /"error_code":\s*904\b/;
 // How long AutoDock waits for earlier navigation to cancel before starting.
 const NAV_CANCEL_TIMEOUT_MS = 2000;
+// How long AutoDock waits to hear whether Nav2 is up before assuming it isn't.
+const NAV_STATE_TIMEOUT_MS = 2000;
 // How far (m) an undock must move the robot to count as having left the dock.
 const UNDOCK_MIN_TRAVEL_M = 0.2;
 // How long the robot has to stop charging after undocking.
@@ -1680,12 +1682,14 @@ export class Robot extends React.Component {
      *
      * Switches to navigation mode first. Given a staging pose, the docking
      * server drives there with Nav2, looks for the dock as it gets close, then
-     * lines up and docks. Without one, the robot only docks if it can already
-     * see the dock. Progress is followed on /dock_robot/_action/status.
+     * lines up and docks. Without one, or when Nav2 isn't up to drive there, the
+     * robot only docks if it can already see the dock. Progress is followed on
+     * /dock_robot/_action/status.
      *
      * Args:
      *     stagingPose: Where to drive before docking, in map coordinates,
      *         e.g. a saved "Dock" location. Leave out to dock from here.
+     *         Ignored when Nav2 isn't up.
      *
      * Returns:
      *     Promise resolving once the docking goal has been dispatched or rejected.
@@ -1711,6 +1715,11 @@ export class Robot extends React.Component {
         // Wait for old navigation to be canceled. The docking server may start its
         // own drive right away, and a late cancel would stop that one instead.
         await this.cancelNavigationAndWait();
+        const isNavUp = await this.isNavigationActive();
+        if (!isNavUp && stagingPose) {
+            console.log("Nav2 is not up: docking without the saved location");
+            stagingPose = undefined;
+        }
         if (this.isRunStopped || robotMode === ("runstopped" as any)) {
             this.autoDockResultCallback?.({
                 state: "aborted",
@@ -1810,9 +1819,10 @@ export class Robot extends React.Component {
                 if (DOCK_NOT_DETECTED_ERROR.test(String(error))) {
                     this.dockRobotStatusLastEmitted = GoalStatus.STATUS_ABORTED;
                     this.autoDockResultCallback?.({
-                        state: stagingPose
-                            ? "can't find the dock"
-                            : "can't find the dock, no dock location saved",
+                        state:
+                            isNavUp && !stagingPose
+                                ? "can't find the dock, no dock location saved"
+                                : "can't find the dock",
                         alert_type: "error",
                     });
                     return;
@@ -3037,6 +3047,38 @@ export class Robot extends React.Component {
                 console.warn("Error canceling navigation:", error);
                 done();
             });
+        });
+    }
+
+    /**
+     * Ask whether Nav2 is up and can take navigation goals.
+     *
+     * Returns:
+     *     Promise with true if Nav2 is active, or false if it isn't or doesn't
+     *     answer in time.
+     */
+    private isNavigationActive(): Promise<boolean> {
+        // lifecycle_msgs/State: PRIMARY_STATE_ACTIVE = 3
+        const ACTIVE = 3;
+        return new Promise((resolve) => {
+            const timeout = setTimeout(() => {
+                console.warn("Timed out asking whether Nav2 is up");
+                resolve(false);
+            }, NAV_STATE_TIMEOUT_MS);
+            const done = (isActive: boolean) => {
+                clearTimeout(timeout);
+                resolve(isActive);
+            };
+            new Service({
+                ros: this.ros,
+                name: "/bt_navigator/get_state",
+                serviceType: "lifecycle_msgs/srv/GetState",
+            }).callService(
+                {},
+                (response: { current_state?: { id?: number } }) =>
+                    done(response?.current_state?.id === ACTIVE),
+                () => done(false),
+            );
         });
     }
 
