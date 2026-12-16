@@ -93,6 +93,7 @@ const PilotMode: React.FC<PilotModeProps> = ({
     const collisionOn =
         collisionAvoidance.collisionMonitorActive &&
         collisionAvoidance.enabled;
+    const showCollisionIcon = collisionOn && sceneSelected === "pilot-mode";
 
     // Docking and undocking share one status bar and Stop button. Show whichever
     // is running, so a leftover result from one can't hide Stop for the other.
@@ -128,7 +129,7 @@ const PilotMode: React.FC<PilotModeProps> = ({
                         <img
                             src={antiCollisionIcon}
                             alt=""
-                            className={`collision-status-icon${collisionOn ? " is-on" : ""}`}
+                            className={`collision-status-icon${showCollisionIcon ? " is-on" : ""}`}
                         />,
                         document.getElementById("mobile-operator-body") ??
                             document.body
