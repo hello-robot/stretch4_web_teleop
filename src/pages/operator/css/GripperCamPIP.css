@@ -55,8 +55,7 @@
 }
 
 /* The small picture-in-picture follows the overhead video down. The flying
-   hero stays clear of the pad: its top drops by the status row and its size
-   shrinks by the same amount, so the bottom edge does not move. */
+   hero recenters in the gap under the collision status row. */
 .pilot-mode-wrapper:has(.controls.collision-on)
     > .gripper-cam-pip-wrapper:not(.flying) {
     margin-top: calc(10px + var(--collision-banner));
@@ -65,15 +64,7 @@
 .pilot-mode-wrapper:has(.controls.collision-on)
     > .gripper-cam-pip-wrapper.flying
     .gripper-cam-frame {
-    top: calc(var(--gripper-cam-pip-top) + var(--collision-banner));
-    width: calc(var(--gripper-cam-hero-width) - var(--collision-banner));
-    right: calc(
-        (100% - var(--gripper-cam-hero-width) + var(--collision-banner)) / 2
-    );
-    transition:
-        top var(--collision-move),
-        width var(--collision-move),
-        right var(--collision-move);
+    --flying-gap-top: var(--collision-banner);
 }
 
 .gripper-cam-pip-wrapper .controls {
@@ -129,12 +120,25 @@
 }
 
 .gripper-cam-pip-wrapper.flying .gripper-cam-frame {
+    /* Top of .fgpad-ring, from the top of the scene. Ring diameter 0.72W and
+       lift 0.17W match FGPAD_RATIOS. */
+    --flying-ring-top: calc(
+        var(--scene-area-height) - var(--scene-area-width) * 0.89
+    );
+    --flying-gap-top: 0px;
+    --flying-video-height: calc(var(--main-video-width) * 400 / 640);
     width: 100%;
     aspect-ratio: 640 / 400;
-    top: 0;
     left: 0;
     right: 0;
     border-radius: 0;
+    top: calc(
+        (
+                var(--flying-ring-top) - var(--flying-gap-top) -
+                    var(--flying-video-height)
+            ) / 2 + var(--flying-gap-top)
+    );
+    transition: top var(--collision-move, 300ms) ease-out;
 }
 
 /* Full-bleed hero view has no frosted ring */
