@@ -29,6 +29,7 @@ interface GripperCamPIPProps {
     isGripperCamLargeSet: React.Dispatch<React.SetStateAction<boolean>>;
     homingBannerDismissed: boolean;
     isFlyingGripper: boolean;
+    isDrinkLocked: boolean;
     onEnterFlyingGripper: () => void;
 }
 
@@ -42,10 +43,11 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
     isGripperCamLargeSet,
     homingBannerDismissed,
     isFlyingGripper,
+    isDrinkLocked,
     onEnterFlyingGripper,
 }) => {
     const isVisible = isGripperCamPIPViz && homingBannerDismissed;
-    const canEnterFlyingGripper = isVisible && !isFlyingGripper;
+    const canEnterFlyingGripper = isVisible && !isFlyingGripper && !isDrinkLocked;
 
     const wrapperClassName = [
         "gripper-cam-pip-wrapper",

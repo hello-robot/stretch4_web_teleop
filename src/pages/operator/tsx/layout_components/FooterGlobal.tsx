@@ -17,11 +17,13 @@ import SceneCarousel, {
     SceneItemStatus,
 } from "../basic_components/SceneCarousel";
 import MagneticWrapper from "../static_components/MagneticWrapper";
+import iconDrink from "operator/icons/IconDrink.svg";
 import runStopRunIcon from "operator/icons/RunStop_Run.svg";
 import runStopStopIcon from "operator/icons/RunStop_Stop.svg";
 import "operator/css/FooterGlobal.css";
 import {
     batteryStateFunctionProvider,
+    drinkLockFunctionProvider,
     mapFunctionProvider,
     runStopFunctionProvider,
     underMapFunctionProvider,
@@ -47,6 +49,7 @@ import { RobotAudioPlayer } from "../utils/robotAudioPlayer";
 
 /** Menu tiles that run an action without changing the selected scene/footer label. */
 const ACTION_TILE_IDS = new Set([
+    "drink-lock",
     "mic-mute",
     "robot-mic-mute",
     "localize-aruco",
@@ -89,6 +92,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     isSettingRobotPoseSet,
 }) => {
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
+    const [isDrinkLocked, isDrinkLockedSet] = useState<boolean>(false);
     const [batteryPercentage, batteryPercentageSet] = useState<number>(
         batteryStateFunctionProvider.percentage
     );
@@ -143,7 +147,16 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             unsubscribe();
         };
     }, []);
+    useEffect(() => {
+        return drinkLockFunctionProvider.setDrinkLockStateChangeCallback(
+            isDrinkLockedSet
+        );
+    }, []);
     const functs: RunStopFunctions = runStopFunctionProvider.provideFunctions();
+    const drinkLockFuncts = useMemo(
+        () => drinkLockFunctionProvider.provideFunctions(),
+        [],
+    );
 
     useEffect(() => {
         batteryStateFunctionProvider.setPercentageChangeCallback(batteryPercentageSet);
@@ -370,6 +383,26 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 enabled: true,
             },
             {
+                id: "drink-lock",
+                name: isDrinkLocked ? "Unlock DrinkLock" : "DrinkLock",
+                description: "Lock wrist and gripper to safely hold a drink",
+                onClick: () => {
+                    drinkLockFuncts.toggle();
+                },
+                icon: (
+                    <img
+                        src={iconDrink}
+                        alt=""
+                        aria-hidden="true"
+                    />
+                ),
+                alwaysShowIcon: true,
+                className: isDrinkLocked
+                    ? "scene-carousel-item--drink-lock scene-carousel-item--drink-lock-active"
+                    : "scene-carousel-item--drink-lock",
+                enabled: true,
+            },
+            {
                 id: "robot-mic-mute",
                 name: isRobotAudioMuted ? "Unmute Robot Mic" : "Mute Robot Mic",
                 description: "Toggle robot microphone audio stream playback",
@@ -461,6 +494,8 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             micMuted,
             voiceConnected,
             isRobotAudioMuted,
+            isDrinkLocked,
+            drinkLockFuncts,
         ]
     );
 
@@ -486,7 +521,12 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             scene.onClick?.();
             return;
         }
-        if (scene.id === "robot-mic-mute" || scene.id === "mic-mute") {
+        if (
+            scene.id === "drink-lock" ||
+            scene.id === "robot-mic-mute" ||
+            scene.id === "mic-mute" ||
+            scene.id === "reload-app"
+        ) {
             scene.onClick?.();
             isMainMenuOpenSet(false);
             return;
@@ -542,7 +582,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                         </React.Suspense>
                     ) : (
                         <span className="scene-menu-button__label">
-                         {sceneNameCurrent}
+                            {sceneNameCurrent}
                         </span>
                     )}
                 </button>

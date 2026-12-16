@@ -43,7 +43,8 @@
         "socket.io": "^4.6.1",
         "socket.io-client": "^4.6.1",
         "style-loader": "^3.3.2",
-        "three": "^0.157.0"
+        "three": "^0.157.0",
+        "uifx": "^3.0.5"
     },
     "scripts": {
         "localstorage": "webpack --mode development --progress --env storage='localstorage'",

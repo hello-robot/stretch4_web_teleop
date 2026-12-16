@@ -200,6 +200,10 @@ module.exports = (webpackEnv, argv) => {
                     use: "file-loader",
                 },
                 {
+                    test: /\.(m4a|mp3|wav|ogg)$/i,
+                    type: "asset/resource",
+                },
+                {
                     test: /\.(woff2?|otf|ttf)$/i,
                     type: "asset/resource",
                 },

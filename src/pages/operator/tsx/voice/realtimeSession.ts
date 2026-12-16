@@ -8,11 +8,15 @@ import {
     getOperatorVoiceInputRecording,
     getOperatorVoiceSessionToken,
 } from "shared/operatorVoiceSession";
+import { DRINK_LOCK_BLOCKED_VOICE_DETAIL } from "shared/drinkLock";
 import {
     FlyingGripperButton,
 } from "../function_providers/FlyingGripperFunctionProvider";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
-import { flyingGripperFunctionProvider } from "../index";
+import {
+    drinkLockFunctionProvider,
+    flyingGripperFunctionProvider,
+} from "../index";
 import type { ButtonFunctionProvider } from "../function_providers/ButtonFunctionProvider";
 import { PROFILE_SCALES, TASK_SPACE_LINEAR_VEL } from "shared/util";
 import { isIosLike } from "../utils/isIosLike";
@@ -55,6 +59,7 @@ import {
     EXECUTE_MACRO,
     SWITCH_SCENE,
     SAVE_MAP_LOCATION,
+    SET_DRINK_LOCK,
     SET_FLYING_GRIPPER_MODE,
     SET_SAVED_LOCATIONS_MODAL,
     SET_MAIN_MENU,
@@ -67,6 +72,7 @@ import {
     DELETE_POSE,
     PIN_POSE,
     PIN_POSE_ACTIONS,
+    DRINK_LOCK_ACTIONS,
     FLYING_GRIPPER_MODE_ACTIONS,
     FLYING_GRIPPER_MOVE_ACTIONS,
     SAVED_LOCATIONS_MODAL_ACTIONS,
@@ -79,8 +85,10 @@ import {
     VOICE_CLIP_SILENCE_RMS,
     VOICE_CLIP_START_LOOKBACK_MS,
     type ExecuteToolResult,
+    type DrinkLockAction,
     type FlyingGripperModeAction,
     type FlyingGripperMoveAction,
+    type SetDrinkLockResult,
     type SetFlyingGripperModeResult,
     type SavedLocationsModalAction,
     type SetSavedLocationsModalResult,
@@ -350,7 +358,8 @@ function formatToolCallLog(
         fc.name === SET_MAIN_MENU ||
         fc.name === CONTROL_AUTONAV ||
         fc.name === SET_FLYING_GRIPPER_MODE ||
-        fc.name === EXECUTE_FLYING_GRIPPER_MOVE
+        fc.name === EXECUTE_FLYING_GRIPPER_MOVE ||
+        fc.name === SET_DRINK_LOCK
     ) {
         try {
             const parsed = JSON.parse(fc.arguments || "{}") as Record<
@@ -497,7 +506,8 @@ function parsedArgsCompleteForTool(
         nameVal === SET_MAIN_MENU ||
         nameVal === CONTROL_AUTONAV ||
         nameVal === SET_FLYING_GRIPPER_MODE ||
-        nameVal === EXECUTE_FLYING_GRIPPER_MOVE
+        nameVal === EXECUTE_FLYING_GRIPPER_MOVE ||
+        nameVal === SET_DRINK_LOCK
     ) {
         return typeof parsed.action === "string" && parsed.action.length > 0;
     }
@@ -573,7 +583,8 @@ function accumulateFunctionCalls(
                 nameVal === DELETE_POSE ||
                 nameVal === PIN_POSE ||
                 nameVal === SET_FLYING_GRIPPER_MODE ||
-                nameVal === EXECUTE_FLYING_GRIPPER_MOVE
+                nameVal === EXECUTE_FLYING_GRIPPER_MOVE ||
+                nameVal === SET_DRINK_LOCK
             ) &&
             typeof argsRaw === "string"
         ) {
@@ -827,6 +838,9 @@ export type RealtimeVoiceConnectOptions = {
     ) => void;
     /** Whether flying gripper mode overlay is currently active. */
     isFlyingGripperActive?: () => boolean;
+    /** Turn DrinkLock on or off. */
+    onSetDrinkLock?: (action: DrinkLockAction) => SetDrinkLockResult;
+    onSetDrinkLockFeedback?: (result: SetDrinkLockResult) => void;
 };
 
 export type ActiveRealtimeVoiceSession = {
@@ -1594,7 +1608,50 @@ export async function connectOpenAIRealtimeVoice(
             opts.onSetFlyingGripperModeFeedback?.(res);
             return res;
         },
+        set_drink_lock: (_voiceProvider, fc) => {
+            let rawArgs: Record<string, unknown>;
+            try {
+                rawArgs = JSON.parse(fc.arguments || "{}") as Record<
+                    string,
+                    unknown
+                >;
+            } catch {
+                opts.onLog?.(
+                    `[Realtime] Bad JSON arguments for ${SET_DRINK_LOCK}: ${fc.arguments}`,
+                );
+                rawArgs = {};
+            }
+            const action =
+                typeof rawArgs.action === "string" ? rawArgs.action : "";
+            if (!(DRINK_LOCK_ACTIONS as readonly string[]).includes(action)) {
+                return {
+                    ok: false,
+                    detail: `Invalid action for ${SET_DRINK_LOCK}: "${action}".`,
+                    ignored: true,
+                };
+            }
+            if (!opts.onSetDrinkLock) {
+                return {
+                    ok: false,
+                    detail: "DrinkLock control is unavailable.",
+                    ignored: true,
+                };
+            }
+            const res = opts.onSetDrinkLock(action as DrinkLockAction);
+            opts.onSetDrinkLockFeedback?.(res);
+            return res;
+        },
         execute_flying_gripper_move: (voiceProvider, fc) => {
+            if (drinkLockFunctionProvider.getDrinkLockState()) {
+                opts.onVoiceMoveFeedback?.({
+                    kind: "rejected",
+                    reason: "drink_locked",
+                });
+                return {
+                    ok: false,
+                    detail: DRINK_LOCK_BLOCKED_VOICE_DETAIL,
+                };
+            }
             const isActive = opts.isFlyingGripperActive?.() ?? false;
             if (!isActive) {
                 return {

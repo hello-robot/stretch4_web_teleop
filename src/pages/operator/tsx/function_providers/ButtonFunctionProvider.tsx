@@ -1,3 +1,4 @@
+import { isDrinkLockBlockedJoint } from "shared/drinkLock";
 import {
     JOINT_INCREMENTS,
     SpeedProfile,
@@ -34,6 +35,18 @@ export enum ButtonPadButton {
     WristRollLeft = "Wrist roll left",
     WristRollRight = "Wrist roll right",
 }
+
+/** Button functions disabled while DrinkLock is active (wrist + gripper). */
+export const DRINK_LOCK_DISABLED_BUTTONS = new Set<ButtonPadButton>([
+    ButtonPadButton.WristRotateIn,
+    ButtonPadButton.WristRotateOut,
+    ButtonPadButton.WristPitchUp,
+    ButtonPadButton.WristPitchDown,
+    ButtonPadButton.WristRollLeft,
+    ButtonPadButton.WristRollRight,
+    ButtonPadButton.GripperOpen,
+    ButtonPadButton.GripperClose,
+]);
 
 /** Button functions which require moving a joint in the negative direction. */
 const negativeButtonPadFunctions = new Set<ButtonPadButton>([
@@ -285,6 +298,12 @@ export class ButtonFunctionProvider extends FunctionProvider {
         if (!FunctionProvider.remoteRobot) {
             return false;
         }
+        if (
+            FunctionProvider.remoteRobot.sensors.getDrinkLockState() &&
+            DRINK_LOCK_DISABLED_BUTTONS.has(buttonPadButton)
+        ) {
+            return false;
+        }
 
         const clampedMs = clampTimedMoveMs(durationMs);
         FunctionProvider.stopAllActions(true);
@@ -325,6 +344,9 @@ export class ButtonFunctionProvider extends FunctionProvider {
             const state = this.buttonStateMap.get(buttonPadFunction);
             return state === ButtonState.Collision || state === ButtonState.Limit;
         };
+        const isBlockedByDrinkLock = () =>
+            Boolean(FunctionProvider.remoteRobot?.sensors.getDrinkLockState()) &&
+            isDrinkLockBlockedJoint(getJointNameFromButtonFunction(buttonPadFunction));
         const onLeave = () => {
             this.stopCurrentAction(true);
             this.setButtonInactiveState(buttonPadFunction);
@@ -388,7 +410,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
                 }
                 return {
                     onClick: () => {
-                        if (isAtLimitOrCollision()) return;
+                        if (isAtLimitOrCollision() || isBlockedByDrinkLock()) return;
                         action();
                         this.setButtonActiveState(buttonPadFunction);
                         // Set button state inactive after 1 second
@@ -438,7 +460,7 @@ export class ButtonFunctionProvider extends FunctionProvider {
                     ActionModeType.PressAndHold
                     ? {
                         onClick: () => {
-                            if (isAtLimitOrCollision()) return;
+                            if (isAtLimitOrCollision() || isBlockedByDrinkLock()) return;
                             action();
                             this.setButtonActiveState(buttonPadFunction);
                         },
@@ -463,9 +485,9 @@ export class ButtonFunctionProvider extends FunctionProvider {
                                 return;
                             }
 
-                            // If the target button is in collision or at its limit,
-                            // stop any existing motion and do not start moving into the limit.
-                            if (isAtLimitOrCollision()) {
+                            // If the target button is in collision, at its limit, or DrinkLocked,
+                            // stop any existing motion and do not start moving.
+                            if (isAtLimitOrCollision() || isBlockedByDrinkLock()) {
                                 if (isMoving) {
                                     this.stopCurrentAction(true);
                                 }

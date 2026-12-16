@@ -15,6 +15,10 @@ export interface SceneItem {
     description?: string;
     onClick?: () => void;
     icon?: React.ReactNode;
+    /** When true, always render `icon` even when the item is not the selected scene. */
+    alwaysShowIcon?: boolean;
+    /** Optional modifier class(es) applied to the tile button. */
+    className?: string;
     enabled: boolean;
     status?: SceneItemStatus;
 }
@@ -70,7 +74,8 @@ const SceneCarousel = forwardRef<SceneCarouselHandle, SceneCarouselProps>(
                     const hasStatusIcon = status !== "idle";
                     const isDisabled = !scene.enabled || status === "loading";
                     const showIcon =
-                        hasStatusIcon || (Boolean(scene.icon) && isSelected);
+                        hasStatusIcon ||
+                        (Boolean(scene.icon) && (isSelected || Boolean(scene.alwaysShowIcon)));
                     const iconNode = hasStatusIcon
                         ? statusIcon(status)
                         : scene.icon;
@@ -81,6 +86,7 @@ const SceneCarousel = forwardRef<SceneCarouselHandle, SceneCarouselProps>(
                                 "scene-carousel-item",
                                 isSelected ? "selected" : "",
                                 hasStatusIcon ? `status-${status}` : "",
+                                scene.className ?? "",
                             ]
                                 .filter(Boolean)
                                 .join(" ")}

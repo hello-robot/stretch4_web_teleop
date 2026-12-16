@@ -188,7 +188,8 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
 }) => {
     const robotIsHomed = sharedState?.robotIsHomed ?? true;
     const isRunStopped = sharedState?.isRunStopped ?? false;
-    const motionDisabled = !robotIsHomed || isRunStopped;
+    const isDrinkLocked = sharedState?.isDrinkLocked ?? false;
+    const motionDisabled = !robotIsHomed || isRunStopped || isDrinkLocked;
     const gripperDisabled =
         motionDisabled || sharedState?.toolMetadata?.isActuated === false;
     const gripperOpenState = sharedState?.buttonStateMap?.get(

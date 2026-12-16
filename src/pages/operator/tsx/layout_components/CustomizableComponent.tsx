@@ -30,6 +30,8 @@ export type SharedState = {
     robotIsHomed: boolean;
     /** Whether or not robot is currently runstopped */
     isRunStopped?: boolean;
+    /** Whether DrinkLock is active (wrist + gripper + flying gripper + poses locked) */
+    isDrinkLocked?: boolean;
     /** Movement recorder's playback state  */
     playbackPosesState?: undefined | {
         state: string;
