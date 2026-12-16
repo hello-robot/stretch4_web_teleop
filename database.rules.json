@@ -84,6 +84,12 @@
             ".validate": false
           }
         },
+        "power": {
+          "$robotKey": {
+            ".read": "$robotKey.matches(/^[A-Za-z0-9_-]{22,64}$/)",
+            ".write": "$robotKey.matches(/^[A-Za-z0-9_-]{22,64}$/)"
+          }
+        },
         "maps": {
           "$mapId": {
             ".write": false
