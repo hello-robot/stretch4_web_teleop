@@ -1,4 +1,5 @@
 import featuresJson from "../../../../features.json";
+import type { PowerRecord } from "./robotPower";
 
 export type RobotStatus =
     | "online"
@@ -23,6 +24,8 @@ export interface RobotRecord {
     build?: BuildRecord;
     map_id?: string | null;
     config?: Record<string, boolean>;
+    /** Remote sleep and wake, by robot key. Absent until it is set up. */
+    power?: Record<string, PowerRecord>;
     is_active?: boolean;
 }
 
@@ -359,16 +362,29 @@ export const normalizeStatus = (status: string | undefined): RobotStatus =>
 
 /**
  * What a card announces about the robot, one step coarser than `RobotStatus`:
- * offline = daemon unreachable, idle = daemon up but no interface (including
+ * robot-offline = daemon unreachable and the robot is asleep, shut down or off
+ * the network, server-offline = daemon unreachable on a robot that is awake,
+ * offline = daemon unreachable and the robot can't say which, idle = daemon up but no interface (including
  * while it launches), ready = interface up and free, in-use = someone is driving.
  */
-export type RobotPresence = "offline" | "idle" | "ready" | "in-use";
+export type RobotPresence =
+    | "offline"
+    | "robot-offline"
+    | "server-offline"
+    | "idle"
+    | "ready"
+    | "in-use";
 
+/** @param awake Whether the robot is awake (`RobotPower.awake`), null if unknown. */
 export const presenceFor = (
     status: RobotStatus,
-    seatTaken: boolean
+    seatTaken: boolean,
+    awake: boolean | null
 ): RobotPresence => {
-    if (status === "offline") return "offline";
+    if (status === "offline") {
+        if (awake === null) return "offline";
+        return awake ? "server-offline" : "robot-offline";
+    }
     if (status === "standby" || status === "launching") return "idle";
     // `occupied` is the robot's own word for "an operator joined"; the seat
     // catches the window where the room fills before the robot writes status.
