@@ -61,6 +61,17 @@ export interface PregraspCommand {
     /** Fractions (0 to 1) of the stream's width and height. */
     u: number;
     v: number;
+    speeds: PregraspSpeeds;
+}
+
+/** Speed limits for moving to an object. 0 leaves one to the robot. */
+export interface PregraspSpeeds {
+    /** The base, lift and arm, in m/s. */
+    linear: number;
+    /** The base, in rad/s. */
+    turn: number;
+    /** In rad/s. */
+    wrist: number;
 }
 
 export interface StopPregraspCommand {

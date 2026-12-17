@@ -499,10 +499,11 @@ function handleMessage(message: WebRTCMessage) {
             break;
         // @flag pregrasp
         case "pregrasp":
-            void robot.executePregrasp(message.camera, {
-                u: message.u,
-                v: message.v,
-            });
+            void robot.executePregrasp(
+                message.camera,
+                { u: message.u, v: message.v },
+                message.speeds,
+            );
             break;
         // @flag pregrasp
         case "stopPregrasp":

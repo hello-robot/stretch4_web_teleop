@@ -28,6 +28,7 @@ import {
     UndockCommand,
     PregraspCamera,
     PregraspCommand,
+    PregraspSpeeds,
     ToggleCommand,
     VelocityCommand
 } from "shared/commands";
@@ -415,9 +416,15 @@ export class RemoteRobot extends React.Component<{}, any> {
      * Args:
      *     camera: The stream that was clicked.
      *     u, v: Where, as fractions of the stream's width and height.
+     *     speeds: How fast to move.
      */
-    pregrasp(camera: PregraspCamera, u: number, v: number): void {
-        let cmd: PregraspCommand = { type: "pregrasp", camera, u, v };
+    pregrasp(
+        camera: PregraspCamera,
+        u: number,
+        v: number,
+        speeds: PregraspSpeeds,
+    ): void {
+        let cmd: PregraspCommand = { type: "pregrasp", camera, u, v, speeds };
         this.robotChannel(cmd);
     }
 

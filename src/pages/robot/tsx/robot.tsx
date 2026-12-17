@@ -15,7 +15,7 @@ import {
     overheadPointToCamera,
     OverheadView,
 } from "shared/cameraClick";
-import { PregraspCamera } from "shared/commands";
+import { PregraspCamera, PregraspSpeeds } from "shared/commands";
 import {
     FEATURE_EE_VELOCITY_LIMITER,
     FEATURE_PREGRASP,
@@ -1986,10 +1986,12 @@ export class Robot extends React.Component {
      * Args:
      *     camera: The stream that was clicked.
      *     point: Where, as fractions of the stream's width and height.
+     *     speeds: How fast to move.
      */
     async executePregrasp(
         camera: PregraspCamera,
         point: ImagePoint,
+        speeds: PregraspSpeeds,
     ): Promise<void> {
         this.stopPregrasp();
         const session = Symbol("pregrasp");
@@ -2045,7 +2047,7 @@ export class Robot extends React.Component {
                     report(response.message, "error");
                     return;
                 }
-                this.sendPregraspGoal(response.point, report);
+                this.sendPregraspGoal(response.point, speeds, report);
             },
             (error: string) => {
                 console.warn("Looking up the clicked point failed:", error);
@@ -2057,11 +2059,17 @@ export class Robot extends React.Component {
     /** Send a 3D point (geometry_msgs/PointStamped) to the pre-grasp server. */
     private sendPregraspGoal(
         target: unknown,
+        speeds: PregraspSpeeds,
         report: (state: string, alert_type: string) => void,
     ): void {
         // Whether to use Nav2 and obstacle avoidance is left to the server's parameters.
         this.pregraspGoalID = this.pregraspClient!.sendGoal(
-            { target },
+            {
+                target,
+                linear_speed: speeds.linear,
+                turn_speed: speeds.turn,
+                wrist_speed: speeds.wrist,
+            },
             (result: any) => report(result.message, "success"),
             (feedback: any) => report(feedback.stage, "info"),
             (error: string) => {
