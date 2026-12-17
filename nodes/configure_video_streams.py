@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import json
 import math
 import sys
 import threading
@@ -15,9 +16,10 @@ from cv_bridge import CvBridge
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image, JointState, PointCloud2
+from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
 
 from stretch4_web_teleop_helpers.conversions import (
@@ -119,6 +121,14 @@ class ConfigureVideoStreams(Node):
         # Default image perspectives
         if self.use_overhead:
             self.overhead_camera_perspective = "right"
+            # Which camera the overhead stream shows, and how it is cropped and
+            # rotated, so a click on the stream can be traced back to the camera.
+            self.overhead_view = None
+            self.publisher_overhead_view = self.create_publisher(
+                String,
+                "/navigation_camera/view",
+                QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
+            )
         if self.use_gripper:
             self.gripper_camera_perspective = "oak"
 
@@ -496,14 +506,24 @@ class ConfigureVideoStreams(Node):
     def process_navigation_image(self, ros_image):
         image = ros_msg_to_cv2_image(ros_image, self.cv_bridge)
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        self.overhead_camera_rgb_image = self.configure_images(
-            image, self.overhead_params[self.overhead_camera_perspective]
-        )
+        perspective = self.overhead_camera_perspective
+        params = self.overhead_params[perspective]
+        self.overhead_camera_rgb_image = self.configure_images(image, params)
         self.publish_compressed_msg(
             self.overhead_camera_rgb_image,
             self.publisher_overhead_cmp,
             ros_image.header,
         )
+        view = {
+            "camera": perspective,
+            "width": image.shape[1],
+            "height": image.shape[0],
+            "crop": params["crop"],
+            "rotate": params["rotate"],
+        }
+        if view != self.overhead_view:
+            self.overhead_view = view
+            self.publisher_overhead_view.publish(String(data=json.dumps(view)))
 
     def rotate_image_around_center(self, image, angle):
         image_center = tuple(np.array(image.shape[1::-1]) / 2)

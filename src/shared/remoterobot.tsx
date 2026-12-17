@@ -23,8 +23,11 @@ import {
     SetTaskSpaceVelocityCommand,
     ShutdownCommand,
     StopAutoDockCommand,
+    StopPregraspCommand,
     StopUndockCommand,
     UndockCommand,
+    PregraspCamera,
+    PregraspCommand,
     ToggleCommand,
     VelocityCommand
 } from "shared/commands";
@@ -403,6 +406,24 @@ export class RemoteRobot extends React.Component<{}, any> {
         let cmd: StopUndockCommand = {
             type: "stopUndock",
         };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Move the gripper in front of the object at a point of a camera stream.
+     *
+     * Args:
+     *     camera: The stream that was clicked.
+     *     u, v: Where, as fractions of the stream's width and height.
+     */
+    pregrasp(camera: PregraspCamera, u: number, v: number): void {
+        let cmd: PregraspCommand = { type: "pregrasp", camera, u, v };
+        this.robotChannel(cmd);
+    }
+
+    /** Stop moving to an object. */
+    stopPregrasp(): void {
+        let cmd: StopPregraspCommand = { type: "stopPregrasp" };
         this.robotChannel(cmd);
     }
 

@@ -1,4 +1,5 @@
 import React from "react";
+import { FEATURE_PREGRASP } from "shared/featureFlags";
 import { ActionSpeed } from "../static_components/ActionSpeed";
 import {
     ActionModeType,
@@ -6,6 +7,7 @@ import {
 } from "../utils/component_definitions";
 import { ActionMode } from "../static_components/ActionMode";
 import { CameraSwitcher } from "../static_components/CameraSwitcher";
+import { PregraspButton } from "../static_components/PregraspButton";
 import "operator/css/FooterPilotMode.css";
 
 interface FooterControlsProps {
@@ -20,6 +22,9 @@ interface FooterControlsProps {
     swipeableViewsIdxSet: React.Dispatch<React.SetStateAction<number>>;
     sceneSelected: string;
     onSceneSelectedChange: React.Dispatch<React.SetStateAction<string>>;
+    isPickingPregrasp: boolean;
+    onTogglePregrasp: () => void;
+    isPregraspDisabled: boolean;
 }
 
 const FooterHeadCam: React.FC<FooterControlsProps> = ({
@@ -31,9 +36,14 @@ const FooterHeadCam: React.FC<FooterControlsProps> = ({
     onActionModeChange,
     isCameraVeilVisibleSet,
     isCameraVeilVisible,
+    isPickingPregrasp,
+    onTogglePregrasp,
+    isPregraspDisabled,
 }) => {
     return (
-        <div className="footer-pilot-mode">
+        <div
+            className={`footer-pilot-mode ${FEATURE_PREGRASP ? "has-pregrasp" : ""}`}
+        >
             <div className="footer-row">
                 <ActionSpeed
                     speed={actionSpeedCurrent}
@@ -47,6 +57,14 @@ const FooterHeadCam: React.FC<FooterControlsProps> = ({
                     isCameraVeilVisible={isCameraVeilVisible}
                     setCameraVeilCallback={isCameraVeilVisibleSet}
                 />
+                {/* @flag pregrasp */}
+                {FEATURE_PREGRASP && (
+                    <PregraspButton
+                        isPicking={isPickingPregrasp}
+                        disabled={isPregraspDisabled}
+                        onToggle={onTogglePregrasp}
+                    />
+                )}
 
                 <CameraSwitcher
                     isCameraVeilVisible={isCameraVeilVisible}

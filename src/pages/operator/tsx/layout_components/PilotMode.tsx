@@ -15,6 +15,7 @@ import FlyingGripperPad from "../static_components/FlyingGripperPad";
 import { PlaybackStatusbar, StatusbarType } from "../basic_components/PlaybackStatusbar";
 import { ButtonCancelPlayback } from "../static_components/ButtonCancelPlayback";
 import Ellipsis from "../basic_components/Ellipsis";
+import { ImagePoint } from "shared/cameraClick";
 import { ActionState } from "shared/util";
 import "../../css/PilotMode.css";
 
@@ -46,6 +47,11 @@ interface PilotModeProps {
     onStopAutoDock?: () => void;
     undockState?: ActionState;
     onStopUndock?: () => void;
+    pregraspState?: ActionState;
+    onStopPregrasp?: () => void;
+    isPickingPregrasp: boolean;
+    onTogglePregrasp: () => void;
+    onPickObject: (point: ImagePoint) => void;
 }
 
 const PilotMode: React.FC<PilotModeProps> = ({
@@ -73,23 +79,35 @@ const PilotMode: React.FC<PilotModeProps> = ({
     onStopAutoDock,
     undockState,
     onStopUndock,
+    pregraspState,
+    onStopPregrasp,
+    isPickingPregrasp,
+    onTogglePregrasp,
+    onPickObject,
 }) => {
     const [isRecording, isRecordingSet] = React.useState<boolean>(false);
 
-    // Docking and undocking share one status bar and Stop button. Show whichever
-    // is running, so a leftover result from one can't hide Stop for the other.
-    const isUndockShown =
-        Boolean(undockState) &&
-        (undockState?.alert_type === "info" ||
-            autoDockState?.alert_type !== "info");
-    const dockActionLabel = isUndockShown ? "Undock" : "AutoDock";
-    const dockActionState = isUndockShown ? undockState : autoDockState;
-    const onStopDockAction = isUndockShown ? onStopUndock : onStopAutoDock;
-    const isDockActionActive = dockActionState?.alert_type === "info";
-    const dockActionStatusbarType: StatusbarType =
-        dockActionState?.alert_type === "warning"
+    // While an object is being picked, clear the pads off the camera views.
+    const arePadsHidden = isCameraVeilVisible || isPickingPregrasp;
+
+    // Docking, undocking and pre-grasping share one status bar and Stop button. Show
+    // whichever is running, so a leftover result from one can't hide Stop for another.
+    const robotActions = [
+        { label: "Undock", state: undockState, onStop: onStopUndock },
+        { label: "AutoDock", state: autoDockState, onStop: onStopAutoDock },
+        { label: "Pre-grasp", state: pregraspState, onStop: onStopPregrasp },
+    ];
+    const shownAction =
+        robotActions.find(({ state }) => state?.alert_type === "info") ??
+        robotActions.find(({ state }) => state);
+    const robotActionLabel = shownAction?.label;
+    const robotActionState = shownAction?.state;
+    const onStopRobotAction = shownAction?.onStop;
+    const isRobotActionActive = robotActionState?.alert_type === "info";
+    const robotActionStatusbarType: StatusbarType =
+        robotActionState?.alert_type === "warning"
             ? "warning"
-            : dockActionState?.alert_type === "error"
+            : robotActionState?.alert_type === "error"
               ? "error"
               : "success";
 
@@ -97,6 +115,7 @@ const PilotMode: React.FC<PilotModeProps> = ({
         "pilot-mode-wrapper",
         isRecording ? "is-recording" : "",
         isFlyingGripper ? "is-flying-gripper" : "",
+        isPickingPregrasp ? "is-picking" : "",
     ]
         .filter(Boolean)
         .join(" ");
@@ -109,12 +128,19 @@ const PilotMode: React.FC<PilotModeProps> = ({
                         id={CameraViewId.overhead}
                         remoteStreams={remoteStreams}
                         isCameraVeilVisible={isCameraVeilVisible}
+                        // The flying gripper view covers and blurs this one.
+                        onPick={
+                            isPickingPregrasp && !isFlyingGripper
+                                ? onPickObject
+                                : undefined
+                        }
                     />
                 </div>
                 <AnimatePresence initial={false} mode="wait">
-                    {!isCameraVeilVisible && (
+                    {!arePadsHidden && (
                         <motion.div
                             key="main-group"
+                            className="pilot-mode-pads"
                             initial={{
                                 position: 'absolute',
                                 top: 0,
@@ -196,25 +222,33 @@ const PilotMode: React.FC<PilotModeProps> = ({
                     setCameraVeilCallback={isCameraVeilVisibleSet}
                     isRecording={isRecording}
                     isRecordingSet={isRecordingSet}
-                    hideButton={isFlyingGripper}
+                    hideButton={isFlyingGripper || isPickingPregrasp}
                 />
 
                 <PilotControlsToggle
                     onChange={setPilotControlsCurrent}
-                    isCameraVeilVisible={isCameraVeilVisible || isFlyingGripper}
+                    isCameraVeilVisible={arePadsHidden || isFlyingGripper}
                     pilotControlsCurrent={pilotControlsCurrent}
                 />
                 <div className="mrecord">
                     <PlaybackStatusbar
-                        isVisible={Boolean(dockActionState)}
-                        type={dockActionStatusbarType}
+                        isVisible={isPickingPregrasp}
+                        type="info"
                     >
-                        {dockActionState && (
+                        Click an object to move the gripper to it
+                    </PlaybackStatusbar>
+                    <PlaybackStatusbar
+                        isVisible={Boolean(robotActionState)}
+                        type={robotActionStatusbarType}
+                    >
+                        {robotActionState && (
                             <div className="mrecord-statusbar-row mrecord-statusbar-row--loose">
-                                {dockActionLabel}{" "}
+                                <span style={{ flex: "none" }}>
+                                    {robotActionLabel}
+                                </span>{" "}
                                 <span className="mrecord-statusbar-muted">
-                                    {dockActionState.state}
-                                    {isDockActionActive && (
+                                    {robotActionState.state}
+                                    {isRobotActionActive && (
                                         <>
                                             &nbsp;
                                             <Ellipsis />
@@ -225,8 +259,8 @@ const PilotMode: React.FC<PilotModeProps> = ({
                         )}
                     </PlaybackStatusbar>
                     <ButtonCancelPlayback
-                        isRecordingPlaying={isDockActionActive}
-                        handlePlaybackCancel={() => onStopDockAction?.()}
+                        isRecordingPlaying={isRobotActionActive}
+                        handlePlaybackCancel={() => onStopRobotAction?.()}
                     />
                 </div>
             </div>
@@ -247,6 +281,12 @@ const PilotMode: React.FC<PilotModeProps> = ({
                 // Scene Selection
                 sceneSelected={sceneSelected}
                 onSceneSelectedChange={onSceneSelectedChange}
+                // Pre-grasp
+                isPickingPregrasp={isPickingPregrasp}
+                onTogglePregrasp={onTogglePregrasp}
+                isPregraspDisabled={
+                    isCameraVeilVisible || Boolean(sharedState?.isRunStopped)
+                }
             />
         </div >
     );

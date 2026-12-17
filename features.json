@@ -14,5 +14,9 @@
     "ee_velocity_limiter": {
         "enabled": true,
         "description": "Enforces spatial Cartesian velocity limits on the end-effector by filtering teleop and task space controller velocity commands."
+    },
+    "pregrasp": {
+        "enabled": true,
+        "description": "Pre-grasp button: click an object in a camera view and the robot moves its gripper in front of it. Needs the stretch_grasp package from stretch4_ros2."
     }
 }

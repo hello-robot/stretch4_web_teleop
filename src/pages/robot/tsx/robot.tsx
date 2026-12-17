@@ -10,7 +10,16 @@ import {
     Topic,
     Transform,
 } from "roslib";
-import { FEATURE_EE_VELOCITY_LIMITER } from "shared/featureFlags";
+import {
+    ImagePoint,
+    overheadPointToCamera,
+    OverheadView,
+} from "shared/cameraClick";
+import { PregraspCamera } from "shared/commands";
+import {
+    FEATURE_EE_VELOCITY_LIMITER,
+    FEATURE_PREGRASP,
+} from "shared/featureFlags";
 import {
     ActionState,
     ActionStatusList,
@@ -83,6 +92,9 @@ const moveBaseActionName = "/navigate_to_pose";
 const followJointTrajectoryActionName = "/follow_joint_trajectory";
 const dockRobotActionName = "/dock_robot";
 const undockRobotActionName = "/undock_robot";
+// Served by the stretch_grasp package.
+const pregraspActionName = "/stretch_grasp/move_to_pregrasp";
+const pixelToPointServiceName = "/rgbd_lookup/pixel_to_point";
 
 // What to tell the operator for each nav2_msgs/action/DockRobot feedback state.
 // State 0 covers stowing the arm before the robot moves.
@@ -189,6 +201,13 @@ export class Robot extends React.Component {
     private dockRobotProgress?: string;
     private undockRobotClient?: Action;
     private undockRobotGoalID?: string;
+    private pregraspClient?: Action;
+    private pregraspGoalID?: string;
+    /** Set while a pre-grasp is under way; a stop or a newer one replaces it. */
+    private pregraspSession?: symbol;
+    private pixelToPointService?: Service;
+    /** Which camera the overhead stream shows, and how it is cropped and rotated. */
+    private overheadView?: OverheadView;
     /** Drive with obstacle stopping: collision_monitor forwards this to /cmd_vel. */
     private cmdVelNavTopic?: Topic;
     /** Drive straight to the driver (or to /teleop/cmd_vel when velocity limiter is active). */
@@ -225,6 +244,7 @@ export class Robot extends React.Component {
     private moveBaseResultCallback: (goalState: ActionState) => void;
     private autoDockResultCallback?: (goalState: ActionState) => void;
     private undockResultCallback?: (goalState: ActionState) => void;
+    private pregraspResultCallback?: (goalState: ActionState) => void;
     private playbackPosesResultCallback: (goalState: ActionState) => void;
     private amclPoseCallback: (pose: Transform) => void;
     private navPlanCallback: (points: number[]) => void;
@@ -261,6 +281,7 @@ export class Robot extends React.Component {
         moveBaseResultCallback: (goalState: ActionState) => void;
         autoDockResultCallback?: (goalState: ActionState) => void;
         undockResultCallback?: (goalState: ActionState) => void;
+        pregraspResultCallback?: (goalState: ActionState) => void;
         playbackPosesResultCallback: (goalState: ActionState) => void;
         amclPoseCallback: (pose: Transform) => void;
         navPlanCallback: (points: number[]) => void;
@@ -310,6 +331,7 @@ export class Robot extends React.Component {
             }
             props.undockResultCallback?.(goalState);
         };
+        this.pregraspResultCallback = props.pregraspResultCallback;
         this.playbackPosesResultCallback = props.playbackPosesResultCallback;
         this.amclPoseCallback = props.amclPoseCallback;
         this.navPlanCallback = props.navPlanCallback;
@@ -469,6 +491,8 @@ export class Robot extends React.Component {
         this.createMoveBaseClient();
         this.createDockRobotClient();
         this.createUndockRobotClient();
+        // @flag pregrasp
+        if (FEATURE_PREGRASP) this.createPregraspClients();
         // Primary completion signal: rosbridge sendGoal result callbacks are
         // unreliable; Nav2 /_action/status is the durable path for Stop UI.
         this.subscribeToActionResult(
@@ -1266,6 +1290,29 @@ export class Robot extends React.Component {
         });
     }
 
+    /** Create the clients for the stretch_grasp package. */
+    createPregraspClients(): void {
+        this.pregraspClient = new Action({
+            ros: this.ros,
+            name: pregraspActionName,
+            actionType: "stretch_grasp/action/MoveToPregrasp",
+        });
+        this.pixelToPointService = new Service({
+            ros: this.ros,
+            name: pixelToPointServiceName,
+            serviceType: "stretch_grasp/srv/PixelToPoint",
+        });
+        const viewTopic: Topic = new Topic({
+            ros: this.ros,
+            name: "/navigation_camera/view",
+            messageType: "std_msgs/msg/String",
+        });
+        this.subscriptions.push(viewTopic);
+        viewTopic.subscribe((msg: any) => {
+            this.overheadView = JSON.parse(msg.data);
+        });
+    }
+
     createCmdVelTopics() {
         if (FEATURE_EE_VELOCITY_LIMITER) {
             this.cmdVelDirectTopic = new Topic({
@@ -1929,6 +1976,129 @@ export class Robot extends React.Component {
         } catch (e) {
             console.warn("Error canceling undock goal:", e);
         }
+    }
+
+    /**
+     * Move the gripper in front of the object at a point of a camera stream.
+     *
+     * Looks up the 3D point there, then sends it to stretch_grasp's pre-grasp server.
+     *
+     * Args:
+     *     camera: The stream that was clicked.
+     *     point: Where, as fractions of the stream's width and height.
+     */
+    async executePregrasp(
+        camera: PregraspCamera,
+        point: ImagePoint,
+    ): Promise<void> {
+        this.stopPregrasp();
+        const session = Symbol("pregrasp");
+        const report = (state: string, alert_type: string) => {
+            // A stopped or replaced pre-grasp has nothing more to say.
+            if (this.pregraspSession !== session) return;
+            if (alert_type !== "info") {
+                this.pregraspSession = undefined;
+                this.pregraspGoalID = undefined;
+            }
+            this.pregraspResultCallback?.({ state, alert_type });
+        };
+        this.pregraspSession = session;
+
+        if (this.isRunStopped || robotMode === ("runstopped" as any)) {
+            report("the robot is run-stopped", "error");
+            return;
+        }
+        if (!this.pregraspClient || !this.pixelToPointService) {
+            report("not available on this robot", "error");
+            return;
+        }
+
+        let source = "gripper";
+        let pixel: ImagePoint | undefined = point;
+        if (camera === "overhead") {
+            if (!this.overheadView) {
+                report("waiting for the camera, try again", "error");
+                return;
+            }
+            source = `head_${this.overheadView.camera}`;
+            pixel = overheadPointToCamera(point, this.overheadView);
+        }
+        if (!pixel) {
+            report("there is no image at that point", "error");
+            return;
+        }
+
+        report("looking at the object", "info");
+        this.stopTrajectoryClient();
+        this.stopMoveBaseClient();
+        this.stopDockRobotClient();
+        this.stopUndockRobotClient();
+        // The server needs this mode. Switching here, not just there, lets the next
+        // jog know that it has to switch back.
+        await this.switchToNavigationMode();
+
+        this.pixelToPointService.callService(
+            { camera: source, ...pixel, normalized: true },
+            (response: any) => {
+                if (this.pregraspSession !== session) return;
+                if (!response.success) {
+                    report(response.message, "error");
+                    return;
+                }
+                this.sendPregraspGoal(response.point, report);
+            },
+            (error: string) => {
+                console.warn("Looking up the clicked point failed:", error);
+                report("not running on this robot", "error");
+            },
+        );
+    }
+
+    /** Send a 3D point (geometry_msgs/PointStamped) to the pre-grasp server. */
+    private sendPregraspGoal(
+        target: unknown,
+        report: (state: string, alert_type: string) => void,
+    ): void {
+        // Whether to use Nav2 and obstacle avoidance is left to the server's parameters.
+        this.pregraspGoalID = this.pregraspClient!.sendGoal(
+            { target },
+            (result: any) => report(result.message, "success"),
+            (feedback: any) => report(feedback.stage, "info"),
+            (error: string) => {
+                console.warn("Pre-grasp failed/canceled:", error);
+                const text = String(error);
+                if (text.includes("Action was canceled")) {
+                    report("canceled", "warning");
+                    return;
+                }
+                // An aborted goal's error ends with its result, as JSON.
+                let message = "failed";
+                try {
+                    message =
+                        JSON.parse(text.slice(text.indexOf("{"))).message ||
+                        message;
+                } catch {
+                    if (text.includes("rejected")) {
+                        message = "already moving to an object";
+                    }
+                }
+                report(message, "error");
+            },
+        );
+    }
+
+    /** Stop moving to an object, if the robot is. */
+    stopPregrasp(): void {
+        if (!this.pregraspSession) return;
+        if (this.pregraspGoalID !== undefined) {
+            this.pregraspClient?.cancelGoal(this.pregraspGoalID);
+        }
+        this.pregraspSession = undefined;
+        this.pregraspGoalID = undefined;
+        this.pregraspResultCallback?.({
+            state: "canceled",
+            alert_type: "warning",
+        });
     }
 
     /**
@@ -2770,6 +2940,7 @@ export class Robot extends React.Component {
         this.stopMoveBaseClient();
         this.stopDockRobotClient();
         this.stopUndockRobotClient();
+        this.stopPregrasp();
     }
 
     /**

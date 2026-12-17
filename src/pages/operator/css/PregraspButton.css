@@ -1,0 +1,63 @@
+/* MagneticWrapper fills its parent. Keep it from squeezing the rest of the toolbar. */
+.pregrasp-slot,
+.footer-pilot-mode.has-pregrasp .footer-row > .action-mode {
+    flex: none;
+}
+
+button.button-pregrasp {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 54px;
+    height: 44px;
+    padding: 0 2px;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: hsl(204, 100%, 50%);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+button.button-pregrasp.active {
+    background-color: hsl(204deg 75.37% 28.38%);
+    color: #ffffff;
+}
+
+button.button-pregrasp[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* Four items do not fit a phone with the side ones padded out to center the middle. */
+.footer-pilot-mode.has-pregrasp {
+    --button-width: 50px;
+}
+
+.footer-pilot-mode.has-pregrasp .footer-row > .action-speed,
+.footer-pilot-mode.has-pregrasp .footer-row > .footer-camera-switch-slot {
+    flex: none;
+}
+
+/* The pads take a moment to fade out. A quick tap on an object must not drive the robot. */
+.pilot-mode-wrapper.is-picking .pilot-mode-pads,
+.pilot-mode-wrapper.is-picking .pilot-mode-pads * {
+    pointer-events: none !important;
+}
+
+.simple-video-canvas.pickable {
+    cursor: crosshair;
+}
+
+/* The gripper view's wrapper spans the top of the overhead view: let clicks through. */
+.gripper-cam-pip-wrapper.picking {
+    pointer-events: none;
+}
+
+.gripper-cam-pip-wrapper.picking:not(.hidden) .gripper-cam-frame,
+.gripper-cam-pip-wrapper.picking .button-grippercampip-wrapper button {
+    pointer-events: auto;
+}

@@ -3,7 +3,7 @@ import os
 import sys
 
 from ament_index_python import get_package_share_directory
-from ament_index_python.packages import get_package_share_path
+from ament_index_python.packages import PackageNotFoundError, get_package_share_path
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -15,9 +15,10 @@ from launch.actions import (
     ExecuteProcess,
     GroupAction,
     IncludeLaunchDescription,
+    LogInfo,
     OpaqueFunction,
 )
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_context import LaunchContext
 from launch.launch_description_sources import (
     FrontendLaunchDescriptionSource,
@@ -47,6 +48,101 @@ def symlinks_to_has_head_cams():
             usb_device_seen[entry] = True
 
     return all(usb_device_seen.values())
+
+
+def add_pregrasp(ld, core_package, downstream_base_topic):
+    """Adds the stretch_grasp nodes, if the package is installed.
+
+    They drive the way the rest of this launch is set up to: with Nav2 when there is
+    a map, and through the collision monitor whenever it is running.
+    """
+    try:
+        get_package_share_path("stretch_grasp")
+    except PackageNotFoundError:
+        ld.add_action(
+            LogInfo(
+                msg="stretch_grasp is not installed, so Pre-grasp will not work. "
+                "Update stretch4_ros2 and rebuild the workspace."
+            )
+        )
+        return
+
+    has_map = NotEqualsSubstitution(LaunchConfiguration("map_yaml"), "")
+    uses_collision_monitor = PythonExpression(
+        ["'", downstream_base_topic, "' == '/cmd_vel_nav'"]
+    )
+    # The velocity limiter's inputs, or where it would send them.
+    use_limiter = [
+        "'",
+        LaunchConfiguration("use_ee_velocity_limiter"),
+        f"'.lower() in {INCLUDED}",
+    ]
+    ld.add_action(
+        DeclareLaunchArgument(
+            "pregrasp_use_nav2",
+            default_value=has_map,
+            description="Drive to clicked objects with Nav2. Needs map_yaml",
+        )
+    )
+    ld.add_action(
+        DeclareLaunchArgument(
+            "pregrasp_use_obstacle_avoidance",
+            default_value=uses_collision_monitor,
+            description="Stop short of obstacles on the way to clicked objects. "
+            "Needs map_yaml or the local_collision_avoidance feature",
+        )
+    )
+    ld.add_action(
+        Node(
+            package="stretch_grasp",
+            executable="pregrasp_server.py",
+            name="stretch_grasp",
+            output="screen",
+            parameters=[
+                PathJoinSubstitution(
+                    [FindPackageShare("stretch_grasp"), "config", "pregrasp.yaml"]
+                ),
+                {
+                    "use_nav2": ParameterValue(
+                        LaunchConfiguration("pregrasp_use_nav2"), value_type=bool
+                    ),
+                    "use_obstacle_avoidance": ParameterValue(
+                        LaunchConfiguration("pregrasp_use_obstacle_avoidance"),
+                        value_type=bool,
+                    ),
+                    "cmd_vel_topic": PythonExpression(
+                        ["'/teleop/cmd_vel' if ", *use_limiter, " else '/cmd_vel'"]
+                    ),
+                    "monitored_cmd_vel_topic": PythonExpression(
+                        ["'/cmd_vel_nav_raw' if ", *use_limiter, " else '/cmd_vel_nav'"]
+                    ),
+                },
+            ],
+        )
+    )
+    ld.add_action(
+        Node(
+            package="stretch_grasp",
+            executable="rgbd_lookup.py",
+            name="rgbd_lookup",
+            output="screen",
+        )
+    )
+    # The head cameras get their depth from the lidars. Navigation and the collision
+    # monitor start them; without either, nothing else does.
+    ld.add_action(
+        GroupAction(
+            condition=UnlessCondition(uses_collision_monitor),
+            actions=[
+                IncludeLaunchDescription(
+                    PathJoinSubstitution(
+                        [core_package, "launch", "dual_hesai.launch.py"]
+                    ),
+                    launch_arguments={"use_rviz": "false"}.items(),
+                )
+            ],
+        )
+    )
 
 
 def check_valid_configuration(model, has_head_cams):
@@ -523,5 +619,10 @@ def generate_launch_description() -> LaunchDescription:
         output="screen",
     )
     ld.add_action(undocking_server_node)
+
+    # Pre-grasp: move to an object clicked in a camera view
+    # @flag pregrasp
+    if os.environ.get("FEATURE_PREGRASP", "1").lower() in INCLUDED:
+        add_pregrasp(ld, core_package, downstream_base_topic)
 
     return ld

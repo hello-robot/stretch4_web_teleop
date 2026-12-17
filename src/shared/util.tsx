@@ -103,6 +103,7 @@ export type WebRTCMessage =
     | SeedLocalizationStateMessage
     | AutoDockStateMessage
     | UndockStateMessage
+    | PregraspStateMessage
     | VoiceCapabilityMessage
     | VoiceTokenMessage
     | MaxEeSpeedMessage
@@ -217,6 +218,11 @@ export interface AutoDockStateMessage {
 
 export interface UndockStateMessage {
     type: "undockState";
+    message: ActionState;
+}
+
+export interface PregraspStateMessage {
+    type: "pregraspState";
     message: ActionState;
 }
 

@@ -53,6 +53,8 @@ export const robot = new Robot({
         forwardActionState(goalState, "autoDockState"),
     undockResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "undockState"),
+    pregraspResultCallback: (goalState: ActionState) =>
+        forwardActionState(goalState, "pregraspState"),
     playbackPosesResultCallback: (goalState: ActionState) =>
         forwardActionState(goalState, "playbackPosesState"),
     amclPoseCallback: forwardAMCLPose,
@@ -494,6 +496,17 @@ function handleMessage(message: WebRTCMessage) {
             break;
         case "stopUndock":
             robot.stopUndockRobotClient();
+            break;
+        // @flag pregrasp
+        case "pregrasp":
+            void robot.executePregrasp(message.camera, {
+                u: message.u,
+                v: message.v,
+            });
+            break;
+        // @flag pregrasp
+        case "stopPregrasp":
+            robot.stopPregrasp();
             break;
         case "shutdown":
             robot.shutdown((response) => {

@@ -325,6 +325,7 @@ export function executeStopMotionOnProvider(
 
     try {
         FunctionProvider.remoteRobot?.stopAutoDock();
+        FunctionProvider.remoteRobot?.stopPregrasp();
     } catch {
         //
     }
