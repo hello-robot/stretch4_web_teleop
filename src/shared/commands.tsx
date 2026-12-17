@@ -35,6 +35,7 @@ export type cmd =
     | GetLocalizationCapabilityCommand
     | PregraspCommand
     | StopPregraspCommand
+    | GetPregraspDepthCommand
     | ShutdownCommand
     | GetVoiceCapabilityCommand
     | RequestVoiceTokenCommand;
@@ -68,6 +69,8 @@ export interface PregraspCommand {
     u: number;
     v: number;
     speeds: PregraspSpeeds;
+    /** Go even if the point is less accurate than MAX_PICK_ERROR. */
+    confirmed: boolean;
 }
 
 /** Speed limits for moving to an object. 0 leaves one to the robot. */
@@ -78,6 +81,12 @@ export interface PregraspSpeeds {
     turn: number;
     /** In rad/s. */
     wrist: number;
+}
+
+/** Ask for the depth of a camera stream. The robot answers with a PregraspDepthMessage. */
+export interface GetPregraspDepthCommand {
+    type: "getPregraspDepth";
+    camera: PregraspCamera;
 }
 
 export interface StopPregraspCommand {

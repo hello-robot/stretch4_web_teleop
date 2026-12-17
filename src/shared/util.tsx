@@ -1,5 +1,6 @@
 import { Message, Transform } from "roslib";
-import { cmd } from "./commands";
+import { PickDepth } from "./cameraClick";
+import { cmd, PregraspCamera } from "./commands";
 
 export type ValidJoints =
     | "gripper_joint"
@@ -116,6 +117,7 @@ export type WebRTCMessage =
     | LocalizationStatusMessage
     | LocalizationCapabilityMessage
     | PregraspStateMessage
+    | PregraspDepthMessage
     | VoiceCapabilityMessage
     | VoiceTokenMessage
     | MaxEeSpeedMessage
@@ -291,6 +293,12 @@ export interface LocalizationCapabilityMessage {
 export interface PregraspStateMessage {
     type: "pregraspState";
     message: ActionState;
+}
+
+/** Robot -> operator: the depth of a camera stream, or why there is none. */
+export interface PregraspDepthMessage {
+    type: "pregraspDepth";
+    message: { camera: PregraspCamera; result: PickDepth | string };
 }
 
 export interface ActionStatusList {

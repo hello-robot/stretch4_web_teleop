@@ -15,7 +15,7 @@ import FlyingGripperPad from "../static_components/FlyingGripperPad";
 import { PlaybackStatusbar, StatusbarType } from "../basic_components/PlaybackStatusbar";
 import { ButtonCancelPlayback } from "../static_components/ButtonCancelPlayback";
 import Ellipsis from "../basic_components/Ellipsis";
-import { ImagePoint } from "shared/cameraClick";
+import { PregraspPick } from "../react_hooks/usePregraspPick";
 import { ActionState } from "shared/util";
 import "../../css/PilotMode.css";
 
@@ -51,7 +51,7 @@ interface PilotModeProps {
     onStopPregrasp?: () => void;
     isPickingPregrasp: boolean;
     onTogglePregrasp: () => void;
-    onPickObject: (point: ImagePoint) => void;
+    pregraspPick: PregraspPick;
 }
 
 const PilotMode: React.FC<PilotModeProps> = ({
@@ -83,7 +83,7 @@ const PilotMode: React.FC<PilotModeProps> = ({
     onStopPregrasp,
     isPickingPregrasp,
     onTogglePregrasp,
-    onPickObject,
+    pregraspPick,
 }) => {
     const [isRecording, isRecordingSet] = React.useState<boolean>(false);
 
@@ -133,9 +133,11 @@ const PilotMode: React.FC<PilotModeProps> = ({
                             // The flying gripper view covers and blurs this one.
                             onPick={
                                 isPickingPregrasp && !isFlyingGripper
-                                    ? onPickObject
+                                    ? (point) => pregraspPick.pick("overhead", point)
                                     : undefined
                             }
+                            pickDepth={pregraspPick.depth.overhead}
+                            isPickDoubtful={pregraspPick.doubtful === "overhead"}
                         />
                     </div>
                     <AnimatePresence initial={false} mode="wait">
@@ -235,9 +237,18 @@ const PilotMode: React.FC<PilotModeProps> = ({
                     <div className="mrecord">
                         <PlaybackStatusbar
                             isVisible={isPickingPregrasp}
-                            type="info"
+                            type={pregraspPick.isWarning ? "warning" : "info"}
                         >
-                            Click an object to move the gripper to it
+                            {pregraspPick.message}
+                            {pregraspPick.confirm && (
+                                <button
+                                    type="button"
+                                    className="pick-confirm"
+                                    onClick={pregraspPick.confirm}
+                                >
+                                    Go anyway
+                                </button>
+                            )}
                         </PlaybackStatusbar>
                         <PlaybackStatusbar
                             isVisible={Boolean(robotActionState)}
