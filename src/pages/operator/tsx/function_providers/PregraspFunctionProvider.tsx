@@ -7,7 +7,8 @@ export class PregraspFunctionProvider extends FunctionProvider {
     private callbacks = new Set<(state: ActionState) => void>();
 
     /**
-     * Move the gripper in front of the object at a point of a camera stream.
+     * Move the gripper in front of the object at a point of a camera stream, at the
+     * speed setting in force now.
      *
      * Args:
      *     camera: The stream that was clicked.
@@ -15,7 +16,13 @@ export class PregraspFunctionProvider extends FunctionProvider {
      */
     public start(camera: PregraspCamera, u: number, v: number): void {
         FunctionProvider.stopAllActions(true);
-        FunctionProvider.remoteRobot?.pregrasp(camera, u, v);
+        FunctionProvider.remoteRobot?.pregrasp(camera, u, v, {
+            // The lift and the base's translation share the arm's velocity, and the
+            // wrist joints share one, see rebuildJointVelocities().
+            linear: FunctionProvider.jointVelocity("arm_joint") ?? 0,
+            turn: FunctionProvider.jointVelocity("rotate_mobile_base") ?? 0,
+            wrist: FunctionProvider.jointVelocity("wrist_yaw_joint") ?? 0,
+        });
     }
 
     /** Stop moving to the object. */
