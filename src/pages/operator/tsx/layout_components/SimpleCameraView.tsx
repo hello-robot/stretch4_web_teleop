@@ -1,6 +1,13 @@
 import React from "react";
-import { clickToVideoPoint, ImagePoint } from "shared/cameraClick";
+import {
+    clickToVideoPoint,
+    describeEstimate,
+    ImagePoint,
+    PickDepth,
+    pickDepthReader,
+} from "shared/cameraClick";
 import { className, RemoteStream } from "shared/util";
+import { PickDepthOverlay } from "../static_components/PickDepthOverlay";
 import { CameraViewId } from "../utils/component_definitions";
 import {
     remoteStreamRevision,
@@ -19,6 +26,10 @@ export const SimpleCameraView = (props: {
     isCameraVeilVisible: boolean;
     /** When set, clicking the video calls this with the point of it that was clicked. */
     onPick?: (point: ImagePoint) => void;
+    /** Shown over the video while onPick is set. */
+    pickDepth?: PickDepth;
+    /** Whether the last click needs confirming, so is to be marked. */
+    isPickDoubtful?: boolean;
 }) => {
     // Reference to the video element
     const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -92,17 +103,83 @@ export const SimpleCameraView = (props: {
         return () => resizeObserver.disconnect();
     }, []);
 
-    const handleClick = (event: React.MouseEvent<HTMLVideoElement>) => {
+    const pointAt = (event: React.MouseEvent<HTMLVideoElement>) => {
         const video = event.currentTarget;
-        const point = clickToVideoPoint(
+        return clickToVideoPoint(
             event.clientX,
             event.clientY,
             video.getBoundingClientRect(),
             { width: video.videoWidth, height: video.videoHeight },
             getComputedStyle(video).objectFit,
         );
-        if (point) props.onPick?.(point);
     };
+    /** Where in the area around the video an event was. */
+    const placeOf = (event: React.MouseEvent): Place => {
+        const box = videoAreaRef.current!.getBoundingClientRect();
+        return {
+            left: event.clientX - box.left,
+            top: event.clientY - box.top,
+            isRightHalf: event.clientX > box.left + box.width / 2,
+        };
+    };
+    const [clicked, setClicked] = React.useState<Place>();
+    const handleClick = (event: React.MouseEvent<HTMLVideoElement>) => {
+        const point = pointAt(event);
+        if (!point) return;
+        setClicked(placeOf(event));
+        props.onPick?.(point);
+    };
+
+    // What clicking at the cursor would aim at. A touch has no cursor to show it at.
+    const readDepth = React.useMemo(
+        () => props.pickDepth && pickDepthReader(props.pickDepth),
+        [props.pickDepth],
+    );
+    const [hover, setHover] = React.useState<Place & { text: string }>();
+    const isPicking = Boolean(props.onPick);
+    React.useEffect(() => {
+        if (!isPicking) setHover(undefined);
+    }, [isPicking]);
+    const handlePointerMove = (event: React.PointerEvent<HTMLVideoElement>) => {
+        const point = event.pointerType === "mouse" && pointAt(event);
+        if (!point || !readDepth) {
+            setHover(undefined);
+            return;
+        }
+        const estimate = readDepth(point);
+        const text =
+            estimate === "none" ? "No depth" : describeEstimate(estimate);
+        setHover({ ...placeOf(event), text });
+    };
+    const pickHandlers = props.onPick && {
+        onClick: handleClick,
+        onPointerMove: handlePointerMove,
+        onPointerLeave: () => setHover(undefined),
+    };
+    const pickOverlay = props.onPick && (
+        <>
+            {props.pickDepth && (
+                <PickDepthOverlay
+                    depth={props.pickDepth}
+                    video={videoRef.current}
+                />
+            )}
+            {props.isPickDoubtful && clicked && (
+                <div
+                    className="pick-marker"
+                    style={{ left: clicked.left, top: clicked.top }}
+                />
+            )}
+            {hover && (
+                <div
+                    className={`pick-readout ${hover.isRightHalf ? "flipped" : ""}`}
+                    style={{ left: hover.left, top: hover.top }}
+                >
+                    {hover.text}
+                </div>
+            )}
+        </>
+    );
     const videoClassName = `simple-video-canvas ${props.onPick ? "pickable" : ""}`;
 
     const videoComponent =
@@ -123,9 +200,10 @@ export const SimpleCameraView = (props: {
                             disablePictureInPicture={true}
                             playsInline={true}
                             className={videoClassName}
-                            onClick={props.onPick && handleClick}
+                            {...pickHandlers}
                             onPlay={() => setVideoSize(videoRef)}
                         />
+                        {pickOverlay}
                     </div>
                 </div>
             </>
@@ -143,9 +221,10 @@ export const SimpleCameraView = (props: {
                         disablePictureInPicture={true}
                         playsInline={true}
                         className={videoClassName}
-                        onClick={props.onPick && handleClick}
+                        {...pickHandlers}
                         onPlay={() => setVideoSize(videoRef)}
                     />
+                    {pickOverlay}
                 </div>
             </>
         );
@@ -160,6 +239,13 @@ export const SimpleCameraView = (props: {
 /*******************************************************************************
  * Helper functions
  */
+
+/** A place in the area around the video, in pixels. */
+interface Place {
+    left: number;
+    top: number;
+    isRightHalf: boolean;
+}
 
 /**
  * Gets the stream based on the identifier

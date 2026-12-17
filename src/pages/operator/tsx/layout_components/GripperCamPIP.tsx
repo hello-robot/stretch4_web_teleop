@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { ImagePoint } from "shared/cameraClick";
+import { ImagePoint, PickDepth } from "shared/cameraClick";
 import { SimpleCameraView } from "./SimpleCameraView";
 import { CameraViewId } from "../utils/component_definitions";
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
@@ -33,6 +33,8 @@ interface GripperCamPIPProps {
     onEnterFlyingGripper: () => void;
     /** Set while the operator is picking an object in the camera views. */
     onPick?: (point: ImagePoint) => void;
+    pickDepth?: PickDepth;
+    isPickDoubtful?: boolean;
 }
 
 const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
@@ -47,6 +49,8 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
     isFlyingGripper,
     onEnterFlyingGripper,
     onPick,
+    pickDepth,
+    isPickDoubtful,
 }) => {
     const isVisible = isGripperCamPIPViz && homingBannerDismissed;
     const canEnterFlyingGripper = isVisible && !isFlyingGripper;
@@ -81,6 +85,8 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
                                 remoteStreams={remoteStreams}
                                 isCameraVeilVisible={isCameraVeilVisible}
                                 onPick={onPick}
+                                pickDepth={pickDepth}
+                                isPickDoubtful={isPickDoubtful}
                             />
                         </div>
                     </motion.div>

@@ -392,6 +392,13 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             console.log("pregraspState", message.message);
             pregraspFunctionProvider.setPregraspState(message.message);
             break;
+        // @flag pregrasp
+        case "pregraspDepth":
+            pregraspFunctionProvider.setDepth(
+                message.message.camera,
+                message.message.result,
+            );
+            break;
         case "relativePose":
             remoteRobot.setRelativePose(message.message);
             break;

@@ -503,6 +503,16 @@ function handleMessage(message: WebRTCMessage) {
                 message.camera,
                 { u: message.u, v: message.v },
                 message.speeds,
+                message.confirmed,
+            );
+            break;
+        // @flag pregrasp
+        case "getPregraspDepth":
+            robot.getPregraspDepth(message.camera, (result) =>
+                connection.sendData({
+                    type: "pregraspDepth",
+                    message: { camera: message.camera, result },
+                }),
             );
             break;
         // @flag pregrasp

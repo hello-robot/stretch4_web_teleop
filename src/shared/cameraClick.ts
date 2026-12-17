@@ -40,7 +40,7 @@ export function clickToVideoPoint(
     clientY: number,
     box: { left: number; top: number; width: number; height: number },
     video: { width: number; height: number },
-    objectFit: string,
+    objectFit: string
 ): ImagePoint | undefined {
     if (!box.width || !box.height || !video.width || !video.height) {
         return undefined;
@@ -49,7 +49,7 @@ export function clickToVideoPoint(
     if (objectFit === "cover") {
         const scale = Math.max(
             box.width / video.width,
-            box.height / video.height,
+            box.height / video.height
         );
         width = video.width * scale;
         height = video.height * scale;
@@ -68,7 +68,7 @@ export function clickToVideoPoint(
  */
 export function overheadPointToCamera(
     point: ImagePoint,
-    view: OverheadView,
+    view: OverheadView
 ): ImagePoint | undefined {
     let { u, v } = point;
     switch (view.rotate) {
@@ -88,4 +88,60 @@ export function overheadPointToCamera(
         v = (y_min + v * (y_max - y_min)) / view.height;
     }
     return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v } : undefined;
+}
+
+/** Less accurate points than this, in meters, need the operator's confirmation to go to. */
+export const MAX_PICK_ERROR = 0.05;
+
+/** Distance to what a camera stream shows, over a grid of the camera's own image. */
+export interface PickDepth {
+    /** How the stream is made from the image. Unset for a stream that shows it as it is. */
+    view?: OverheadView;
+    columns: number;
+    rows: number;
+    /** Base64 of one byte per cell, row by row: in units of 2 cm, and 0 for no depth. */
+    distance: string;
+    /** Base64 of one byte per cell: about how far off the point may be, in cm. */
+    error: string;
+}
+
+/** What clicking a point would aim at. Both in meters. */
+export interface PickEstimate {
+    distance: number;
+    error: number;
+}
+
+/**
+ * Make a function that looks up points of a stream in its depth.
+ *
+ * Returns:
+ *     A function from a point of the stream to its estimate, "none" where there is no depth.
+ */
+export function pickDepthReader(
+    depth: PickDepth
+): (point: ImagePoint) => PickEstimate | "none" {
+    const distance = atob(depth.distance);
+    const error = atob(depth.error);
+    const cell = (fraction: number, count: number) =>
+        Math.min(Math.floor(fraction * count), count - 1);
+    return (point) => {
+        const p = depth.view ? overheadPointToCamera(point, depth.view) : point;
+        if (!p) return "none";
+        const i =
+            cell(p.v, depth.rows) * depth.columns + cell(p.u, depth.columns);
+        const units = distance.charCodeAt(i);
+        return units
+            ? { distance: units * 0.02, error: error.charCodeAt(i) / 100 }
+            : "none";
+    };
+}
+
+/** Describe how far off a point may be, e.g. "±3 cm". */
+export function describeError(error: number): string {
+    return `±${Math.max(Math.round(error * 100), 1)} cm`;
+}
+
+/** Describe an estimate to the operator, e.g. "±3 cm at 1.2 m". */
+export function describeEstimate({ distance, error }: PickEstimate): string {
+    return `${describeError(error)} at ${distance.toFixed(1)} m`;
 }

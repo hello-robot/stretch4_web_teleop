@@ -24,6 +24,7 @@ import {
     ShutdownCommand,
     StopAutoDockCommand,
     StopPregraspCommand,
+    GetPregraspDepthCommand,
     StopUndockCommand,
     UndockCommand,
     PregraspCamera,
@@ -417,14 +418,29 @@ export class RemoteRobot extends React.Component<{}, any> {
      *     camera: The stream that was clicked.
      *     u, v: Where, as fractions of the stream's width and height.
      *     speeds: How fast to move.
+     *     confirmed: Go even if the point is inaccurate.
      */
     pregrasp(
         camera: PregraspCamera,
         u: number,
         v: number,
         speeds: PregraspSpeeds,
+        confirmed: boolean,
     ): void {
-        let cmd: PregraspCommand = { type: "pregrasp", camera, u, v, speeds };
+        let cmd: PregraspCommand = {
+            type: "pregrasp",
+            camera,
+            u,
+            v,
+            speeds,
+            confirmed,
+        };
+        this.robotChannel(cmd);
+    }
+
+    /** Ask for the depth of a camera stream, to show where objects can be picked. */
+    getPregraspDepth(camera: PregraspCamera): void {
+        let cmd: GetPregraspDepthCommand = { type: "getPregraspDepth", camera };
         this.robotChannel(cmd);
     }
 

@@ -4,8 +4,7 @@ import {
     isVoiceControlEnabled,
     subscribeOperatorVoiceSvc,
 } from "shared/operatorVoiceSession";
-import { ImagePoint } from "shared/cameraClick";
-import { PregraspCamera } from "shared/commands";
+import { usePregraspPick } from "./react_hooks/usePregraspPick";
 import {
     ActionState,
     ActionState as MoveBaseState,
@@ -535,10 +534,11 @@ export const MobileOperator = (props: {
         stopUndock?.();
     }, []);
 
-    const handlePickObject = (camera: PregraspCamera, point: ImagePoint) => {
-        setIsPickingPregrasp(false);
-        pregraspFunctionProvider.start(camera, point.u, point.v);
-    };
+    const pregraspPick = usePregraspPick(
+        pregraspFunctionProvider,
+        isPickingPregrasp,
+        () => setIsPickingPregrasp(false),
+    );
     // Anything that covers the camera views, or stops the robot, ends picking.
     React.useEffect(() => {
         if (
@@ -762,9 +762,7 @@ export const MobileOperator = (props: {
                             onTogglePregrasp={() =>
                                 setIsPickingPregrasp((picking) => !picking)
                             }
-                            onPickObject={(point) =>
-                                handlePickObject("overhead", point)
-                            }
+                            pregraspPick={pregraspPick}
                         />
                         <GripperCamPIP
                             cameraID={CameraViewId.gripper}
@@ -780,9 +778,11 @@ export const MobileOperator = (props: {
                             onPick={
                                 isPickingPregrasp
                                     ? (point) =>
-                                          handlePickObject("gripper", point)
+                                          pregraspPick.pick("gripper", point)
                                     : undefined
                             }
+                            pickDepth={pregraspPick.depth.gripper}
+                            isPickDoubtful={pregraspPick.doubtful === "gripper"}
                         />
                     </div>
                     <div

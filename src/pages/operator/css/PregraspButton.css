@@ -61,3 +61,53 @@ button.button-pregrasp[aria-disabled="true"] {
 .gripper-cam-pip-wrapper.picking .button-grippercampip-wrapper button {
     pointer-events: auto;
 }
+
+/* Covers the video exactly: it has the same size and object-fit. */
+.simple-video-canvas.pick-depth-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* Next to the cursor, or at a click that needs confirming. */
+.pick-readout {
+    position: absolute;
+    z-index: 1;
+    translate: 12px -50%;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: hsla(0, 0%, 0%, 0.7);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.pick-readout.flipped {
+    translate: calc(-100% - 12px) -50%;
+}
+
+.pick-marker {
+    position: absolute;
+    z-index: 1;
+    width: 22px;
+    height: 22px;
+    translate: -50% -50%;
+    border: 3px solid hsl(40, 90%, 60%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+button.pick-confirm {
+    margin-left: 6px;
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: none;
+    color: #000000;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: auto;
+}

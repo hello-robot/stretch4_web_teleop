@@ -11,9 +11,13 @@ import {
     Transform,
 } from "roslib";
 import {
+    describeError,
+    describeEstimate,
     ImagePoint,
+    MAX_PICK_ERROR,
     overheadPointToCamera,
     OverheadView,
+    PickDepth,
 } from "shared/cameraClick";
 import { PregraspCamera, PregraspSpeeds } from "shared/commands";
 import {
@@ -95,6 +99,12 @@ const undockRobotActionName = "/undock_robot";
 // Served by the stretch_grasp package.
 const pregraspActionName = "/stretch_grasp/move_to_pregrasp";
 const pixelToPointServiceName = "/rgbd_lookup/pixel_to_point";
+const depthMapServiceName = "/rgbd_lookup/depth_map";
+/** Size of the depth maps sent to the operator, in the camera's own orientation. */
+const DEPTH_MAP_COLUMNS = 96;
+const DEPTH_MAP_ROWS = 60;
+/** Give up on a depth map after this long, in ms, and ask again. */
+const DEPTH_MAP_TIMEOUT_MS = 10000;
 
 // What to tell the operator for each nav2_msgs/action/DockRobot feedback state.
 // State 0 covers stowing the arm before the robot moves.
@@ -206,6 +216,9 @@ export class Robot extends React.Component {
     /** Set while a pre-grasp is under way; a stop or a newer one replaces it. */
     private pregraspSession?: symbol;
     private pixelToPointService?: Service;
+    private depthMapService?: Service;
+    /** When each depth map that is still to come was asked for. */
+    private depthMapRequests = new Map<PregraspCamera, number>();
     /** Which camera the overhead stream shows, and how it is cropped and rotated. */
     private overheadView?: OverheadView;
     /** Drive with obstacle stopping: collision_monitor forwards this to /cmd_vel. */
@@ -1302,6 +1315,11 @@ export class Robot extends React.Component {
             name: pixelToPointServiceName,
             serviceType: "stretch_grasp/srv/PixelToPoint",
         });
+        this.depthMapService = new Service({
+            ros: this.ros,
+            name: depthMapServiceName,
+            serviceType: "stretch_grasp/srv/DepthMap",
+        });
         const viewTopic: Topic = new Topic({
             ros: this.ros,
             name: "/navigation_camera/view",
@@ -1987,11 +2005,13 @@ export class Robot extends React.Component {
      *     camera: The stream that was clicked.
      *     point: Where, as fractions of the stream's width and height.
      *     speeds: How fast to move.
+     *     confirmed: Go even if the point is inaccurate.
      */
     async executePregrasp(
         camera: PregraspCamera,
         point: ImagePoint,
         speeds: PregraspSpeeds,
+        confirmed: boolean,
     ): Promise<void> {
         this.stopPregrasp();
         const session = Symbol("pregrasp");
@@ -2047,11 +2067,72 @@ export class Robot extends React.Component {
                     report(response.message, "error");
                     return;
                 }
-                this.sendPregraspGoal(response.point, speeds, report);
+                if (response.error > MAX_PICK_ERROR && !confirmed) {
+                    report(
+                        `only ${describeEstimate(response)} there. Move closer`,
+                        "error",
+                    );
+                    return;
+                }
+                this.sendPregraspGoal(
+                    response.point,
+                    speeds,
+                    // Keep the accuracy in sight while the robot moves.
+                    (state, alert_type) =>
+                        report(
+                            alert_type === "info"
+                                ? `${state} (${describeError(response.error)})`
+                                : state,
+                            alert_type,
+                        ),
+                );
             },
             (error: string) => {
                 console.warn("Looking up the clicked point failed:", error);
                 report("not running on this robot", "error");
+            },
+        );
+    }
+
+    /**
+     * Get the depth of a camera stream, to show where objects can be picked.
+     *
+     * Args:
+     *     camera: The stream.
+     *     callback: Called with the depth, or with why there is none. Not called if the
+     *         last one asked for is still to come.
+     */
+    getPregraspDepth(
+        camera: PregraspCamera,
+        callback: (result: PickDepth | string) => void,
+    ): void {
+        const now = Date.now();
+        const last = this.depthMapRequests.get(camera);
+        if (last !== undefined && now - last < DEPTH_MAP_TIMEOUT_MS) return;
+        const view = camera === "overhead" ? this.overheadView : undefined;
+        if (!this.depthMapService || (camera === "overhead" && !view)) {
+            callback("waiting for the camera");
+            return;
+        }
+        this.depthMapRequests.set(camera, now);
+        const columns = DEPTH_MAP_COLUMNS;
+        const rows = DEPTH_MAP_ROWS;
+        this.depthMapService.callService(
+            { camera: view ? `head_${view.camera}` : "gripper", columns, rows },
+            (response: any) => {
+                this.depthMapRequests.delete(camera);
+                // rosbridge sends uint8[] as base64.
+                const { distance, error } = response;
+                callback(
+                    response.success
+                        ? { view, columns, rows, distance, error }
+                        : response.message,
+                );
+            },
+            (error: string) => {
+                this.depthMapRequests.delete(camera);
+                console.warn("Getting the depth map failed:", error);
+                callback("not running on this robot");
             },
         );
     }
