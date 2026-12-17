@@ -6,6 +6,8 @@ import {
     isVoiceControlEnabled,
     subscribeOperatorVoiceSvc,
 } from "shared/operatorVoiceSession";
+import { ImagePoint } from "shared/cameraClick";
+import { PregraspCamera } from "shared/commands";
 import {
     ActionState,
     ActionState as MoveBaseState,
@@ -19,6 +21,7 @@ import {
     homeTheRobotFunctionProvider,
     mapFunctionProvider,
     movementRecorderFunctionProvider,
+    pregraspFunctionProvider,
     runStopFunctionProvider,
     subscribeToolMetadata,
     underMapFunctionProvider,
@@ -91,6 +94,9 @@ export const MobileOperator = (props: {
     const [moveBaseState, setMoveBaseState] = React.useState<MoveBaseState>();
     const [autoDockState, setAutoDockState] = React.useState<ActionState>();
     const [undockState, setUndockState] = React.useState<ActionState>();
+    const [pregraspState, setPregraspState] = React.useState<ActionState>();
+    // True while the next click on a camera view picks an object to move to.
+    const [isPickingPregrasp, setIsPickingPregrasp] = useState(false);
     const [playbackPosesState, setPlaybackPosesState] = React.useState<ActionState>(undefined);
     const [cameraID, setCameraID] = React.useState<CameraViewId>(
         CameraViewId.overhead
@@ -589,9 +595,14 @@ export const MobileOperator = (props: {
         const unsubscribeUndock = mapFunctionProvider.setUndockCallback(
             showStatus("undock", setUndockState),
         );
+        const unsubscribePregrasp =
+            pregraspFunctionProvider.setPregraspCallback(
+                showStatus("pregrasp", setPregraspState),
+            );
         return () => {
             unsubscribeAutoDock();
             unsubscribeUndock();
+            unsubscribePregrasp();
             clearTimeouts.forEach((timeout) => clearTimeout(timeout));
         };
     }, []);
@@ -609,6 +620,22 @@ export const MobileOperator = (props: {
         ) as (() => void) | undefined;
         stopUndock?.();
     }, []);
+
+    const handlePickObject = (camera: PregraspCamera, point: ImagePoint) => {
+        setIsPickingPregrasp(false);
+        pregraspFunctionProvider.start(camera, point.u, point.v);
+    };
+    // Anything that covers the camera views, or stops the robot, ends picking.
+    React.useEffect(() => {
+        if (
+            isMainMenuOpen ||
+            isCameraVeilVisible ||
+            isRunStopped ||
+            swipeableViewsIdx !== 0
+        ) {
+            setIsPickingPregrasp(false);
+        }
+    }, [isMainMenuOpen, isCameraVeilVisible, isRunStopped, swipeableViewsIdx]);
 
     // Callback for when the move base state is updated (e.g., the ROS2 action returns)
     // Used to render alerts to the operator.
@@ -836,6 +863,17 @@ export const MobileOperator = (props: {
                             onStopAutoDock={handleStopAutoDock}
                             undockState={undockState}
                             onStopUndock={handleStopUndock}
+                            pregraspState={pregraspState}
+                            onStopPregrasp={() =>
+                                pregraspFunctionProvider.stop()
+                            }
+                            isPickingPregrasp={isPickingPregrasp}
+                            onTogglePregrasp={() =>
+                                setIsPickingPregrasp((picking) => !picking)
+                            }
+                            onPickObject={(point) =>
+                                handlePickObject("overhead", point)
+                            }
                         />
                         <GripperCamPIP
                             cameraID={CameraViewId.gripper}
@@ -849,6 +887,12 @@ export const MobileOperator = (props: {
                             isFlyingGripper={isFlyingGripper}
                             isDrinkLocked={isDrinkLocked}
                             onEnterFlyingGripper={enterFlyingGripper}
+                            onPick={
+                                isPickingPregrasp
+                                    ? (point) =>
+                                          handlePickObject("gripper", point)
+                                    : undefined
+                            }
                         />
                     </div>
                     <div

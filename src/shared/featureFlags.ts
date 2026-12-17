@@ -22,6 +22,9 @@ export const FEATURE_EE_VELOCITY_LIMITER: boolean = Boolean(
     process.env.FEATURE_EE_VELOCITY_LIMITER,
 );
 
+/** Pre-grasp: click an object in a camera view and the robot moves up to it. */
+export const FEATURE_PREGRASP: boolean = Boolean(process.env.FEATURE_PREGRASP);
+
 /**
  * Opus audio-snippet clip recording of voice inputs. Only meaningful when
  * FEATURE_VOICE_CONTROL_INTERFACE is also on.

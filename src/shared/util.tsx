@@ -115,6 +115,7 @@ export type WebRTCMessage =
     | UndockStateMessage
     | LocalizationStatusMessage
     | LocalizationCapabilityMessage
+    | PregraspStateMessage
     | VoiceCapabilityMessage
     | VoiceTokenMessage
     | MaxEeSpeedMessage
@@ -285,6 +286,11 @@ export interface LocalizationCapabilityMessage {
     type: "localizationCapability";
     /** ArUco tag localization is set up on this robot (aruco_localization feature flag). */
     aruco: boolean;
+}
+
+export interface PregraspStateMessage {
+    type: "pregraspState";
+    message: ActionState;
 }
 
 export interface ActionStatusList {

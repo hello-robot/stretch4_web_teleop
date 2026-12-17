@@ -1,5 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
+import { ImagePoint } from "shared/cameraClick";
 import { SimpleCameraView } from "./SimpleCameraView";
 import { CameraViewId } from "../utils/component_definitions";
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
@@ -31,6 +32,8 @@ interface GripperCamPIPProps {
     isFlyingGripper: boolean;
     isDrinkLocked: boolean;
     onEnterFlyingGripper: () => void;
+    /** Set while the operator is picking an object in the camera views. */
+    onPick?: (point: ImagePoint) => void;
 }
 
 const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
@@ -45,6 +48,7 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
     isFlyingGripper,
     isDrinkLocked,
     onEnterFlyingGripper,
+    onPick,
 }) => {
     const isVisible = isGripperCamPIPViz && homingBannerDismissed;
     const canEnterFlyingGripper = isVisible && !isFlyingGripper && !isDrinkLocked;
@@ -54,6 +58,7 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
         isVisible ? "" : "hidden",
         isGripperCamLarge ? "large" : "",
         isFlyingGripper ? "flying" : "",
+        onPick ? "picking" : "",
     ]
         .filter(Boolean)
         .join(" ");
@@ -77,6 +82,7 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
                                 id={cameraID}
                                 remoteStreams={remoteStreams}
                                 isCameraVeilVisible={isCameraVeilVisible}
+                                onPick={onPick}
                             />
                         </div>
                     </motion.div>

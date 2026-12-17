@@ -1,4 +1,5 @@
 import React from "react";
+import { clickToVideoPoint, ImagePoint } from "shared/cameraClick";
 import { className, RemoteStream } from "shared/util";
 import { CameraViewId } from "../utils/component_definitions";
 import {
@@ -16,6 +17,8 @@ export const SimpleCameraView = (props: {
     id: CameraViewId;
     remoteStreams: Map<string, RemoteStream>;
     isCameraVeilVisible: boolean;
+    /** When set, clicking the video calls this with the point of it that was clicked. */
+    onPick?: (point: ImagePoint) => void;
 }) => {
     // Reference to the video element
     const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -89,6 +92,19 @@ export const SimpleCameraView = (props: {
         return () => resizeObserver.disconnect();
     }, []);
 
+    const handleClick = (event: React.MouseEvent<HTMLVideoElement>) => {
+        const video = event.currentTarget;
+        const point = clickToVideoPoint(
+            event.clientX,
+            event.clientY,
+            video.getBoundingClientRect(),
+            { width: video.videoWidth, height: video.videoHeight },
+            getComputedStyle(video).objectFit,
+        );
+        if (point) props.onPick?.(point);
+    };
+    const videoClassName = `simple-video-canvas ${props.onPick ? "pickable" : ""}`;
+
     const videoComponent =
         props.id === CameraViewId.overhead ? (
             <>
@@ -106,7 +122,8 @@ export const SimpleCameraView = (props: {
                             muted={true}
                             disablePictureInPicture={true}
                             playsInline={true}
-                            className="simple-video-canvas"
+                            className={videoClassName}
+                            onClick={props.onPick && handleClick}
                             onPlay={() => setVideoSize(videoRef)}
                         />
                     </div>
@@ -125,7 +142,8 @@ export const SimpleCameraView = (props: {
                         muted={true}
                         disablePictureInPicture={true}
                         playsInline={true}
-                        className="simple-video-canvas"
+                        className={videoClassName}
+                        onClick={props.onPick && handleClick}
                         onPlay={() => setVideoSize(videoRef)}
                     />
                 </div>
