@@ -47,6 +47,7 @@ import { TabGroup } from "./basic_components/TabGroup";
 import AutoNav, { MapFunction } from "./layout_components/AutoNav";
 
 import { HomingBanner } from "./basic_components/HomingBanner";
+import { AutoNavBanner } from "./basic_components/AutoNavBanner";
 import FooterGlobal from "./layout_components/FooterGlobal";
 import GripperCamPIP from "./layout_components/GripperCamPIP";
 import Toasts, { useToasts } from "./layout_components/Toasts";
@@ -608,6 +609,7 @@ export const MobileOperator = (props: {
 
     return (
         <div id="mobile-operator" onContextMenu={(e) => e.preventDefault()}>
+            <AutoNavBanner moveBaseState={moveBaseState} />
             <Toasts toasts={toasts} toastsSet={toastsSet} />
             {/* @flag voice_control_interface */}
             {voiceSvc ? (

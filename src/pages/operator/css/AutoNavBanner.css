@@ -1,0 +1,80 @@
+/* HomingBanner's see-through panel, in orange */
+.autonav-banner {
+    position: absolute;
+    top: 22px;
+    left: 50%;
+    z-index: 1000;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    width: min(420px, calc(100vw - 30px));
+    padding: 15px;
+    border-radius: 13px;
+    background-color: hsla(26, 100%, 28%, 0.8);
+    backdrop-filter: blur(10px);
+    color: hsla(36, 100%, 97%, 1);
+}
+
+.autonav-banner-icon {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.autonav-banner-spinner {
+    animation: autonav-banner-rotate 5s linear infinite;
+}
+
+@keyframes autonav-banner-rotate {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .autonav-banner-spinner {
+        animation: none;
+    }
+}
+
+.autonav-banner-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.autonav-banner-heading {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 24px;
+}
+
+.autonav-banner-detail {
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 150%;
+    color: hsla(36, 100%, 93%, 1);
+}
+
+/* 44px touch target without making the banner taller */
+.autonav-banner-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin: -10px;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* Keep toasts from covering the banner */
+.autonav-banner ~ .toast-container {
+    top: 150px;
+}
