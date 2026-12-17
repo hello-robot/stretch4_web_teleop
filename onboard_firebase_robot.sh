@@ -10,6 +10,7 @@ FIREBASE="./node_modules/.bin/firebase"
 operator_email=""
 non_interactive=0
 skip_daemon=0
+force_rebind=0
 
 usage() {
 	cat <<'USAGE'
@@ -25,6 +26,8 @@ Options:
                      already logged in, and an existing account for that address.
   --skip-daemon      Do the Firebase work only, and install no service. Use on
                      hosts without systemd.
+  --force-rebind     Allow overwriting an existing /robots/<fleetId>/uid or
+                     /assignments/<uid> binding that points elsewhere.
   -h, --help         Show this message.
 USAGE
 }
@@ -42,6 +45,7 @@ while [ $# -gt 0 ]; do
 	--email=*) operator_email="${1#--email=}" ;;
 	--non-interactive) non_interactive=1 ;;
 	--skip-daemon) skip_daemon=1 ;;
+	--force-rebind) force_rebind=1 ;;
 	-h | --help)
 		usage
 		exit 0
@@ -285,10 +289,27 @@ else
 fi
 
 # Bind the robot login so the daemon is allowed to write robots/<fleetId>.
-# Writing the same role, name, and uid again is skipped.
+# Read both paths first and refuse to overwrite a conflicting binding unless
+# --force-rebind was explicitly requested.
 binding_changed=0
 existing_assignment="$("$FIREBASE" database:get "/assignments/${uid}" \
 	--project "$project_id" --instance "$instance")"
+existing_uid="$("$FIREBASE" database:get "/robots/${fleet_id}/uid" \
+	--project "$project_id" --instance "$instance")"
+
+rebind_args=(
+	--fleet-id "$fleet_id"
+	--uid "$uid"
+	--existing-robot-uid "$existing_uid"
+	--existing-assignment "$existing_assignment"
+)
+if [ "$force_rebind" -eq 1 ]; then
+	rebind_args+=(--force-rebind)
+fi
+if ! node scripts/firebaseGuardrails.js check-binding "${rebind_args[@]}"; then
+	exit 1
+fi
+
 if node -e '
 	const existing = process.argv[1];
 	const fleet = process.argv[2];
@@ -308,8 +329,6 @@ else
 	binding_changed=1
 fi
 
-existing_uid="$("$FIREBASE" database:get "/robots/${fleet_id}/uid" \
-	--project "$project_id" --instance "$instance")"
 if node -e '
 	const existing = process.argv[1];
 	const uid = process.argv[2];
@@ -342,6 +361,12 @@ else
 		./firebase_console_config.sh --install
 	else
 		echo "Daemon service is already installed."
+		if ! node scripts/firebaseGuardrails.js check-daemon-unit \
+			--unit "$unit" \
+			--user "$(whoami)" \
+			--workdir "$(pwd)"; then
+			echo "WARNING: Re-run 'sudo ./scripts/install_daemon.sh' from this checkout if you want the daemon to run as $(whoami) from $(pwd)." >&2
+		fi
 	fi
 
 	needs_restart=0
