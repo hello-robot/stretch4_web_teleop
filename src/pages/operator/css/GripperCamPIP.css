@@ -30,7 +30,17 @@
     border-radius: var(--border-radius);
     translate: -50% 0;
     transform: translate(0%, 0);
-    transition: transform 300ms ease-out;
+    transition:
+        transform 300ms ease-out,
+        margin-top 300ms ease-out;
+    /* The wrapper spans the whole top of the video; let taps on its empty area reach
+       what is underneath. */
+    pointer-events: none;
+}
+
+.gripper-cam-pip-wrapper .gripper-cam-frame,
+.gripper-cam-pip-wrapper .button-grippercampip-wrapper > button {
+    pointer-events: auto;
 }
 
 .gripper-cam-pip-wrapper.flying {
@@ -42,6 +52,19 @@
 /* Overwrite `transform` rule when .hidden */
 .gripper-cam-pip-wrapper.hidden {
     transform: translate(100%, 0);
+}
+
+/* The small picture-in-picture follows the overhead video down. The flying
+   hero recenters in the gap under the collision status row. */
+.pilot-mode-wrapper:has(.controls.collision-on)
+    > .gripper-cam-pip-wrapper:not(.flying) {
+    margin-top: calc(10px + var(--collision-banner));
+}
+
+.pilot-mode-wrapper:has(.controls.collision-on)
+    > .gripper-cam-pip-wrapper.flying
+    .gripper-cam-frame {
+    --flying-gap-top: var(--collision-banner);
 }
 
 .gripper-cam-pip-wrapper .controls {
@@ -97,12 +120,25 @@
 }
 
 .gripper-cam-pip-wrapper.flying .gripper-cam-frame {
+    /* Top of .fgpad-ring, from the top of the scene. Ring diameter 0.72W and
+       lift 0.17W match FGPAD_RATIOS. */
+    --flying-ring-top: calc(
+        var(--scene-area-height) - var(--scene-area-width) * 0.89
+    );
+    --flying-gap-top: 0px;
+    --flying-video-height: calc(var(--main-video-width) * 400 / 640);
     width: 100%;
     aspect-ratio: 640 / 400;
-    top: 0;
     left: 0;
     right: 0;
     border-radius: 0;
+    top: calc(
+        (
+                var(--flying-ring-top) - var(--flying-gap-top) -
+                    var(--flying-video-height)
+            ) / 2 + var(--flying-gap-top)
+    );
+    transition: top var(--collision-move, 300ms) ease-out;
 }
 
 /* Full-bleed hero view has no frosted ring */
@@ -163,6 +199,10 @@
 /* Hide/size chrome has no meaning while the hero view is up */
 .gripper-cam-pip-wrapper.flying .button-grippercampip-wrapper {
     opacity: 0;
+    pointer-events: none;
+}
+
+.gripper-cam-pip-wrapper.flying .button-grippercampip-wrapper > button {
     pointer-events: none;
 }
 

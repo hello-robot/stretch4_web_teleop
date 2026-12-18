@@ -33,7 +33,7 @@
     aspect-ratio: 1 / 1;
     /* Override global `button { padding: var(--btn-padding) }` so labels center. */
     padding: 0;
-    background-color: hsl(206 100% 7% / 1);
+    background-color: hsl(204 100% 7% / 1);
     border: 1px solid transparent;
     border-radius: 16px;
     cursor: pointer;
@@ -47,16 +47,130 @@
 
 .scene-carousel-item:disabled {
     cursor: not-allowed;
-    background-color: hsl(206 100% 7% / 1);
+    background-color: hsl(204 100% 7% / 1);
     opacity: 0.5;
     color: hsl(204, 30%, 30%);
 }
 
 .scene-carousel-item.selected {
     border-color: rgba(0, 150, 250, 0.1);
-    background: #001f33;
     color: #ffffff;
-    box-shadow: 0 0 40px 0 #008cea inset;
+}
+
+/* Accent tiles keep their hue when on; they do not turn white like a selected scene.
+   Label matches the HROBO-Demo Anti-Collision tile (~#f7c38e, hue 30). */
+.scene-carousel-item.has-accent {
+    background-color: #0a0500;
+    color: hsl(var(--tile-h) 85% 76%);
+}
+
+.scene-carousel-item.has-accent .scene-carousel-item-icon {
+    color: hsl(var(--tile-h) 85% 76%);
+}
+
+/* Figma inner shadow on the active tile: X 0, Y 0, blur 45, spread 0, #EFC397 at 50%. */
+.scene-carousel-item.has-accent.is-active {
+    border-color: transparent;
+    background-image: none;
+    color: hsl(var(--tile-h) 85% 85%);
+}
+
+/* Glow layers stay mounted so opacity can fade them in and out. The drift
+   only moves them. Opacity is a transition, which stays on the compositor. */
+.scene-carousel-item::before,
+.scene-carousel-item::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    scale: 1.1;
+    transition: opacity 200ms ease-out;
+}
+
+.scene-carousel-item::before {
+    box-shadow: inset 0 0 36px 0 hsl(204 100% 50% / 1);
+}
+
+.scene-carousel-item::after {
+    box-shadow: inset 0 0 52px 0 hsl(204 100% 65% / 0.9);
+}
+
+.scene-carousel-item.has-accent::before {
+    box-shadow: inset 0 0 50px 0 hsl(var(--tile-h) 10% 43% / 0.6);
+}
+
+.scene-carousel-item.has-accent::after {
+    box-shadow: inset 0 0 50px 0 hsl(var(--tile-h) 100% 60% / 0.3);
+}
+
+.scene-carousel-item.selected::before,
+.scene-carousel-item.has-accent.is-active::before {
+    opacity: 1;
+    animation: tile-glow-drift-a 7.5s ease-in-out infinite;
+}
+
+.scene-carousel-item.selected::after,
+.scene-carousel-item.has-accent.is-active::after {
+    opacity: 1;
+    animation: tile-glow-drift-b 11s ease-in-out infinite;
+}
+
+@keyframes tile-glow-drift-a {
+    0%,
+    100% {
+        transform: translate3d(-2%, -2%, 0);
+    }
+
+    50% {
+        transform: translate3d(2%, 2%, 0);
+    }
+}
+
+@keyframes tile-glow-drift-b {
+    0%,
+    100% {
+        transform: translate3d(0%, 1%, 0);
+    }
+
+    50% {
+        transform: translate3d(-2%, -3%, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scene-carousel-item::before,
+    .scene-carousel-item::after {
+        transition: none;
+    }
+
+    .scene-carousel-item.selected::before,
+    .scene-carousel-item.selected::after,
+    .scene-carousel-item.has-accent.is-active::before,
+    .scene-carousel-item.has-accent.is-active::after {
+        animation: none;
+    }
+}
+
+/* 25px frame; the bitmap is larger so the ring can paint past the frame. */
+.anti-collision-icon-slot {
+    position: relative;
+    width: 25px;
+    height: 25px;
+    flex: none;
+    overflow: visible;
+}
+
+.anti-collision-icon {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 38px;
+    height: 38px;
+    max-width: none;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
 }
 
 .scene-carousel-item.status-loading,
@@ -87,6 +201,8 @@
 }
 
 .scene-carousel-item-content {
+    position: relative;
+    z-index: 1;
     box-sizing: border-box;
     flex: 1;
     width: 100%;
@@ -108,6 +224,7 @@
 }
 
 .scene-carousel-item-name {
+    padding: 0px 10px;
     width: 100%;
     font-size: 16px;
     font-weight: 700;

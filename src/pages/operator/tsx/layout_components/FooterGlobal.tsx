@@ -17,11 +17,13 @@ import SceneCarousel, {
     SceneItemStatus,
 } from "../basic_components/SceneCarousel";
 import MagneticWrapper from "../static_components/MagneticWrapper";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
 import runStopRunIcon from "operator/icons/RunStop_Run.svg";
 import runStopStopIcon from "operator/icons/RunStop_Stop.svg";
 import "operator/css/FooterGlobal.css";
 import {
     batteryStateFunctionProvider,
+    collisionAvoidanceFunctionProvider,
     mapFunctionProvider,
     runStopFunctionProvider,
     underMapFunctionProvider,
@@ -49,6 +51,7 @@ import { RobotAudioPlayer } from "../utils/robotAudioPlayer";
 const ACTION_TILE_IDS = new Set([
     "mic-mute",
     "robot-mic-mute",
+    "anti-collision",
     "localize-aruco",
     "localize-map",
     "autodock",
@@ -98,6 +101,9 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     const [isRobotAudioMuted, isRobotAudioMutedSet] = useState<boolean>(
         RobotAudioPlayer.getInstance().getMuted()
     );
+    const [collisionAvoidance, collisionAvoidanceSet] = useState(
+        collisionAvoidanceFunctionProvider.getState()
+    );
     // @flag voice_control_interface
     const voiceSvc = useSyncExternalStore(
         subscribeOperatorVoiceSvc,
@@ -143,6 +149,13 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             unsubscribe();
         };
     }, []);
+    useEffect(
+        () =>
+            collisionAvoidanceFunctionProvider.setStateChangeCallback(
+                collisionAvoidanceSet
+            ),
+        []
+    );
     const functs: RunStopFunctions = runStopFunctionProvider.provideFunctions();
 
     useEffect(() => {
@@ -383,6 +396,34 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 icon: isRobotAudioMuted ? <MicOffIcon /> : <MicIcon />,
                 enabled: true,
             },
+            {
+                id: "anti-collision",
+                name: "Collision Detection",
+                description: "Route base commands through the collision monitor",
+                onClick: () => {
+                    collisionAvoidanceFunctionProvider
+                        .provideFunctions()
+                        .onClick();
+                },
+                icon: (
+                    <span className="anti-collision-icon-slot">
+                        <img
+                            src={antiCollisionIcon}
+                            alt=""
+                            className="anti-collision-icon"
+                            width={38}
+                            height={38}
+                        />
+                    </span>
+                ),
+                iconAlways: true,
+                accentHue: 30,
+                active:
+                    collisionAvoidance.collisionMonitorActive &&
+                    collisionAvoidance.enabled,
+                ariaPressed: collisionAvoidance.enabled,
+                enabled: collisionAvoidance.collisionMonitorActive,
+            },
             // @flag voice_control_interface
             ...(voiceSvc
                 ? [
@@ -461,6 +502,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             micMuted,
             voiceConnected,
             isRobotAudioMuted,
+            collisionAvoidance,
         ]
     );
 
@@ -489,6 +531,10 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         if (scene.id === "robot-mic-mute" || scene.id === "mic-mute") {
             scene.onClick?.();
             isMainMenuOpenSet(false);
+            return;
+        }
+        if (scene.id === "anti-collision") {
+            scene.onClick?.();
             return;
         }
         onSceneSelectedChange(scene.id);

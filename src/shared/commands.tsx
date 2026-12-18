@@ -20,6 +20,8 @@ export type cmd =
     | GetBatteryStateCommand
     | GetStretchTool
     | GetMaxEeSpeed
+    | SetCollisionAvoidanceCommand
+    | GetCollisionAvoidanceCommand
     | HomeTheRobotCommand
     | SeedLocalizationCommand
     | SetInitialPoseCommand
@@ -150,6 +152,15 @@ export interface GetOccupancyGrid {
 
 export interface GetStretchTool {
     type: "getStretchTool";
+}
+
+export interface SetCollisionAvoidanceCommand {
+    type: "setCollisionAvoidance";
+    enabled: boolean;
+}
+
+export interface GetCollisionAvoidanceCommand {
+    type: "getCollisionAvoidance";
 }
 
 export interface GetMaxEeSpeed {

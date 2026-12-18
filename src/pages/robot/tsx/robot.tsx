@@ -15,6 +15,7 @@ import {
     ActionState,
     ActionStatusList,
     BatteryState,
+    CollisionMonitorFeedback,
     DiagnosticArray,
     EE_VELOCITY_LIMITER_NODE,
     getMaxEeSpeed,
@@ -30,6 +31,7 @@ import {
     ROSOdometry,
     ROSPath,
     ROSPose,
+    ROSTwist,
     setMaxEeSpeed,
     updateJointIncrements,
     ValidJoints,
@@ -45,6 +47,10 @@ const { createRosReconnectGuard } = require("./rosReconnectGuard");
 /** Ask /map_server/map once, then retry a miss up to this many times. */
 const OCCUPANCY_GRID_MAX_RETRIES = 10;
 const OCCUPANCY_GRID_RETRY_MS = 2000;
+
+// rcl_interfaces/msg/ParameterType
+const PARAMETER_BOOL = 1;
+const PARAMETER_STRING = 4;
 
 export var robotMode: "navigation" | "position" | "velocity" | "unknown" = "position";
 export var rosConnected = false;
@@ -209,6 +215,30 @@ export class Robot extends React.Component {
     private collisionMonitorStateService?: Service;
     private collisionMonitorActive = false;
     private collisionMonitorPollTimerID?: ReturnType<typeof setInterval>;
+    /** Pilot's collision avoidance. False: teleop base commands skip the collision monitor. */
+    private collisionAvoidanceEnabled = true;
+    /** velocity_limiter's SetParameters service; undefined when the limiter is off. */
+    private limiterSetParametersService?: Service;
+    private collisionMonitorGetParametersService?: Service;
+    /** The collision monitor's output (cmd_vel_out_topic); subscribed while it is active. */
+    private collisionMonitorOutputTopic?: Topic;
+    private collisionAvoidanceCallback: (
+        enabled: boolean,
+        collisionMonitorActive: boolean
+    ) => void;
+    /** The operator's current non-zero base drive command, and when it started. */
+    private pilotDrive?: {
+        key: string;
+        startedAt: number;
+        /** Base drive expects cmd_vel. Task-space motion only counts when the monitor acts. */
+        source: "base" | "task";
+    };
+    /** nav2_msgs/CollisionMonitorState action_type; 0 (DO_NOTHING) when not acting. */
+    private collisionMonitorAction = 0;
+    private collisionMonitorFeedback: CollisionMonitorFeedback = "clear";
+    private collisionMonitorFeedbackCallback: (
+        status: CollisionMonitorFeedback
+    ) => void;
     private occupancyGridPollTimerID?: ReturnType<typeof setTimeout>;
     /** Ignores a /map_server/map reply after a newer getOccupancyGrid call. */
     private occupancyGridRequestId = 0;
@@ -283,6 +313,13 @@ export class Robot extends React.Component {
         stretchToolCallback: (value: string) => void;
         leaseStatusCallback: (holder: string, isDriverHolding: boolean) => void;
         maxEeSpeedCallback: (maxEeSpeed: number) => void;
+        collisionAvoidanceCallback: (
+            enabled: boolean,
+            collisionMonitorActive: boolean
+        ) => void;
+        collisionMonitorFeedbackCallback: (
+            status: CollisionMonitorFeedback
+        ) => void;
     }) {
         super(props);
         this.jointStateCallback = props.jointStateCallback;
@@ -332,6 +369,9 @@ export class Robot extends React.Component {
         this.stretchToolCallback = props.stretchToolCallback;
         this.leaseStatusCallback = props.leaseStatusCallback;
         this.maxEeSpeedCallback = props.maxEeSpeedCallback;
+        this.collisionAvoidanceCallback = props.collisionAvoidanceCallback;
+        this.collisionMonitorFeedbackCallback =
+            props.collisionMonitorFeedbackCallback;
     }
 
     setOnRosConnectCallback(callback: () => Promise<void>) {
@@ -510,6 +550,9 @@ export class Robot extends React.Component {
 
         this.createCmdVelTopics();
         this.startCollisionMonitorPoll();
+        // The limiter outlives this page; clear any bypass a previous session left on.
+        this.applyCollisionAvoidance(this.collisionAvoidanceEnabled);
+        this.subscribeToCollisionMonitorFeedback();
         this.createJointVelTopic();
         this.createEeCmdVelTopic();
         this.createUseCenterCameraService();
@@ -533,6 +576,7 @@ export class Robot extends React.Component {
 
     closeROSConnection() {
         this.stopCollisionMonitorPoll();
+        this.unsubscribeFromCollisionMonitorOutput();
         this.subscriptions.forEach((topic) => {
             topic.unsubscribe();
         });
@@ -1306,6 +1350,18 @@ export class Robot extends React.Component {
             name: "/collision_monitor/get_state",
             serviceType: "lifecycle_msgs/srv/GetState",
         });
+        if (FEATURE_EE_VELOCITY_LIMITER) {
+            this.limiterSetParametersService = new Service({
+                ros: this.ros,
+                name: `/${EE_VELOCITY_LIMITER_NODE}/set_parameters`,
+                serviceType: "rcl_interfaces/srv/SetParameters",
+            });
+        }
+        this.collisionMonitorGetParametersService = new Service({
+            ros: this.ros,
+            name: "/collision_monitor/get_parameters",
+            serviceType: "rcl_interfaces/srv/GetParameters",
+        });
     }
 
     /** Drive publisher for base commands (filtered by velocity_limiter when enabled, else dynamic collision monitor routing). */
@@ -1313,9 +1369,102 @@ export class Robot extends React.Component {
         if (FEATURE_EE_VELOCITY_LIMITER) {
             return this.cmdVelDirectTopic;
         }
-        return this.collisionMonitorActive
+        return this.collisionMonitorActive && this.collisionAvoidanceEnabled
             ? this.cmdVelNavTopic
             : this.cmdVelDirectTopic;
+    }
+
+    /**
+     * Turn Pilot's collision avoidance on or off.
+     *
+     * Args:
+     *     enabled: True to route teleop base commands through the collision monitor.
+     */
+    setCollisionAvoidance(enabled: boolean) {
+        if (typeof enabled !== "boolean") {
+            console.warn(
+                "Ignoring setCollisionAvoidance without a boolean:",
+                enabled
+            );
+            return;
+        }
+        this.applyCollisionAvoidance(enabled);
+    }
+
+    /**
+     * Route teleop base commands by collision avoidance. With the limiter, its
+     * bypass_collision_monitor must confirm first, so the operator is never told it is
+     * on while the limiter still bypasses; without it, cmdVelTopic reads the flag.
+     *
+     * Args:
+     *     enabled: True to route teleop base commands through the collision monitor.
+     */
+    private applyCollisionAvoidance(enabled: boolean) {
+        const adopt = () => {
+            this.collisionAvoidanceEnabled = enabled;
+            this.reportCollisionAvoidance();
+        };
+        if (!this.limiterSetParametersService) {
+            adopt();
+            return;
+        }
+        this.setBoolParameter(
+            this.limiterSetParametersService,
+            "bypass_collision_monitor",
+            !enabled,
+            (ok) => (ok ? adopt() : this.reportCollisionAvoidance())
+        );
+    }
+
+    /**
+     * Set one bool parameter on a node.
+     *
+     * Args:
+     *     service: The node's SetParameters service.
+     *     name: The parameter name.
+     *     value: The value to set.
+     *     onDone: Called with whether the node accepted it.
+     */
+    private setBoolParameter(
+        service: Service | undefined,
+        name: string,
+        value: boolean,
+        onDone?: (ok: boolean) => void
+    ) {
+        if (!service) {
+            onDone?.(false);
+            return;
+        }
+        const fail = (reason?: string) => {
+            console.warn(`Could not set ${service.name} ${name}:`, reason);
+            onDone?.(false);
+        };
+        service.callService(
+            {
+                parameters: [
+                    {
+                        name,
+                        value: { type: PARAMETER_BOOL, bool_value: value },
+                    },
+                ],
+            },
+            (response: {
+                results?: { successful?: boolean; reason?: string }[];
+            }) => {
+                const result = response?.results?.[0];
+                if (result?.successful) onDone?.(true);
+                else fail(result?.reason);
+            },
+            fail
+        );
+    }
+
+    /** Report Pilot's collision avoidance state, and whether a monitor is there to bypass. */
+    reportCollisionAvoidance() {
+        this.collisionAvoidanceCallback?.(
+            this.collisionAvoidanceEnabled,
+            this.collisionMonitorActive
+        );
     }
 
     createJointVelTopic() {
@@ -2008,6 +2157,8 @@ export class Robot extends React.Component {
         const isZeroStop =
             props.linVelX === 0 && props.linVelY === 0 && props.angVel === 0;
         if (isZeroStop) {
+            if (this.pilotDrive?.source === "base") this.pilotDrive = undefined;
+            this.setCollisionMonitorFeedback("clear");
             if (!this.cmdVelTopic) return;
             this.cmdVelTopic.publish({
                 linear: { x: 0, y: 0, z: 0 },
@@ -2040,7 +2191,129 @@ export class Robot extends React.Component {
         if (!this.cmdVelTopic) throw "cmdVelTopic is undefined";
         console.log("Publishing base velocity twist message");
         this.cmdVelTopic.publish(twist);
+
+        // The operator resends the same command every 25 ms while driving; only a new
+        // command restarts the settle time in onCmdVelOutput.
+        const key = `${props.linVelX},${props.linVelY},${props.angVel}`;
+        if (this.pilotDrive?.key !== key || this.pilotDrive.source !== "base") {
+            this.pilotDrive = { key, startedAt: Date.now(), source: "base" };
+        }
     };
+
+    /**
+     * Watch what actually reaches the base so the operator can see when the collision
+     * monitor holds back a drive command.
+     */
+    subscribeToCollisionMonitorFeedback() {
+        const monitorState = new Topic({
+            ros: this.ros,
+            name: "/collision_monitor_state",
+            messageType: "nav2_msgs/CollisionMonitorState",
+        });
+        this.subscriptions.push(monitorState);
+        monitorState.subscribe((message: Message) => {
+            this.collisionMonitorAction =
+                (message as { action_type?: number }).action_type ?? 0;
+        });
+    }
+
+    /**
+     * Subscribe to the collision monitor's output, which it names in cmd_vel_out_topic.
+     * Called when the monitor becomes active.
+     */
+    private subscribeToCollisionMonitorOutput() {
+        this.collisionMonitorGetParametersService?.callService(
+            { names: ["cmd_vel_out_topic"] },
+            (response: {
+                values?: { type?: number; string_value?: string }[];
+            }) => {
+                const value = response?.values?.[0];
+                if (value?.type !== PARAMETER_STRING || !value.string_value)
+                    return;
+                // The monitor may have stopped while this call was in flight.
+                if (!this.collisionMonitorActive) return;
+                const name = value.string_value.startsWith("/")
+                    ? value.string_value
+                    : `/${value.string_value}`;
+                this.unsubscribeFromCollisionMonitorOutput();
+                this.collisionMonitorOutputTopic = new Topic({
+                    ros: this.ros,
+                    name,
+                    messageType: "geometry_msgs/Twist",
+                    throttle_rate: 100,
+                    queue_length: 1,
+                });
+                this.collisionMonitorOutputTopic.subscribe((message: Message) =>
+                    this.onCmdVelOutput(message as unknown as ROSTwist)
+                );
+            },
+            (error: string) => {
+                console.warn(
+                    "Could not read collision monitor output topic:",
+                    error
+                );
+            }
+        );
+    }
+
+    private unsubscribeFromCollisionMonitorOutput() {
+        this.collisionMonitorOutputTopic?.unsubscribe();
+        this.collisionMonitorOutputTopic = undefined;
+    }
+
+    /**
+     * Classify the base's executed velocity against the operator's drive command.
+     *
+     * Blocked: the command is non-zero but the base got zero.
+     * Slowed: the base is moving and the monitor reports it is acting; a smaller speed
+     * alone could be the velocity limiter, so it needs the monitor's state to count.
+     *
+     * Args:
+     *     output: A /cmd_vel message.
+     */
+    private onCmdVelOutput(output: ROSTwist) {
+        const drive = this.pilotDrive;
+        // Skip output that may still answer the previous command.
+        const SETTLE_MS = 100;
+        if (!drive || Date.now() - drive.startedAt < SETTLE_MS) return;
+        if (!this.collisionAvoidanceEnabled || !this.collisionMonitorActive) {
+            this.setCollisionMonitorFeedback("clear");
+            return;
+        }
+        const EPSILON = 1e-4;
+        const isMoving =
+            Math.abs(output?.linear?.x ?? 0) > EPSILON ||
+            Math.abs(output?.linear?.y ?? 0) > EPSILON ||
+            Math.abs(output?.angular?.z ?? 0) > EPSILON;
+        // nav2_msgs/CollisionMonitorState: DO_NOTHING = 0
+        const DO_NOTHING = 0;
+        const monitorActing = this.collisionMonitorAction !== DO_NOTHING;
+        // Task-space motion does not always command the base. Zero output with
+        // the monitor idle is not a block; base drive still treats zero as blocked.
+        if (drive.source === "task") {
+            if (!isMoving && monitorActing) {
+                this.setCollisionMonitorFeedback("blocked");
+            } else if (isMoving && monitorActing) {
+                this.setCollisionMonitorFeedback("slowed");
+            } else {
+                this.setCollisionMonitorFeedback("clear");
+            }
+            return;
+        }
+        if (!isMoving) {
+            this.setCollisionMonitorFeedback("blocked");
+        } else if (monitorActing) {
+            this.setCollisionMonitorFeedback("slowed");
+        } else {
+            this.setCollisionMonitorFeedback("clear");
+        }
+    }
+
+    private setCollisionMonitorFeedback(status: CollisionMonitorFeedback) {
+        if (status === this.collisionMonitorFeedback) return;
+        this.collisionMonitorFeedback = status;
+        this.collisionMonitorFeedbackCallback?.(status);
+    }
 
     /**
      * Publishes a linear velocity command in end-effector task space.
@@ -2054,6 +2327,10 @@ export class Robot extends React.Component {
         const isZeroStop =
             linear_X === 0 && linear_Y === 0 && linear_Z === 0;
         if (isZeroStop) {
+            if (this.pilotDrive?.source === "task") {
+                this.pilotDrive = undefined;
+                this.setCollisionMonitorFeedback("clear");
+            }
             if (!this.eeCmdVelTopic) return;
             this.eeCmdVelTopic.publish({
                 linear: { x: 0, y: 0, z: 0 },
@@ -2084,6 +2361,10 @@ export class Robot extends React.Component {
         };
         if (!this.eeCmdVelTopic) throw "eeCmdVelTopic is undefined";
         this.eeCmdVelTopic.publish(twist);
+        const key = `${linear_X},${linear_Y},${linear_Z}`;
+        if (this.pilotDrive?.key !== key || this.pilotDrive.source !== "task") {
+            this.pilotDrive = { key, startedAt: Date.now(), source: "task" };
+        }
     }
 
     /**
@@ -3214,6 +3495,14 @@ export class Robot extends React.Component {
     private setCollisionMonitorActive(active: boolean) {
         if (active === this.collisionMonitorActive) return;
         this.collisionMonitorActive = active;
+        if (active) {
+            // The limiter may not have been up at ROS connect.
+            this.applyCollisionAvoidance(this.collisionAvoidanceEnabled);
+            this.subscribeToCollisionMonitorOutput();
+        } else {
+            this.unsubscribeFromCollisionMonitorOutput();
+        }
+        this.reportCollisionAvoidance();
         console.log(
             active
                 ? "collision_monitor ACTIVE: Drive -> /cmd_vel_nav"

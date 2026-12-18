@@ -12,6 +12,9 @@ import {
     audioProps,
     BatteryState,
     BatteryStateMessage,
+    CollisionAvoidanceMessage,
+    CollisionMonitorFeedback,
+    CollisionMonitorFeedbackMessage,
     delay,
     gripperProps,
     isBatteryCharging,
@@ -38,6 +41,7 @@ import {
 } from "shared/util";
 import { StretchToolMessage } from "../../../shared/util";
 import { WebRTCConnection } from "../../../shared/webrtcconnections";
+import { SetCollisionAvoidanceCommand } from "shared/commands";
 import { Robot } from "../../robot/tsx/robot";
 import { AudioStream } from "./audiostreams";
 import { AllVideoStreamComponent, VideoStream } from "./videostreams";
@@ -64,6 +68,8 @@ export const robot = new Robot({
     stretchToolCallback: forwardStretchTool,
     leaseStatusCallback: forwardLeaseStatus,
     maxEeSpeedCallback: forwardMaxEeSpeed,
+    collisionAvoidanceCallback: forwardCollisionAvoidance,
+    collisionMonitorFeedbackCallback: forwardCollisionMonitorFeedback,
 });
 
 export let connection: WebRTCConnection;
@@ -265,6 +271,28 @@ function forwardMaxEeSpeed(maxEeSpeed: number) {
     } as MaxEeSpeedMessage);
 }
 
+function forwardCollisionMonitorFeedback(status: CollisionMonitorFeedback) {
+    if (!connection) return;
+
+    connection.sendData({
+        type: "collisionMonitorFeedback",
+        status: status,
+    } as CollisionMonitorFeedbackMessage);
+}
+
+function forwardCollisionAvoidance(
+    enabled: boolean,
+    collisionMonitorActive: boolean
+) {
+    if (!connection) return;
+
+    connection.sendData({
+        type: "collisionAvoidance",
+        enabled: enabled,
+        collisionMonitorActive: collisionMonitorActive,
+    } as CollisionAvoidanceMessage);
+}
+
 function forwardJointStates(
     robotPose: RobotPose,
     jointValues: ValidJointStateDict,
@@ -464,6 +492,15 @@ function handleMessage(message: WebRTCMessage) {
             break;
         case "getMaxEeSpeed":
             robot.getMaxEeSpeed();
+            break;
+        case "setCollisionAvoidance":
+            robot.setCollisionAvoidance(
+                (message as SetCollisionAvoidanceCommand).enabled
+            );
+            break;
+        case "getCollisionAvoidance":
+            robot.reportCollisionAvoidance();
+            break;
         case "getRunStop":
             forwardIsRunStopped(robot.getIsRunStopped());
             break;
