@@ -33,6 +33,7 @@ install(PROGRAMS
   nodes/shutdown_robot_node.py
   nodes/grasping_perception_node.py
   nodes/overlay_utils.py
+  nodes/web_teleop_settings_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

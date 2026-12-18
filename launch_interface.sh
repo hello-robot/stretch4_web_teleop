@@ -7,7 +7,7 @@
 # daemon pays a redundant Firebase probe for that, which is cheap next to the
 # cost of two paths drifting apart.
 #
-# Usage: ./launch_interface.sh [-f|--firebase] [-m map.yaml]
+# Usage: ./launch_interface.sh [-f|--firebase] [-m map.yaml] [-c|--collision-avoidance on|off]
 #
 # The log directory comes from WEB_TELEOP_LOG_DIR when set, which is how the
 # daemon points a run at a directory it is already tailing.
@@ -44,6 +44,8 @@ teleop_setup_env
 MAP=""
 MAP_YAML="<none>"
 MAP_YAML_SOURCE="map-less mode"
+COLLISION_AVOIDANCE="on"
+COLLISION_AVOIDANCE_SOURCE="default"
 CLI_HOSTING=""
 CLI_HOSTING_FLAG=""
 DRY_RUN=0
@@ -66,6 +68,8 @@ Options:
   --local           Shorthand for --hosting local. Overrides a standing
                     HOSTING_MODE=firebase in .env or the environment.
   -m <map.yaml>     Map to load. Ignored when the file does not exist.
+  -c, --collision-avoidance <on|off>
+                    Start Pilot with collision avoidance on (default) or off.
   --dry-run         Validate installation, resolve all configuration and
                     provenance, run preflights, print the manifest, and exit 0
                     without touching ROS2 or pm2.
@@ -126,6 +130,16 @@ while [ $# -gt 0 ]; do
 			MAP_YAML="<none>"
 			MAP_YAML_SOURCE="cli: -m ($1 not found; map-less mode)"
 		fi
+		;;
+	-c | --collision-avoidance)
+		flag="$1"
+		shift
+		if [ "${1:-}" != "on" ] && [ "${1:-}" != "off" ]; then
+			echo -e "${RED}ERROR:${NC} $flag takes on or off."
+			exit 1
+		fi
+		COLLISION_AVOIDANCE="$1"
+		COLLISION_AVOIDANCE_SOURCE="from cli: $flag"
 		;;
 	--dry-run)
 		DRY_RUN=1
@@ -309,7 +323,7 @@ if [ "$HOSTING_MODE" = "firebase" ]; then
 fi
 
 # 15. Print the launch manifest; --dry-run stops here
-export MAP_YAML MAP_YAML_SOURCE
+export MAP_YAML MAP_YAML_SOURCE COLLISION_AVOIDANCE COLLISION_AVOIDANCE_SOURCE
 if [ "$DRY_RUN" -eq 1 ]; then
 	print_launch_manifest
 	exit 0
@@ -331,7 +345,7 @@ cd "$REPO_DIR"
 # up but the launch logged errors, and anything else when something did not
 # start -- which it has already listed by name.
 ROS_LAUNCH_WARNINGS=0
-./start_ros2.sh -l "$logdir" $MAP |& tee "$logfile_ros"
+./start_ros2.sh -l "$logdir" $MAP -c "$COLLISION_AVOIDANCE" |& tee "$logfile_ros"
 ros_status=${PIPESTATUS[0]}
 if [ "$ros_status" -eq 2 ]; then
 	ROS_LAUNCH_WARNINGS=1
