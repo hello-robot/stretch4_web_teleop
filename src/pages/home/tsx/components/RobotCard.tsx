@@ -30,7 +30,9 @@ import {
     toneForStatus,
 } from "../robotModel";
 import { useLaunchingBeat } from "../useLaunchingBeat";
+import { newCommandId, PowerCommandAction } from "../robotPower";
 import { useRailAvailable } from "../useRail";
+import { useRobotPower } from "../useRobotPower";
 import { usePrefersReducedMotion } from "../usePrefersReducedMotion";
 import { BranchTag } from "./BranchTag";
 import { ConfigChecklist } from "./ConfigChecklist";
@@ -102,6 +104,11 @@ const BRAND_BLUE_BEAM = `
 }
 `;
 
+const POWER_LABEL: Record<PowerCommandAction, string> = {
+    sleep: "Sleep",
+    wake: "Wake",
+};
+
 type CardGlow = "outside" | "inner" | "breathe";
 
 const glowFor = (status: RobotStatus, beat: boolean): CardGlow | null => {
@@ -140,7 +147,12 @@ export const RobotCard = ({
         mapId: string | null;
     } | null>(null);
     const [slotHeight, slotHeightSet] = useState<number | null>(null);
-    const [pillPhase, pillPhaseSet] = useState<PillPhase>("status");
+    const [powerArmed, powerArmedSet] = useState(false);
+    const [shuttingDown, shuttingDownSet] = useState(false);
+    /** The sleep or wake this card asked for, until its outcome is known. */
+    const sentPowerCommand = useRef<{ id: string; robotKey: string } | null>(
+        null
+    );
     const cardRef = useRef<HTMLElement>(null);
     const dialogRef = useRef<HTMLElement>(null);
     const pillRef = useRef<HTMLButtonElement>(null);
@@ -160,27 +172,65 @@ export const RobotCard = ({
     const warning = buildWarning(robot, wanted, rail);
     const railAvailable = useRailAvailable(rail);
     const refusal = railNotice(rail, railAvailable);
+    const power = useRobotPower(robot);
+    // From the daemon alone, which signs in. The power record takes only a
+    // robot key to write, so it must not decide whether teleop is offered.
     const status = normalizeStatus(robot.status);
-    const presence = presenceFor(status, seat !== null);
-    const tone = toneForStatus(robot.status);
+    const presence = presenceFor(status, seat !== null, power.awake);
+    const tone = toneForStatus(status);
     const mapName = robot.map_id
         ? maps[robot.map_id]?.name ?? robot.map_id
         : "No map selected";
     const { beat, beatUntil } = useLaunchingBeat(status);
     const reduceMotion = usePrefersReducedMotion();
 
-    useEffect(() => {
-        if (presence !== "ready" && presence !== "idle") pillPhaseSet("status");
-    }, [presence]);
+    const powerAction = presence === "in-use" ? null : power.control.action;
+    const pillPhase: PillPhase =
+        power.activity ??
+        (shuttingDown
+            ? "shutting-down"
+            : powerArmed && powerAction
+              ? powerAction
+              : "status");
+    const wakeBlocked =
+        "blocked" in power.control ? power.control.blocked : null;
 
     useEffect(() => {
-        if (pillPhase !== "shutdown") return;
+        if (presence !== "ready" && presence !== "idle") shuttingDownSet(false);
+    }, [presence]);
+
+    // A click armed for one action must not confirm another.
+    useEffect(() => {
+        powerArmedSet(false);
+    }, [powerAction, power.activity]);
+
+    useEffect(() => {
+        // Still going. Once it is not, the outcome is in, and later trouble
+        // with the robot is not this command's.
+        if (power.activity !== null) return;
+        const { failure } = power;
+        const sent = sentPowerCommand.current;
+        sentPowerCommand.current = null;
+        if (!failure || failure.id !== sent?.id) return;
+        const label = POWER_LABEL[failure.action];
+        onError(
+            `${label} failed: the robot ${robotDisplayId(name)} ${failure.reason}.`
+        );
+        // A robot that never acknowledged it may still come back and act on
+        // it, after the user was told it failed. No effect on one it has seen.
+        loginHandler
+            .withdrawRobotPower(uid, sent.robotKey, sent.id)
+            .catch(report(`Cancelling ${label}`));
+    }, [power.activity, power.failure?.id]);
+
+    useEffect(() => {
+        if (!powerArmed) return;
         const onPointerDown = (event: PointerEvent) => {
             if (pillRef.current?.contains(event.target as Node)) return;
-            pillPhaseSet("status");
+            powerArmedSet(false);
         };
         const onKey = (event: KeyboardEvent) => {
-            if (event.key === "Escape") pillPhaseSet("status");
+            if (event.key === "Escape") powerArmedSet(false);
         };
         document.addEventListener("pointerdown", onPointerDown);
         document.addEventListener("keydown", onKey);
@@ -188,7 +238,7 @@ export const RobotCard = ({
             document.removeEventListener("pointerdown", onPointerDown);
             document.removeEventListener("keydown", onKey);
         };
-    }, [pillPhase]);
+    }, [powerArmed]);
 
     const glow = glowFor(status, beat);
     const pulsed = glow === "outside" || glow === "inner";
@@ -270,13 +320,27 @@ export const RobotCard = ({
         }
     };
 
-    const confirmShutdown = () => {
-        pillPhaseSet("shutting-down");
-        loginHandler.requestRobotShutdown(uid).catch((err) => {
-            pillPhaseSet((phase) => (phase === "shutting-down" ? "shutdown" : phase));
-            const message = err instanceof Error ? err.message : String(err);
-            onError(controlError("Shutdown", message));
-        });
+    const confirmPower = () => {
+        const { control } = power;
+        if ("blocked" in control) {
+            onError(control.blocked);
+            return;
+        }
+        powerArmedSet(false);
+        if (control.action === "shutdown") {
+            shuttingDownSet(true);
+            loginHandler.requestRobotShutdown(uid).catch((err) => {
+                shuttingDownSet(false);
+                const message = err instanceof Error ? err.message : String(err);
+                onError(controlError("Shutdown", message));
+            });
+            return;
+        }
+        const id = newCommandId();
+        sentPowerCommand.current = { id, robotKey: control.robotKey };
+        loginHandler
+            .requestRobotPower(uid, control.robotKey, control.action, id)
+            .catch(report(POWER_LABEL[control.action]));
     };
 
     useEffect(() => {
@@ -339,8 +403,9 @@ export const RobotCard = ({
                     presence={presence}
                     phase={pillPhase}
                     reduceMotion={reduceMotion}
-                    onArm={() => pillPhaseSet("shutdown")}
-                    onConfirm={confirmShutdown}
+                    blocked={wakeBlocked}
+                    onArm={() => powerArmedSet(true)}
+                    onConfirm={confirmPower}
                     pillRef={pillRef}
                 />
             </header>

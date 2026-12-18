@@ -1,4 +1,5 @@
 import { OperatorSeat, RobotRecord } from "../robotModel";
+import { PowerCommandAction } from "../robotPower";
 
 export type RobotRooms = Record<string, RobotRecord>;
 
@@ -96,6 +97,34 @@ export abstract class LoginHandler {
 
     public requestRobotShutdown(robo_uid: string): Promise<void> {
         return Promise.resolve();
+    }
+
+    /** Ask the robot's ESP32 to sleep or wake it. `id` is from newCommandId(). */
+    public requestRobotPower(
+        _robo_uid: string,
+        _robotKey: string,
+        _action: PowerCommandAction,
+        _id: string
+    ): Promise<void> {
+        return Promise.reject(
+            Error("LoginHandler.requestRobotPower() is not implemented")
+        );
+    }
+
+    /** Keep the robot from acting on a power command it has not seen yet. */
+    public withdrawRobotPower(
+        _robo_uid: string,
+        _robotKey: string,
+        _id: string
+    ): Promise<void> {
+        return Promise.reject(
+            Error("LoginHandler.withdrawRobotPower() is not implemented")
+        );
+    }
+
+    /** The time by the clock that stamps server timestamps, in ms. */
+    public serverNow(): number {
+        return Date.now();
     }
 
     /** Persist the map the robot should load on its next launch. */

@@ -12,8 +12,12 @@ import {
     audioProps,
     BatteryState,
     BatteryStateMessage,
+    CollisionAvoidanceMessage,
+    CollisionMonitorFeedback,
+    CollisionMonitorFeedbackMessage,
     delay,
     gripperProps,
+    isBatteryCharging,
     IsDrinkLockedMessage,
     IsHomedMessage,
     IsRunStoppedMessage,
@@ -38,6 +42,7 @@ import {
 } from "shared/util";
 import { StretchToolMessage } from "../../../shared/util";
 import { WebRTCConnection } from "../../../shared/webrtcconnections";
+import { SetCollisionAvoidanceCommand } from "shared/commands";
 import { Robot } from "../../robot/tsx/robot";
 import { AudioStream } from "./audiostreams";
 import { AllVideoStreamComponent, VideoStream } from "./videostreams";
@@ -65,6 +70,8 @@ export const robot = new Robot({
     stretchToolCallback: forwardStretchTool,
     leaseStatusCallback: forwardLeaseStatus,
     maxEeSpeedCallback: forwardMaxEeSpeed,
+    collisionAvoidanceCallback: forwardCollisionAvoidance,
+    collisionMonitorFeedbackCallback: forwardCollisionMonitorFeedback,
 });
 
 export let connection: WebRTCConnection;
@@ -275,6 +282,28 @@ function forwardMaxEeSpeed(maxEeSpeed: number) {
     } as MaxEeSpeedMessage);
 }
 
+function forwardCollisionMonitorFeedback(status: CollisionMonitorFeedback) {
+    if (!connection) return;
+
+    connection.sendData({
+        type: "collisionMonitorFeedback",
+        status: status,
+    } as CollisionMonitorFeedbackMessage);
+}
+
+function forwardCollisionAvoidance(
+    enabled: boolean,
+    collisionMonitorActive: boolean
+) {
+    if (!connection) return;
+
+    connection.sendData({
+        type: "collisionAvoidance",
+        enabled: enabled,
+        collisionMonitorActive: collisionMonitorActive,
+    } as CollisionAvoidanceMessage);
+}
+
 function forwardJointStates(
     robotPose: RobotPose,
     jointValues: ValidJointStateDict,
@@ -296,7 +325,7 @@ function forwardBatteryState(batteryState: BatteryState) {
     connection.sendData({
         type: "batteryState",
         percentage: batteryState.percentage,
-        isCharging: batteryState.power_supply_status === 1,
+        isCharging: isBatteryCharging(batteryState),
     } as BatteryStateMessage);
 }
 
@@ -458,7 +487,7 @@ function handleMessage(message: WebRTCMessage) {
             robot.executePoseGoals(message.poses, 0);
             break;
         case "moveBase":
-            robot.executeMoveBaseGoal(message.pose);
+            void robot.executeMoveBaseGoal(message.pose);
             break;
         case "setExpandedGripper":
             robot.setExpandedGripper(message.toggle);
@@ -477,6 +506,14 @@ function handleMessage(message: WebRTCMessage) {
             break;
         case "getMaxEeSpeed":
             robot.getMaxEeSpeed();
+            break;
+        case "setCollisionAvoidance":
+            robot.setCollisionAvoidance(
+                (message as SetCollisionAvoidanceCommand).enabled
+            );
+            break;
+        case "getCollisionAvoidance":
+            robot.reportCollisionAvoidance();
             break;
         case "getRunStop":
             forwardIsRunStopped(robot.getIsRunStopped());

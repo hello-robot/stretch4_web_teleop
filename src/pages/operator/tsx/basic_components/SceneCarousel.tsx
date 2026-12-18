@@ -15,12 +15,18 @@ export interface SceneItem {
     description?: string;
     onClick?: () => void;
     icon?: React.ReactNode;
-    /** When true, always render `icon` even when the item is not the selected scene. */
-    alwaysShowIcon?: boolean;
     /** Optional modifier class(es) applied to the tile button. */
     className?: string;
     enabled: boolean;
     status?: SceneItemStatus;
+    /** Show `icon` even when this tile is not the selected scene. */
+    iconAlways?: boolean;
+    /** Label and active-glow hue. Branding blue (204) when omitted. */
+    accentHue?: number;
+    /** Inset glow, independent of the selected scene. */
+    active?: boolean;
+    /** Toggle tiles report pressed state. */
+    ariaPressed?: boolean;
 }
 
 export type SceneCarouselHandle = InfiniteCarouselHandle;
@@ -75,22 +81,33 @@ const SceneCarousel = forwardRef<SceneCarouselHandle, SceneCarouselProps>(
                     const isDisabled = !scene.enabled || status === "loading";
                     const showIcon =
                         hasStatusIcon ||
-                        (Boolean(scene.icon) && (isSelected || Boolean(scene.alwaysShowIcon)));
+                        (Boolean(scene.icon) &&
+                            (isSelected || scene.iconAlways));
                     const iconNode = hasStatusIcon
                         ? statusIcon(status)
                         : scene.icon;
+                    const accentStyle =
+                        scene.accentHue != null
+                            ? ({
+                                  "--tile-h": scene.accentHue,
+                              } as React.CSSProperties)
+                            : undefined;
 
                     return (
                         <button
                             className={[
                                 "scene-carousel-item",
                                 isSelected ? "selected" : "",
+                                scene.accentHue != null ? "has-accent" : "",
+                                scene.active ? "is-active" : "",
                                 hasStatusIcon ? `status-${status}` : "",
                                 scene.className ?? "",
                             ]
                                 .filter(Boolean)
                                 .join(" ")}
+                            style={accentStyle}
                             disabled={isDisabled}
+                            aria-pressed={scene.ariaPressed}
                             onClick={
                                 isDisabled
                                     ? undefined

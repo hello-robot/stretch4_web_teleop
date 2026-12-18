@@ -13,6 +13,8 @@ import {
     OPERATOR_SEAT_STALE_MS,
 } from "shared/signaling/operatorSeat";
 import {
+    CollisionAvoidanceMessage,
+    CollisionMonitorFeedbackMessage,
     delay,
     MaxEeSpeedMessage,
     parseToolMetadata,
@@ -30,6 +32,7 @@ import { createLoginHandler } from "../../home/tsx/utils";
 import { BatteryStateFunctionProvider } from "./function_providers/BatteryStateFunctionProvider";
 import { ButtonFunctionProvider } from "./function_providers/ButtonFunctionProvider";
 import { CameraSwitcherFunctionProvider } from "./function_providers/CameraSwitcherFunctionProvider";
+import { CollisionAvoidanceFunctionProvider } from "./function_providers/CollisionAvoidanceFunctionProvider";
 import { DrinkLockFunctionProvider } from "./function_providers/DrinkLockFunctionProvider";
 import { FlyingGripperFunctionProvider } from "./function_providers/FlyingGripperFunctionProvider";
 import { FunctionProvider } from "./function_providers/FunctionProvider";
@@ -147,6 +150,8 @@ export var buttonFunctionProvider = new ButtonFunctionProvider();
 export var flyingGripperFunctionProvider = new FlyingGripperFunctionProvider();
 
 export var runStopFunctionProvider = new RunStopFunctionProvider();
+export var collisionAvoidanceFunctionProvider =
+    new CollisionAvoidanceFunctionProvider();
 export var drinkLockFunctionProvider = new DrinkLockFunctionProvider();
 export var batteryStateFunctionProvider =
     new BatteryStateFunctionProvider();
@@ -411,6 +416,21 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
         case "maxEeSpeed":
             setMaxEeSpeed((message as MaxEeSpeedMessage).maxEeSpeed);
             break;
+        case "collisionMonitorFeedback":
+            buttonFunctionProvider.updateCollisionMonitorFeedback(
+                (message as CollisionMonitorFeedbackMessage).status
+            );
+            flyingGripperFunctionProvider.updateCollisionMonitorFeedback(
+                (message as CollisionMonitorFeedbackMessage).status
+            );
+            break;
+        case "collisionAvoidance":
+            collisionAvoidanceFunctionProvider.updateState({
+                enabled: (message as CollisionAvoidanceMessage).enabled,
+                collisionMonitorActive: (message as CollisionAvoidanceMessage)
+                    .collisionMonitorActive,
+            });
+            break;
         default:
             throw Error(`unhandled WebRTC message type ${message.type}`);
     }
@@ -451,6 +471,7 @@ function configureRemoteRobot() {
     remoteRobot.getVoiceCapability();
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
     remoteRobot.getMaxEeSpeed();
+    remoteRobot.getCollisionAvoidance();
     FunctionProvider.addRemoteRobot(remoteRobot);
     remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
@@ -571,6 +592,14 @@ function showOperatorSeatNotice(detail: string) {
     host.append(notice);
 }
 
+/**
+ * Firebase Hosting operator bundle (not the Tailscale/localstorage one).
+ * Compile-time — do not sniff hostname; preview channels and custom domains vary.
+ */
+function isFirebaseOperatorBundle(): boolean {
+    return process.env.storage === "firebase";
+}
+
 /** Up-chevron used by the Dashboard control on the boot screen. */
 function appendChevronUp(parent: HTMLElement) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -597,22 +626,9 @@ function createBootScreen(label: string): HTMLDivElement {
     const screen = document.createElement("div");
     screen.className = "boot-screen";
 
-    const dashboard = document.createElement("a");
-    dashboard.className = "boot-screen__dashboard";
-    dashboard.href = "/";
-    dashboard.setAttribute("aria-label", "Dashboard");
-    dashboard.addEventListener("click", (event) => {
-        event.preventDefault();
-        window.history.back();
-    });
-    const icon = document.createElement("span");
-    icon.className = "boot-screen__dashboard-icon";
-    icon.setAttribute("aria-hidden", "true");
-    appendChevronUp(icon);
-    const dashboardLabel = document.createElement("span");
-    dashboardLabel.className = "boot-screen__dashboard-label";
-    dashboardLabel.textContent = "Dashboard";
-    dashboard.append(icon, dashboardLabel);
+    const dashboard = isFirebaseOperatorBundle()
+        ? createBootDashboardLink()
+        : null;
 
     const spinner = document.createElement("div");
     spinner.className = "boot-screen__spinner";
@@ -634,8 +650,26 @@ function createBootScreen(label: string): HTMLDivElement {
         window.location.reload();
     });
 
-    screen.append(dashboard, spinner, reload);
+    if (dashboard) screen.append(dashboard);
+    screen.append(spinner, reload);
     return screen;
+}
+
+/** Dashboard control on the boot screen. Only built for the firebase operator bundle. */
+function createBootDashboardLink(): HTMLAnchorElement {
+    const dashboard = document.createElement("a");
+    dashboard.className = "boot-screen__dashboard";
+    dashboard.href = process.env.PUBLIC_HOSTING_ORIGIN || "/";
+    dashboard.setAttribute("aria-label", "Dashboard");
+    const icon = document.createElement("span");
+    icon.className = "boot-screen__dashboard-icon";
+    icon.setAttribute("aria-hidden", "true");
+    appendChevronUp(icon);
+    const dashboardLabel = document.createElement("span");
+    dashboardLabel.className = "boot-screen__dashboard-label";
+    dashboardLabel.textContent = "Dashboard";
+    dashboard.append(icon, dashboardLabel);
+    return dashboard;
 }
 
 /**

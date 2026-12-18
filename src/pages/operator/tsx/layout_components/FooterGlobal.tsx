@@ -17,12 +17,14 @@ import SceneCarousel, {
     SceneItemStatus,
 } from "../basic_components/SceneCarousel";
 import MagneticWrapper from "../static_components/MagneticWrapper";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
 import iconDrink from "operator/icons/IconDrink.svg";
 import runStopRunIcon from "operator/icons/RunStop_Run.svg";
 import runStopStopIcon from "operator/icons/RunStop_Stop.svg";
 import "operator/css/FooterGlobal.css";
 import {
     batteryStateFunctionProvider,
+    collisionAvoidanceFunctionProvider,
     drinkLockFunctionProvider,
     mapFunctionProvider,
     runStopFunctionProvider,
@@ -52,6 +54,7 @@ const ACTION_TILE_IDS = new Set([
     "drink-lock",
     "mic-mute",
     "robot-mic-mute",
+    "anti-collision",
     "localize-aruco",
     "localize-map",
     "autodock",
@@ -101,6 +104,9 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     );
     const [isRobotAudioMuted, isRobotAudioMutedSet] = useState<boolean>(
         RobotAudioPlayer.getInstance().getMuted()
+    );
+    const [collisionAvoidance, collisionAvoidanceSet] = useState(
+        collisionAvoidanceFunctionProvider.getState()
     );
     // @flag voice_control_interface
     const voiceSvc = useSyncExternalStore(
@@ -152,6 +158,13 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             isDrinkLockedSet
         );
     }, []);
+    useEffect(
+        () =>
+            collisionAvoidanceFunctionProvider.setStateChangeCallback(
+                collisionAvoidanceSet
+            ),
+        []
+    );
     const functs: RunStopFunctions = runStopFunctionProvider.provideFunctions();
     const drinkLockFuncts = useMemo(
         () => drinkLockFunctionProvider.provideFunctions(),
@@ -396,7 +409,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                         aria-hidden="true"
                     />
                 ),
-                alwaysShowIcon: true,
+                iconAlways: true,
                 className: isDrinkLocked
                     ? "scene-carousel-item--drink-lock scene-carousel-item--drink-lock-active"
                     : "scene-carousel-item--drink-lock",
@@ -415,6 +428,34 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 },
                 icon: isRobotAudioMuted ? <MicOffIcon /> : <MicIcon />,
                 enabled: true,
+            },
+            {
+                id: "anti-collision",
+                name: "Collision Detection",
+                description: "Route base commands through the collision monitor",
+                onClick: () => {
+                    collisionAvoidanceFunctionProvider
+                        .provideFunctions()
+                        .onClick();
+                },
+                icon: (
+                    <span className="anti-collision-icon-slot">
+                        <img
+                            src={antiCollisionIcon}
+                            alt=""
+                            className="anti-collision-icon"
+                            width={38}
+                            height={38}
+                        />
+                    </span>
+                ),
+                iconAlways: true,
+                accentHue: 30,
+                active:
+                    collisionAvoidance.collisionMonitorActive &&
+                    collisionAvoidance.enabled,
+                ariaPressed: collisionAvoidance.enabled,
+                enabled: collisionAvoidance.collisionMonitorActive,
             },
             // @flag voice_control_interface
             ...(voiceSvc
@@ -496,6 +537,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             isRobotAudioMuted,
             isDrinkLocked,
             drinkLockFuncts,
+            collisionAvoidance,
         ]
     );
 
@@ -529,6 +571,10 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         ) {
             scene.onClick?.();
             isMainMenuOpenSet(false);
+            return;
+        }
+        if (scene.id === "anti-collision") {
+            scene.onClick?.();
             return;
         }
         onSceneSelectedChange(scene.id);

@@ -2,6 +2,8 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+    --collision-banner: 34px;
+    --collision-move: 300ms ease-out;
     /* Hide scrollbar on iOS */
     overflow: hidden;
     justify-content: space-between;
@@ -12,10 +14,75 @@
     }
 }
 
-.controls {
+.pilot-mode-wrapper > .controls {
     position: relative;
     height: 100%;
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+/* Status row above the overhead video. Height and opacity share one timing
+   with the stage shrink and the gripper picture-in-picture offset. */
+.collision-status {
+    position: relative;
+    z-index: 4;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 0;
+    opacity: 0;
+    overflow: visible;
+    pointer-events: none;
+    transition:
+        height var(--collision-move),
+        opacity var(--collision-move);
+}
+
+.controls.collision-on .collision-status {
+    height: var(--collision-banner);
+    opacity: 1;
+}
+
+/* 25px frame; the bitmap is larger so the ring can paint past the frame. */
+.collision-status-icon-slot {
+    position: relative;
+    width: 25px;
+    height: 25px;
+    flex: none;
+    overflow: visible;
+}
+
+/* One icon, above the Main Menu blur. The video layer traps z-index, so this
+   element is portaled onto #mobile-operator-body. */
+.collision-status-icon {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    z-index: 1100;
+    width: 38px;
+    height: 38px;
+    max-width: none;
+    transform: translate(-50%, -25px);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        opacity 300ms ease-out,
+        transform 300ms ease-out;
+}
+
+.collision-status-icon.is-on {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.pilot-video-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
 }
 
 /* Slot that holds either the Pilot d-pad TabGroup or the flying gripper pad */
@@ -28,7 +95,7 @@
    Scoped to the inner Pilot wrapper only; GripperCamPIP is a sibling, so the
    hero gripper video is never filtered. */
 .pilot-mode-wrapper
-    .controls
+    .pilot-video-stage
     > .simple-camera-view-wrapper_XP
     video.simple-video-canvas {
     /* No filter is applied outside flying gripper; `none` -> blur() still transitions. */
@@ -36,7 +103,7 @@
 }
 
 .pilot-mode-wrapper.is-flying-gripper
-    .controls
+    .pilot-video-stage
     > .simple-camera-view-wrapper_XP
     video.simple-video-canvas {
     filter: blur(5px) brightness(0.5);

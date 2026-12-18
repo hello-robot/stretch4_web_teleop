@@ -9,6 +9,7 @@ import {
     ButtonPadButton,
     ButtonState,
 } from "../function_providers/ButtonFunctionProvider";
+import { FlyingCollisionMonitorFeedback } from "../function_providers/FlyingGripperFunctionProvider";
 import {
     FlyingGripperButton,
 } from "../function_providers/FlyingGripperFunctionProvider";
@@ -95,6 +96,18 @@ const INNER_LINE_PATH = "M 0 50 Q 50 56 100 50";
 /* Two half-width strokes, light over shaded, emulate the `ridge` border used
    on the disc outline; a CSS border cannot follow a curve. */
 const INNER_LINE_TONES = ["light", "dark"] as const;
+
+const jointStateClass = (state?: ButtonState): string => {
+    if (state === ButtonState.Collision) return "collision";
+    if (state === ButtonState.Limit) return "limit";
+    return "";
+};
+
+const monitorClass = (
+    button: FlyingGripperButton,
+    feedback: FlyingCollisionMonitorFeedback
+): string =>
+    feedback?.button === button ? feedback.state : "";
 
 const PadButtonEl: React.FC<{
     button: PadButton;
@@ -204,6 +217,18 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
     const gripperCloseBlocked =
         gripperCloseState === ButtonState.Limit ||
         gripperCloseState === ButtonState.Collision;
+    const [collisionFeedback, collisionFeedbackSet] =
+        React.useState<FlyingCollisionMonitorFeedback>(
+            flyingGripperFunctionProvider.getCollisionMonitorFeedback()
+        );
+
+    React.useEffect(
+        () =>
+            flyingGripperFunctionProvider.subscribeCollisionMonitorFeedback(
+                collisionFeedbackSet
+            ),
+        []
+    );
 
     React.useEffect(() => {
         flyingGripperFunctionProvider.updateGripperLimitState(
@@ -228,7 +253,7 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
             {/* Bottom row: two side panels carved around the ring + a standalone Close pill */}
             <PadButtonEl
                 button={BAR_LEFT}
-                className="fgpad-panel fgpad-panel--left"
+                className={`fgpad-panel fgpad-panel--left ${jointStateClass(gripperOpenState)}`}
                 disabled={gripperDisabled || gripperOpenBlocked}
             >
                 <PanelOutline side="left" />
@@ -245,11 +270,11 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
                 }}
                 aria-label="Close flying gripper"
             >
-                Close
+                Exit
             </button>
             <PadButtonEl
                 button={BAR_RIGHT}
-                className="fgpad-panel fgpad-panel--right"
+                className={`fgpad-panel fgpad-panel--right ${jointStateClass(gripperCloseState)}`}
                 disabled={gripperDisabled || gripperCloseBlocked}
             >
                 <PanelOutline side="right" />
@@ -280,7 +305,7 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
                     <React.Fragment key={button.id}>
                         <PadButtonEl
                             button={button}
-                            className={`fgpad-wedge fgpad-wedge--${button.id}`}
+                            className={`fgpad-wedge fgpad-wedge--${button.id} ${monitorClass(button.funct, collisionFeedback)}`}
                             disabled={motionDisabled}
                         />
                         <span
@@ -296,7 +321,7 @@ const FlyingGripperPad: React.FC<FlyingGripperPadProps> = ({
                     <PadButtonEl
                         key={button.id}
                         button={button}
-                        className={`fgpad-inner-btn fgpad-inner-btn--${button.id}`}
+                        className={`fgpad-inner-btn fgpad-inner-btn--${button.id} ${monitorClass(button.funct, collisionFeedback)}`}
                         disabled={motionDisabled}
                     />
                 ))}

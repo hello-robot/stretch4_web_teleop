@@ -53,6 +53,14 @@ fi
 
 if [ "$REFRESH" = true ]; then
 	echo -e "${BLUE}--- Refreshing background processes ---${NC}"
+	if [ -f "/etc/systemd/system/stretch-web-teleop-daemon.service" ] && [ -f "./scripts/firebaseGuardrails.js" ]; then
+		if ! node ./scripts/firebaseGuardrails.js check-daemon-unit \
+			--unit "/etc/systemd/system/stretch-web-teleop-daemon.service" \
+			--user "$(whoami)" \
+			--workdir "$(pwd)"; then
+			echo -e "${YELLOW}Warning: Re-run 'sudo ./scripts/install_daemon.sh' from this checkout to switch daemon ownership.${NC}" >&2
+		fi
+	fi
 	echo "Clearing all running PM2 web server and browser processes..."
 	pm2 stop all 2>/dev/null || true
 	pm2 delete all 2>/dev/null || true

@@ -166,6 +166,14 @@ module.exports = (webpackEnv, argv) => {
                                 ? "index.html"
                                 : `${page}/index.html`,
                         chunks: [page],
+                        // Custom fields read in HTML as
+                        // htmlWebpackPlugin.options.* (HWP 4 lodash `with`
+                        // does not reliably expose templateParameters keys).
+                        storage: storageValue,
+                        publicHostingOrigin:
+                            process.env.PUBLIC_HOSTING_ORIGIN ??
+                            env.PUBLIC_HOSTING_ORIGIN ??
+                            "/",
                     })
             )
         ),
