@@ -60,6 +60,7 @@ const ACTION_TILE_IDS = new Set([
     "autodock",
     "reload-app",
 ]);
+const SAFETY_TILE_HUE = 30;
 const LOCALIZE_SUCCESS_HOLD_MS = 1500;
 const AUTODOCK_STATUS_HOLD_MS = 2500;
 // How long the charging state must hold before the dock tile flips between
@@ -407,26 +408,13 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                         src={iconDrink}
                         alt=""
                         aria-hidden="true"
+                        className="scene-carousel-drink-icon"
                     />
                 ),
                 iconAlways: true,
-                className: isDrinkLocked
-                    ? "scene-carousel-item--drink-lock scene-carousel-item--drink-lock-active"
-                    : "scene-carousel-item--drink-lock",
-                enabled: true,
-            },
-            {
-                id: "robot-mic-mute",
-                name: isRobotAudioMuted ? "Unmute Robot Mic" : "Mute Robot Mic",
-                description: "Toggle robot microphone audio stream playback",
-                onClick: () => {
-                    const player = RobotAudioPlayer.getInstance();
-                    if (player.getMuted()) {
-                        player.unlockFromUserGesture();
-                    }
-                    player.toggleMuted();
-                },
-                icon: isRobotAudioMuted ? <MicOffIcon /> : <MicIcon />,
+                accentHue: SAFETY_TILE_HUE,
+                active: isDrinkLocked,
+                ariaPressed: isDrinkLocked,
                 enabled: true,
             },
             {
@@ -450,12 +438,26 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                     </span>
                 ),
                 iconAlways: true,
-                accentHue: 30,
+                accentHue: SAFETY_TILE_HUE,
                 active:
                     collisionAvoidance.collisionMonitorActive &&
                     collisionAvoidance.enabled,
                 ariaPressed: collisionAvoidance.enabled,
                 enabled: collisionAvoidance.collisionMonitorActive,
+            },
+            {
+                id: "robot-mic-mute",
+                name: isRobotAudioMuted ? "Unmute Robot Mic" : "Mute Robot Mic",
+                description: "Toggle robot microphone audio stream playback",
+                onClick: () => {
+                    const player = RobotAudioPlayer.getInstance();
+                    if (player.getMuted()) {
+                        player.unlockFromUserGesture();
+                    }
+                    player.toggleMuted();
+                },
+                icon: isRobotAudioMuted ? <MicOffIcon /> : <MicIcon />,
+                enabled: true,
             },
             // @flag voice_control_interface
             ...(voiceSvc
