@@ -50,6 +50,7 @@ import SwipeableViews from "react-swipeable-views";
 import { TabGroup } from "./basic_components/TabGroup";
 import AutoNav, { MapFunction } from "./layout_components/AutoNav";
 
+import { DrinkLockBanner } from "./basic_components/DrinkLockBanner";
 import { HomingBanner } from "./basic_components/HomingBanner";
 import { AutoNavBanner } from "./basic_components/AutoNavBanner";
 import FooterGlobal from "./layout_components/FooterGlobal";
@@ -167,6 +168,29 @@ export const MobileOperator = (props: {
         collisionAvoidance.collisionMonitorActive &&
         collisionAvoidance.enabled;
     const showViewportStatus = showCollisionStatus || isDrinkLocked;
+    const operatorBodyRef = React.useRef<HTMLDivElement>(null);
+    React.useLayoutEffect(() => {
+        const body = operatorBodyRef.current;
+        if (!body || swipeableViewsIdx !== 0) return;
+
+        // The status bar changes the camera's rendered width as it opens.
+        const camera = body.querySelector<HTMLVideoElement>(
+            ".pilot-video-stage .simple-video-canvas"
+        );
+        if (!camera) return;
+
+        const updateWidth = () => {
+            const { width } = camera.getBoundingClientRect();
+            if (width > 0) body.style.setProperty("--drink-lock-scene-width", `${width}px`);
+        };
+        updateWidth();
+        const observer = new ResizeObserver(updateWidth);
+        observer.observe(camera);
+        return () => {
+            observer.disconnect();
+            body.style.removeProperty("--drink-lock-scene-width");
+        };
+    }, [swipeableViewsIdx]);
     // AutoNav map taps place the robot's pose (seed localization) instead of a goal.
     const [isSettingRobotPose, isSettingRobotPoseSet] = useState<boolean>(false);
     /** Live scene for voice tools (connect opts capture callbacks, not render values). */
@@ -711,6 +735,7 @@ export const MobileOperator = (props: {
             />
             <div
                 id="mobile-operator-body"
+                ref={operatorBodyRef}
                 className={showViewportStatus ? "viewport-status-on" : undefined}
             >
                 <div className="viewport-status-bar">
@@ -727,6 +752,7 @@ export const MobileOperator = (props: {
                         <img src={drinkLockIcon} alt="DrinkLock on" />
                     </span>
                 </div>
+                <DrinkLockBanner isDrinkLocked={isDrinkLocked} />
                 <SwipeableViews
                     className="swipeable-views"
                     index={swipeableViewsIdx}

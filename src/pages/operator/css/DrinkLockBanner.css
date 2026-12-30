@@ -1,0 +1,195 @@
+@font-face {
+    font-family: "Rubik";
+    src: url("../../home/public/fonts/Rubik-latin.woff2") format("woff2");
+    font-weight: 300 900;
+    font-display: swap;
+}
+
+.drink-lock-banner {
+    --drink-lock-amber: #f2b375;
+    --drink-lock-viewport-inset: 10px;
+    position: absolute;
+    z-index: 7;
+    /* The camera and map already start 10px below the scene origin. */
+    top: calc(5px + var(--drink-lock-viewport-inset) + var(--viewport-status-offset, 0px));
+    transition: top var(--viewport-status-transition, 300ms ease-out);
+    inset-inline: 0;
+    margin-inline: auto;
+    width: calc(min(100%, var(--drink-lock-scene-width, var(--scene-area-width))) - 1 * var(--drink-lock-viewport-inset));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    font-family: "Rubik", sans-serif;
+    pointer-events: none;
+}
+
+.drink-lock-banner-card {
+    width: 100%;
+    border-radius: 17px;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+    pointer-events: auto;
+    overflow: hidden;
+}
+
+.drink-lock-banner[aria-hidden="true"] .drink-lock-banner-card,
+.drink-lock-banner[aria-hidden="true"] button {
+    pointer-events: none;
+}
+
+.drink-lock-banner-content {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    min-height: 160px;
+    overflow: hidden;
+    padding: 12px 11px;
+    border-radius: 14px 14px 0 0;
+    background: hsl(30 50% 1% / 83%);
+    backdrop-filter: blur(5px);
+}
+
+.drink-lock-banner-copy {
+    position: relative;
+    width: min(198px, 100%);
+}
+
+.drink-lock-banner-illustration {
+    position: absolute;
+    top: 50%;
+    left: max(105px, calc(100% - 271px));
+    width: 499px;
+    max-width: none;
+    height: 281px;
+    transform: translateY(calc(-50% - 43px));
+    opacity: 0.85;
+    pointer-events: none;
+}
+
+.drink-lock-banner h2 {
+    margin: 0 0 0 20px;
+    color: #e09347;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.04;
+    text-indent: -8.1px;
+}
+
+.drink-lock-banner-title-line>span {
+    color: var(--drink-lock-amber);
+}
+
+@media (min-width: 300px) {
+    .drink-lock-banner-title-line {
+        white-space: nowrap;
+    }
+}
+
+.drink-lock-banner ul {
+    box-sizing: border-box;
+    width: min(170px, 100%);
+    margin: 16px 0 0;
+    padding-inline-start: 18px;
+    color: #f2e0cf;
+    opacity: 0.9;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    list-style-type: disc;
+}
+
+.drink-lock-banner li::marker {
+    font-size: 8px;
+}
+
+.drink-lock-banner li+li {
+    margin-top: 7px;
+}
+
+.drink-lock-banner li span {
+    color: #dcb691;
+}
+
+.drink-lock-banner button {
+    font: inherit;
+    font-weight: 500;
+    line-height: 1.18;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.drink-lock-banner-card>button {
+    width: 100%;
+    display: block;
+    padding: 1px 0 0;
+    border: 0;
+    border-radius: 0 0 14px 14px;
+    overflow: hidden;
+    color: var(--drink-lock-amber);
+    background: rgb(0 0 0 / 60%);
+    backdrop-filter: blur(3px);
+    font-size: 16px;
+}
+
+.drink-lock-banner-card>button span {
+    display: block;
+    padding: 18px 0;
+    background: hsl(30 39% 2% / 55%);
+    transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.drink-lock-banner>button {
+    padding: 13px 17px;
+    border-radius: 40px;
+    color: hsl(30 30% 85% / 1);
+    backdrop-filter: blur(15px);
+    box-shadow: 0 2.5px 5px rgb(0 0 0 / 50%);
+    font-size: 14px;
+    white-space: nowrap;
+    line-height: 1.1;
+    background: hsl(30deg 100% 15% / 15%);
+    transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .drink-lock-banner-card>button:hover span {
+        background-color: hsl(30 55% 13% / 72%);
+        box-shadow: inset 0 1px hsl(30 86% 72% / 18%);
+    }
+
+    .drink-lock-banner>button:hover {
+        background-color: hsl(30 50% 30% / 36%);
+        border-color: hsl(30 86% 72% / 24%);
+        box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
+    }
+}
+
+.drink-lock-banner-card>button:active span {
+    background-color: hsl(30 62% 18% / 88%);
+    box-shadow: inset 0 2px 6px rgb(0 0 0 / 38%);
+}
+
+.drink-lock-banner>button:active {
+    background-color: hsl(30 52% 34% / 48%);
+    border-color: hsl(30 86% 72% / 32%);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 35%);
+    transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .drink-lock-banner-card>button span,
+    .drink-lock-banner>button {
+        transition: none;
+    }
+
+    .drink-lock-banner>button:active {
+        transform: none;
+    }
+}
+
+.drink-lock-banner button:focus-visible {
+    outline: 2px solid var(--drink-lock-amber);
+    outline-offset: -3px;
+}

@@ -30,10 +30,12 @@
     border-radius: var(--border-radius);
     translate: -50% 0;
     transform: translate(0%, 0);
+    opacity: 1;
     transition:
         transform 300ms ease-out,
         margin-top var(--viewport-status-transition, 300ms ease-out),
-        width var(--viewport-status-transition, 300ms ease-out);
+        width var(--viewport-status-transition, 300ms ease-out),
+        opacity 300ms ease-out;
     /* The wrapper spans the whole top of the video; let taps on its empty area reach
        what is underneath. */
     pointer-events: none;
@@ -42,6 +44,23 @@
 .gripper-cam-pip-wrapper .gripper-cam-frame,
 .gripper-cam-pip-wrapper .button-grippercampip-wrapper > button {
     pointer-events: auto;
+}
+
+/* Fully hide the PIP, including the minimized toggle, while the DrinkLock
+   banner is on screen. Opacity restores the previous PIP state afterward. */
+#mobile-operator-body:has(.drink-lock-banner.is-present)
+    .gripper-cam-pip-wrapper {
+    opacity: 0;
+}
+
+#mobile-operator-body:has(.drink-lock-banner.is-present)
+    .gripper-cam-pip-wrapper
+    .gripper-cam-frame,
+#mobile-operator-body:has(.drink-lock-banner.is-present)
+    .gripper-cam-pip-wrapper
+    .button-grippercampip-wrapper
+    > button {
+    pointer-events: none;
 }
 
 .gripper-cam-pip-wrapper.flying {
