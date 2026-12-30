@@ -4,7 +4,7 @@
     top: 16px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 1001;
+    z-index: 1101;
     display: flex;
     flex-direction: column;
     align-items: center;
