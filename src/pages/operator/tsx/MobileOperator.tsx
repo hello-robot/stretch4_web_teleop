@@ -1,4 +1,6 @@
 import "operator/css/MobileOperator.css";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
+import drinkLockIcon from "operator/icons/IconDrink.svg";
 import { default as React, useState, useSyncExternalStore } from "react";
 import {
     isVoiceControlEnabled,
@@ -12,6 +14,7 @@ import {
 } from "shared/util";
 import {
     buttonFunctionProvider,
+    collisionAvoidanceFunctionProvider,
     drinkLockFunctionProvider,
     homeTheRobotFunctionProvider,
     mapFunctionProvider,
@@ -114,6 +117,13 @@ export const MobileOperator = (props: {
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
     // Track DrinkLock state in local React state
     const [isDrinkLocked, isDrinkLockedSet] = useState<boolean>(false);
+    const [collisionAvoidance, collisionAvoidanceSet] = useState(
+        () => collisionAvoidanceFunctionProvider.getState()
+    );
+    React.useEffect(
+        () => collisionAvoidanceFunctionProvider.setStateChangeCallback(collisionAvoidanceSet),
+        []
+    );
     // Track tool metadata in local React state so MobileOperator (and its
     // descendants, e.g. ButtonPad) re-render when the attached tool changes
     const [toolMetadata, toolMetadataSet] = useState<ToolMetadata | undefined>(
@@ -152,6 +162,11 @@ export const MobileOperator = (props: {
 
     // State for selected scene
     const [sceneSelected, setSceneSelected] = useState<string>("pilot-mode");
+    const showCollisionStatus =
+        sceneSelected === "pilot-mode" &&
+        collisionAvoidance.collisionMonitorActive &&
+        collisionAvoidance.enabled;
+    const showViewportStatus = showCollisionStatus || isDrinkLocked;
     // AutoNav map taps place the robot's pose (seed localization) instead of a goal.
     const [isSettingRobotPose, isSettingRobotPoseSet] = useState<boolean>(false);
     /** Live scene for voice tools (connect opts capture callbacks, not render values). */
@@ -694,7 +709,24 @@ export const MobileOperator = (props: {
                 isDrinkLocked={isDrinkLocked}
                 homingBannerDismissedSet={homingBannerDismissedSet}
             />
-            <div id="mobile-operator-body">
+            <div
+                id="mobile-operator-body"
+                className={showViewportStatus ? "viewport-status-on" : undefined}
+            >
+                <div className="viewport-status-bar">
+                    <span
+                        className={`viewport-status-item${showCollisionStatus ? " is-on" : ""}`}
+                        aria-hidden={!showCollisionStatus}
+                    >
+                        <img src={antiCollisionIcon} alt="Collision Detection on" />
+                    </span>
+                    <span
+                        className={`viewport-status-item viewport-status-item--drink${isDrinkLocked ? " is-on" : ""}`}
+                        aria-hidden={!isDrinkLocked}
+                    >
+                        <img src={drinkLockIcon} alt="DrinkLock on" />
+                    </span>
+                </div>
                 <SwipeableViews
                     className="swipeable-views"
                     index={swipeableViewsIdx}
