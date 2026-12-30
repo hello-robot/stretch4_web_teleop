@@ -295,8 +295,8 @@ export const MobileOperator = (props: {
                 ok: true,
                 enabled: nextEnabled,
                 detail: nextEnabled
-                    ? "DrinkLock enabled."
-                    : "DrinkLock unlocked.",
+                    ? "DrinkLock enabled"
+                    : "DrinkLock unlocked",
             };
         },
         [],
