@@ -156,7 +156,7 @@
     font-size: 14px;
     white-space: nowrap;
     line-height: 1.1;
-    background: hsl(30deg 100% 15% / 15%);
+    background: hsl(30deg 50% 5% / 50%);
     transition:
         background-color 160ms ease-out,
         box-shadow 160ms ease-out;
