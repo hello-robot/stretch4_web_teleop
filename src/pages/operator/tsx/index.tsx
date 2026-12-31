@@ -40,6 +40,7 @@ import { FlyingGripperFunctionProvider } from "./function_providers/FlyingGrippe
 import { FunctionProvider } from "./function_providers/FunctionProvider";
 import { HomeTheRobotFunctionProvider } from "./function_providers/HomeTheRobotFunctionProvider";
 import { MapFunctionProvider } from "./function_providers/MapFunctionProvider";
+import { PregraspFunctionProvider } from "./function_providers/PregraspFunctionProvider";
 import { MovementRecorderFunctionProvider } from "./function_providers/MovementRecorderFunctionProvider";
 import { RunStopFunctionProvider } from "./function_providers/RunStopFunctionProvider";
 import { UnderMapFunctionProvider } from "./function_providers/UnderMapFunctionProvider";
@@ -164,6 +165,7 @@ export var movementRecorderFunctionProvider: MovementRecorderFunctionProvider;
 export var homeTheRobotFunctionProvider: HomeTheRobotFunctionProvider =
     new HomeTheRobotFunctionProvider();
 export var cameraSwitcherFunctionProvider = new CameraSwitcherFunctionProvider();
+export var pregraspFunctionProvider = new PregraspFunctionProvider();
 
 // Create the WebRTC connection and connect the operator room
 connection = new WebRTCConnection({
@@ -410,6 +412,18 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
             console.log("undockState", message.message);
             mapFunctionProvider.setUndockState(message.message);
             break;
+        // @flag pregrasp
+        case "pregraspState":
+            console.log("pregraspState", message.message);
+            pregraspFunctionProvider.setPregraspState(message.message);
+            break;
+        // @flag pregrasp
+        case "pregraspDepth":
+            pregraspFunctionProvider.setDepth(
+                message.message.camera,
+                message.message.result,
+            );
+            break;
         case "relativePose":
             remoteRobot.setRelativePose(message.message);
             break;
@@ -550,6 +564,7 @@ function stopAllRobotMovement(onlyCancelActiveGoalUi: boolean = true): void {
     movementRecorderFunctionProvider?.cancelPlayback();
     remoteRobot?.stopAutoDock();
     remoteRobot?.stopUndock();
+    remoteRobot?.stopPregrasp();
 }
 
 /**

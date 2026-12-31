@@ -33,6 +33,9 @@ export type cmd =
     | StopUndockCommand
     | GlobalLocalizeCommand
     | GetLocalizationCapabilityCommand
+    | PregraspCommand
+    | StopPregraspCommand
+    | GetPregraspDepthCommand
     | ShutdownCommand
     | GetVoiceCapabilityCommand
     | RequestVoiceTokenCommand;
@@ -53,6 +56,41 @@ export interface UndockCommand {
 
 export interface StopUndockCommand {
     type: "stopUndock";
+}
+
+/** Camera streams an object can be picked in. */
+export type PregraspCamera = "overhead" | "gripper";
+
+/** Move the gripper in front of the object at a point of a camera stream. */
+export interface PregraspCommand {
+    type: "pregrasp";
+    camera: PregraspCamera;
+    /** Fractions (0 to 1) of the stream's width and height. */
+    u: number;
+    v: number;
+    speeds: PregraspSpeeds;
+    /** Go even if the point is less accurate than MAX_PICK_ERROR. */
+    confirmed: boolean;
+}
+
+/** Speed limits for moving to an object. 0 leaves one to the robot. */
+export interface PregraspSpeeds {
+    /** The base, lift and arm, in m/s. */
+    linear: number;
+    /** The base, in rad/s. */
+    turn: number;
+    /** In rad/s. */
+    wrist: number;
+}
+
+/** Ask for the depth of a camera stream. The robot answers with a PregraspDepthMessage. */
+export interface GetPregraspDepthCommand {
+    type: "getPregraspDepth";
+    camera: PregraspCamera;
+}
+
+export interface StopPregraspCommand {
+    type: "stopPregrasp";
 }
 
 export interface StopAutoDockCommand {

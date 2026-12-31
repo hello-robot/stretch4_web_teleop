@@ -61,6 +61,10 @@ REQUIRED_NODES = {
 EE_VELOCITY_LIMITER_NODES = {
     "ee_velocity_safety_filter": "End-effector velocity limiter",
 }
+PREGRASP_NODES = {
+    "stretch_grasp": "Pre-grasp",
+    "rgbd_lookup": "Pre-grasp: object lookup",
+}
 NAVIGATION_NODES = {
     "map_server": "Navigation: map server",
     "amcl": "Navigation: localization",
@@ -149,10 +153,25 @@ def read_log(path: Path) -> list:
         return []
 
 
+def has_package(name: str) -> bool:
+    """Whether a ROS package is installed, for features that are skipped without it."""
+    from ament_index_python.packages import PackageNotFoundError, get_package_prefix
+
+    try:
+        get_package_prefix(name)
+        return True
+    except PackageNotFoundError:
+        return False
+
+
 def required_nodes(with_map: bool) -> dict:
     nodes = dict(REQUIRED_NODES)
     if os.environ.get("FEATURE_EE_VELOCITY_LIMITER", "1").lower() in INCLUDED:
         nodes.update(EE_VELOCITY_LIMITER_NODES)
+    if os.environ.get("FEATURE_PREGRASP", "1").lower() in INCLUDED and has_package(
+        "stretch_grasp"
+    ):
+        nodes.update(PREGRASP_NODES)
     if with_map:
         nodes.update(NAVIGATION_NODES)
     elif os.environ.get("FEATURE_LOCAL_COLLISION_AVOIDANCE", "0").lower() in INCLUDED:

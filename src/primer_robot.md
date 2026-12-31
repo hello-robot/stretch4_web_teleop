@@ -67,6 +67,9 @@ A switch statement that routes every incoming `WebRTCMessage` from the operator 
 | `getOccupancyGrid` | `getOccupancyGrid()` |
 | `getStretchTool` | `getStretchTool()` |
 | `homeTheRobot` | `homeTheRobot()` |
+| `pregrasp` | `executePregrasp(camera, point, speeds, confirmed)` |
+| `getPregraspDepth` | `getPregraspDepth(camera, callback)` |
+| `stopPregrasp` | `stopPregrasp()` |
 
 ### Forwarding Callbacks
 

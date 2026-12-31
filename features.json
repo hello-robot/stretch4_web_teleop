@@ -18,5 +18,9 @@
     "aruco_localization": {
         "enabled": false,
         "description": "Offer ArUco tag localization as a fallback when auto-localize fails. Needs a mounted ArUco tag calibrated for the current map (calibrate_tag_cli)."
+    },
+    "pregrasp": {
+        "enabled": true,
+        "description": "Pre-grasp button: click an object in a camera view and the robot moves its gripper in front of it. Needs the stretch_grasp package from stretch4_ros2."
     }
 }

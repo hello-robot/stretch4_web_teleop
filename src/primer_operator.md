@@ -123,6 +123,7 @@ Key module-level exports that components import directly (no prop-drilling):
 | `underMapFunctionProvider` | `UnderMapFunctionProvider` | Autonomous navigation |
 | `homeTheRobotFunctionProvider` | `HomeTheRobotFunctionProvider` | Homing sequence |
 | `cameraSwitcherFunctionProvider` | `CameraSwitcherFunctionProvider` | Camera perspective |
+| `pregraspFunctionProvider` | `PregraspFunctionProvider` | Moving to an object clicked in a camera view |
 | `occupancyGrid` | `ROSOccupancyGrid \| undefined` | Current map data |
 | `stretchTool` | `StretchTool` | Currently mounted tool |
 | `storageHandler` | `StorageHandler` | Persisted layout/recordings |
@@ -223,7 +224,7 @@ There are three component folders, each with a different intended scope:
 | `ButtonPad` | Grid of robot control buttons; receives functions from `ButtonFunctionProvider` |
 | `MovementRecorder` | Feature for recording, naming, editing, and replaying pose sequences |
 | `AutoNav` | Map view + click-to-navigate goal setting |
-| `FooterPilotMode` | Bottom toolbar: camera switcher, action speed, action mode, scene navigation |
+| `FooterPilotMode` | Bottom toolbar: camera switcher, pre-grasp, action speed, action mode, scene navigation |
 | `FooterAutoNav` | Bottom toolbar in auto-nav scene: goal input, move-base controls |
 | `FooterGlobal` | Persistent bottom bar switching between pilot/auto-nav scenes |
 | `HomeTheRobot` | Prominent banner shown when robot is un-homed, with a "Home" button |

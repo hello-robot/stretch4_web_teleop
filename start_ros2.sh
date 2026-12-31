@@ -92,6 +92,9 @@ export FEATURE_LOCAL_COLLISION_AVOIDANCE
 FEATURE_EE_VELOCITY_LIMITER="$(node "$REPO_DIR/feature-flags.js" ee_velocity_limiter)" || exit 1
 export FEATURE_EE_VELOCITY_LIMITER
 
+FEATURE_PREGRASP="$(node "$REPO_DIR/feature-flags.js" pregrasp)" || exit 1
+export FEATURE_PREGRASP
+
 LAUNCH_LOGFILE="$REDIRECT_LOGDIR/web_interface_launch.txt"
 echo "Start ROS2..."
 echo "ROS2 launch output: $LAUNCH_LOGFILE"

@@ -29,8 +29,13 @@ import {
     SetTaskSpaceVelocityCommand,
     ShutdownCommand,
     StopAutoDockCommand,
+    StopPregraspCommand,
+    GetPregraspDepthCommand,
     StopUndockCommand,
     UndockCommand,
+    PregraspCamera,
+    PregraspCommand,
+    PregraspSpeeds,
     ToggleCommand,
     VelocityCommand
 } from "shared/commands";
@@ -502,6 +507,45 @@ export class RemoteRobot extends React.Component<{}, any> {
         let cmd: StopUndockCommand = {
             type: "stopUndock",
         };
+        this.robotChannel(cmd);
+    }
+
+    /**
+     * Move the gripper in front of the object at a point of a camera stream.
+     *
+     * Args:
+     *     camera: The stream that was clicked.
+     *     u, v: Where, as fractions of the stream's width and height.
+     *     speeds: How fast to move.
+     *     confirmed: Go even if the point is inaccurate.
+     */
+    pregrasp(
+        camera: PregraspCamera,
+        u: number,
+        v: number,
+        speeds: PregraspSpeeds,
+        confirmed: boolean,
+    ): void {
+        let cmd: PregraspCommand = {
+            type: "pregrasp",
+            camera,
+            u,
+            v,
+            speeds,
+            confirmed,
+        };
+        this.robotChannel(cmd);
+    }
+
+    /** Ask for the depth of a camera stream, to show where objects can be picked. */
+    getPregraspDepth(camera: PregraspCamera): void {
+        let cmd: GetPregraspDepthCommand = { type: "getPregraspDepth", camera };
+        this.robotChannel(cmd);
+    }
+
+    /** Stop moving to an object. */
+    stopPregrasp(): void {
+        let cmd: StopPregraspCommand = { type: "stopPregrasp" };
         this.robotChannel(cmd);
     }
 
