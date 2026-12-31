@@ -104,10 +104,8 @@ class ServerConfig:
     the Realtime Database."""
     ws_host: str
     ws_port: int
-    """Where the websocket server listens. server.js forwards wss://<host>/teleop here,
-    so it only needs to be reachable from this computer."""
-    public_ws_urls: list[str]
-    """The URLs cloud operators are told to try, in order."""
+    """Where the LAN operators' websocket server listens. server.js forwards
+    wss://<host>/teleop here, so it only needs to be reachable from this computer."""
     local_server_url: str
     """This robot's express server, for minting voice credentials over loopback."""
     video_params_file: Path
@@ -134,7 +132,6 @@ class ServerConfig:
                 f"fleet_id={self.fleet_id}",
                 f"hosting_mode={self.hosting_mode}",
                 f"listen=ws://{self.ws_host}:{self.ws_port}/teleop",
-                f"public_ws_urls={','.join(self.public_ws_urls)}",
                 f"video={self.video_fps}fps max {self.video_max_dim}px, "
                 f"gripper {self.gripper_video_fps}fps",
                 f"audio_device={self.audio_device or '<none>'}",
@@ -142,45 +139,6 @@ class ServerConfig:
                 + ",".join(f"{k}:{int(v)}" for k, v in sorted(self.features.items())),
             ]
         )
-
-
-def _local_ipv4_addresses() -> list[str]:
-    """This computer's non-loopback IPv4 addresses."""
-    addresses: list[str] = []
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            address = info[4][0]
-            if not address.startswith("127.") and address not in addresses:
-                addresses.append(address)
-    except OSError:
-        pass
-    try:
-        # The address of the default route, which getaddrinfo often misses.
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(("8.8.8.8", 80))
-            address = probe.getsockname()[0]
-            if address not in addresses:
-                addresses.append(address)
-    except OSError:
-        pass
-    return addresses
-
-
-def default_public_ws_urls(fleet_id: str) -> list[str]:
-    """wss://<name>/teleop for the names this robot's certificate covers, then its IPs.
-
-    The certificate is issued for the fleet id, <fleet id>.local and <fleet id>.dev, so
-    those names come first. IP addresses only work for operators who have accepted the
-    certificate for that address.
-    """
-    hostname = socket.gethostname()
-    names = [f"{fleet_id}.local", fleet_id, hostname] + _local_ipv4_addresses()
-    urls: list[str] = []
-    for name in names:
-        url = f"wss://{name}/teleop"
-        if name and url not in urls:
-            urls.append(url)
-    return urls
 
 
 def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
@@ -213,12 +171,6 @@ def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
         )
 
     fleet_id = setting("HELLO_FLEET_ID") or socket.gethostname()
-    public_urls = [
-        url.strip()
-        for url in setting("WEB_TELEOP_PUBLIC_WS_URLS").split(",")
-        if url.strip()
-    ] or default_public_ws_urls(fleet_id)
-
     params_file = setting("WEB_TELEOP_VIDEO_PARAMS")
     if not params_file:
         params_file = str(repo_dir / "config" / "configure_video_streams_params.yaml")
@@ -249,7 +201,6 @@ def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
         hosting_mode=hosting_mode,
         ws_host=setting("WEB_TELEOP_WS_HOST", "127.0.0.1"),
         ws_port=int(setting("WEB_TELEOP_WS_PORT", "8765")),
-        public_ws_urls=public_urls,
         local_server_url=setting("WEB_TELEOP_LOCAL_SERVER", "https://localhost").rstrip(
             "/"
         ),

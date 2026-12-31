@@ -66,7 +66,7 @@ const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 /**
  * True for requests from web_teleop_server on the robot itself. It relays
- * minted credentials to cloud operators over their websocket, since a page
+ * minted credentials to cloud operators over their WebRTC data channel, since a page
  * served from Firebase Hosting cannot reach this server.
  *
  * Tunnels such as ngrok also connect from loopback, but they add forwarding

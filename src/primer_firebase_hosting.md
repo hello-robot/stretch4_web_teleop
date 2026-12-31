@@ -410,7 +410,7 @@ stretch4_web_teleop/
 ├── firebase_console_config.sh          # Daemon install, PM2/daemon refresh, and deploy wrapper
 ├── server.js                           # Local HTTPS server; forwards wss://<host>/teleop to web_teleop_server
 ├── stretch4_web_teleop_server/
-│   └── firebase.py                     # Robot rendezvous over RTDB REST: room, seat leases, wss endpoint
+│   └── firebase.py                     # Robot side over RTDB REST: room, seat leases, WebRTC offers
 ├── scripts/
 │   ├── stretch_firebase_daemon.js      # Systemd daemon: presence, control requests, map sync, launch logs
 │   ├── checkFirebaseRobotAccess.js     # Launch-time preflight verifying robot Auth + RTDB identity binding
@@ -443,7 +443,7 @@ stretch4_web_teleop/
 │   │   └── storage_handler/            # FirebaseStorageHandler (operators/<identity>) & LocalStorageHandler
 │   └── shared/signaling/
 │       ├── get_rendezvous.ts           # Picks LocalRendezvous or FirebaseRendezvous by bundle
-│       ├── FirebaseRendezvous.ts       # Operator seat claim + heartbeats; waits for the robot's wss endpoint
+│       ├── FirebaseRendezvous.ts       # Operator seat claim + heartbeats; WebRTC offer/answer through the room
 │       ├── LocalRendezvous.ts          # LAN: the websocket on the page's own origin
 │       └── operatorSeat.ts             # Seat contention and heartbeat staleness predicates
 └── test/
@@ -471,16 +471,16 @@ Installed as `stretch-web-teleop-daemon.service` by [`scripts/install_daemon.sh`
 - **Per-robot feature overrides**: Reads `robots/<fleetId>/config/<flag>` booleans and passes them as `FEATURE_<UPPER_FLAG>=1|0` environment variables (via [`feature-flags.js`](../feature-flags.js)) when spawning [`launch_interface.sh`](../launch_interface.sh) (`./launch_interface.sh -f`) inside a managed process group ([`scripts/launchProcessGroup.js`](../scripts/launchProcessGroup.js)).
 - **Launch log streaming**: Tails child output and flushes up to the last 32 KiB (`LAUNCH_LOG_MAX_CHARS`, matching the `database.rules.json` `.validate` cap) once per second to `launch_logs/<fleetId>`.
 
-### 3. Rendezvous and single-operator seat lease (`src/shared/signaling/`)
+### 3. WebRTC signaling and single-operator seat lease (`src/shared/signaling/`)
 
-The Realtime Database is a rendezvous, not a signaling relay. Commands, telemetry and WebRTC signaling all travel over `web_teleop_server`'s websocket; Firebase only decides who may drive and tells them where to connect. [`createRendezvous()`](shared/signaling/get_rendezvous.ts) picks the door from webpack's `process.env.storage`:
+For cloud operators, the Realtime Database decides who may drive and carries the WebRTC offer and answer; commands and telemetry then travel over the peer connection. [`createRendezvous()`](shared/signaling/get_rendezvous.ts) picks the door from webpack's `process.env.storage`:
 
 - **LAN bundle** (`/local/operator/`): [`LocalRendezvous`](shared/signaling/LocalRendezvous.ts) connects to `wss://<host>/teleop` on the page's own origin.
-- **Cloud bundles** (`/operator/`, `/r/<tag>/operator/`): [`FirebaseRendezvous`](shared/signaling/FirebaseRendezvous.ts) claims the seat, then waits for `rooms/<robotUid>/robot/wss = { sessionId, token, urls, issuedAt }`, which `web_teleop_server` writes for the session holding the seat. The operator tries each URL in turn and says `hello` with its session id and the token. The robot refuses a cloud hello whose session does not hold the seat.
+- **Cloud bundles** (`/operator/`, `/r/<tag>/operator/`): [`FirebaseRendezvous`](shared/signaling/FirebaseRendezvous.ts) claims the seat. `web_teleop_server` then posts a WebRTC offer for that session in `rooms/<robotUid>/robot/sessionDescription` (`{ type: "offer", sdp, sessionId, offerId, streams }`); the operator answers in its seat (`sessionDescription: { type: "answer", sdp, offerId }`) and asks for a new peer connection by writing a fresh nonce to `cameraInfo["hr-renegotiate"]`. The session then runs over the peer connection's `messages` data channel, so the operator never opens a connection to the robot.
 - **Cross-transport seat arbitration (`rooms/<robotUid>/operator`)**:
   - Cloud operators claim it via RTDB transactions in `FirebaseRendezvous.ts` and refresh heartbeats (`OPERATOR_SEAT_HEARTBEAT_MS` in [`operatorSeat.ts`](shared/signaling/operatorSeat.ts)), registering `onDisconnect` cleanup.
   - For LAN operators, `web_teleop_server` writes `{ active: true, transport: "local", alias: "Local", ... }` itself, with ETag-conditional REST writes bounded by `WEB_TELEOP_LEASE_TIMEOUT_MS = 8000`. That makes a LAN session appear as **In Use** on the cloud lobby and blocks concurrent cloud connections (and vice versa). A seat that cannot be read is granted: only a cloud operator could hold it, and they need the Firebase this claim just failed to reach.
-- **Reachability**: Firebase does not relay traffic. A cloud operator must reach one of the robot's URLs (Tailscale, VPN, or a public name; set `WEB_TELEOP_PUBLIC_WS_URLS`) with a certificate their browser trusts.
+- **NAT traversal**: WebRTC with STUN reaches a robot behind a router. Two networks that both use symmetric NAT need a TURN server (see [`primer_robot.md`](primer_robot.md#firebase-signaling)).
 
 ### 4. Operator layout and pose persistence (`FirebaseStorageHandler.tsx`)
 
@@ -547,7 +547,7 @@ The command format, results, and timeouts are in `stretch_firmware_ii/arduino/he
 
 All deployed `/r/<tag>/operator/` rails share **one live Lobby (`/`)** and **one live Realtime Database (`database.rules.json`)**:
 
-- **Must remain backward-compatible across all rails in `release.json`**: `database.rules.json` predicates and RTDB schemas under `uids/<authUid>`, `assignments/<identity>`, `robots/<fleetId>` (`status`, `build`, `branch`, `map_id`, `config`, `control`), `launch_logs/<fleetId>`, `maps/<mapId>`, `rooms/<robotUid>` (the seat leases, `robot/wss`, and the SDP/ICE fields older rails still write), and `operators/<identity>` (`FirebaseStorageHandler` layouts/poses/recordings). Do not tighten a `.validate` rule in a way that rejects writes from an active older rail until that rail is removed from `release.json`.
+- **Must remain backward-compatible across all rails in `release.json`**: `database.rules.json` predicates and RTDB schemas under `uids/<authUid>`, `assignments/<identity>`, `robots/<fleetId>` (`status`, `build`, `branch`, `map_id`, `config`, `control`), `launch_logs/<fleetId>`, `maps/<mapId>`, `rooms/<robotUid>` (seat leases and SDP/ICE signaling), and `operators/<identity>` (`FirebaseStorageHandler` layouts/poses/recordings). Do not tighten a `.validate` rule in a way that rejects writes from an active older rail until that rail is removed from `release.json`.
 - **Alias lookup asymmetry**: When `uids/<authUid>` defines an `<alias>`, `FirebaseLoginHandler.tsx` queries `assignments/<alias>` (and `operators/<identity>` + `rooms/$robotUid/operator/alias` require `<alias>`), whereas `database.rules.json` read/write predicates on `robots`, `launch_logs`, `maps`, and `rooms` accept grants under **either** `assignments/<authUid>` or `assignments/<alias>`.
 - **Versioned per rail**: WebRTC data-channel commands (`src/shared/commands.tsx`, `remoterobot.tsx`, `util.tsx`) are paired per `<tag>` between `/r/<tag>/operator/` and a robot cleanly checked out on `<tag>`. Unreleased `cmd` changes must be tested via `/local/operator/`, `https://<robot-ip>/operator/`, or a preview channel (`branch-*` / `rails-*`) before tagging a new rail.
 

@@ -72,12 +72,10 @@ def test_load_config_environment_wins_over_dotenv(tmp_path):
         {
             "WEB_TELEOP_REPO_DIR": str(tmp_path),
             "HOSTING_MODE": "local",
-            "WEB_TELEOP_PUBLIC_WS_URLS": "wss://a/teleop, wss://b/teleop",
         }
     )
     assert cfg.hosting_mode == "local"
     assert cfg.fleet_id == "stretch-se4-0001"
-    assert cfg.public_ws_urls == ["wss://a/teleop", "wss://b/teleop"]
     assert not cfg.firebase_enabled
 
 
@@ -87,13 +85,6 @@ def test_load_config_rejects_unknown_hosting_mode(tmp_path):
         config.load_config(
             {"WEB_TELEOP_REPO_DIR": str(tmp_path), "HOSTING_MODE": "dual"}
         )
-
-
-def test_default_public_urls_lead_with_certificate_names():
-    urls = config.default_public_ws_urls("stretch-se4-4024")
-    assert urls[0] == "wss://stretch-se4-4024.local/teleop"
-    assert "wss://stretch-se4-4024/teleop" in urls
-    assert len(urls) == len(set(urls))
 
 
 # ------------------------------------------------------------------- images
@@ -235,17 +226,43 @@ def test_stream_events_rebuild_the_value():
     assert firebase._apply_event(value, "put", "/", None) is None
 
 
-def test_verify_cloud_needs_the_seat_holders_token():
-    rendezvous = firebase.FirebaseRendezvous(
-        {}, "", "", "fleet", [], on_cloud_seat=lambda _: None
-    )
-    rendezvous._cloud_session = "holder"
-    rendezvous._cloud_token = "t" * 43
-    assert rendezvous.verify_cloud("holder", "t" * 43)
-    assert rendezvous.verify_cloud("holder", "t" * 43)  # a reconnect
-    assert not rendezvous.verify_cloud("someone-else", "t" * 43)
-    assert not rendezvous.verify_cloud("holder", "wrong")
-    assert not rendezvous.verify_cloud("holder", None)
+def _seat(session_id, active=True, answer=None, nonce=None, transport="firebase"):
+    seat = {"active": active, "transport": transport, "sessionId": session_id}
+    if answer:
+        seat["sessionDescription"] = {"type": "answer", "offerId": answer, "sdp": "v=0"}
+    if nonce:
+        seat["cameraInfo"] = {"hr-renegotiate": nonce}
+    return seat
+
+
+def test_seat_watcher_reports_seat_changes_answers_and_renegotiation():
+    watcher = firebase.SeatWatcher()
+    assert watcher.update(_seat("a")) == [("seat", "a")]
+    assert watcher.update({**_seat("a"), "claimedAt": 5}) == []  # heartbeat
+    assert watcher.update(_seat("a", answer="o1")) == [("answer", "a", "o1", "v=0")]
+    assert watcher.update(_seat("a", answer="o1")) == []
+    assert watcher.update(_seat("a", answer="o1", nonce="n1")) == [("renegotiate", "a")]
+    assert watcher.update(_seat("a", answer="o2", nonce="n1")) == [
+        ("answer", "a", "o2", "v=0")
+    ]
+    assert watcher.update(_seat("a", active=False)) == [("seat", None)]
+    assert watcher.update(None) == []
+
+
+def test_seat_watcher_ignores_what_a_new_seat_holder_left_from_before():
+    watcher = firebase.SeatWatcher()
+    # A tab that rejoins keeps its old answer and nonce in the seat for a moment.
+    assert watcher.update(_seat("b", answer="old", nonce="old")) == [("seat", "b")]
+    assert watcher.update(_seat("b", answer="new", nonce="old")) == [
+        ("answer", "b", "new", "v=0")
+    ]
+
+
+def test_seat_watcher_ignores_lan_seats():
+    watcher = firebase.SeatWatcher()
+    assert watcher.update(_seat("lan", transport="local")) == []
+    assert watcher.update(_seat("c")) == [("seat", "c")]
+    assert watcher.update(_seat("lan", transport="local")) == [("seat", None)]
 
 
 # ------------------------------------------------------------ serialisation

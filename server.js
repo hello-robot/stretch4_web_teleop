@@ -96,7 +96,7 @@ if (isVoiceControlEnabled) {
      *
      * Only the LAN operator web_teleop_server has reported may mint, except for
      * web_teleop_server itself on loopback, which mints on behalf of cloud
-     * operators and relays the credential over its websocket.
+     * operators and relays the credential over their data channel.
      */
     const validateVoiceSession = (req) =>
         voiceSessionAuth.validate(

@@ -6,12 +6,12 @@ What differs between them is the **hosting mode**: which host serves the operato
 
 ## Hosting modes
 
-The robot's own `express` server runs in every mode. The hosting mode decides where an operator *fetches* the interface from, and with it how the operator finds the robot's websocket.
+The robot's own `express` server runs in every mode. The hosting mode decides where an operator *fetches* the interface from, and with it how the operator reaches `web_teleop_server`.
 
 | Mode | Doors open | Bundles built | How operators reach `web_teleop_server` |
 | --- | --- | --- | --- |
 | `local` | LAN only | `dist/` | `wss://<host>/teleop`, same origin as the page |
-| `firebase` | LAN **and** cloud | `dist/` and `dist-firebase/` | LAN as above; cloud operators claim the seat in Firebase and get the URLs and a token |
+| `firebase` | LAN **and** cloud | `dist/` and `dist-firebase/` | LAN as above; cloud operators claim the seat in Firebase and get a WebRTC offer there |
 
 There is no `dual`. `--firebase` *adds* the cloud door rather than replacing the LAN one, so the configuration that used to be called dual is simply what `firebase` means now — and the operator picks a door by URL, not by launch flag.
 

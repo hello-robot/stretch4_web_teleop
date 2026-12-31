@@ -1,12 +1,30 @@
 import { OperatorSeatBlock } from "./operatorSeat";
 
-/** Where and how this operator connects to the robot's websocket. */
-export interface RobotEndpoint {
-    /** wss:// URLs to try, in order. */
-    urls: string[];
-    /** Proof of the Firebase seat; LAN operators need none. */
-    token?: string;
-    transport: "local" | "firebase";
+/**
+ * How this operator reaches the robot: over a websocket on the LAN, or, from
+ * the cloud, over a WebRTC data channel set up through the Firebase room.
+ */
+export type RobotEndpoint =
+    | { transport: "local"; /** wss:// URLs to try, in order. */ urls: string[] }
+    | { transport: "firebase" };
+
+/** The robot's WebRTC offer to this operator, from the Firebase room. */
+export interface RobotOffer {
+    offerId: string;
+    sdp: string;
+    /** Stream name by transceiver mid. */
+    streams: Record<string, string>;
+}
+
+/** WebRTC signaling through the Firebase room, for cloud operators. */
+export interface CloudSignaling {
+    /** Called with each new offer the robot makes this session. */
+    onOffer(listener: (offer: RobotOffer) => void): void;
+    answer(offerId: string, sdp: string): void;
+    /** Ask the robot for a new peer connection. */
+    renegotiate(): void;
+    /** Whether this page holds the operator seat. */
+    holdsSeat(): boolean;
 }
 
 /** What the robot says when it accepts an operator. */
@@ -30,12 +48,12 @@ export interface RendezvousProps {
 }
 
 /**
- * Finds the robot's websocket and the right to drive it.
+ * Finds the robot and the right to drive it.
  *
- * On the LAN the page and the websocket share an origin and anyone who can open
- * the page may drive. From the cloud, the operator first claims the seat in
- * the Firebase room; the robot answers there with the websocket URLs and a
- * token for this session.
+ * On the LAN the page and the robot's websocket share an origin, and the robot
+ * itself decides who drives. From the cloud, the operator claims the seat in
+ * the Firebase room; the robot then offers a peer connection there, and the
+ * session runs over its "messages" data channel.
  */
 export abstract class Rendezvous {
     /** One browser tab. The robot keys the session, and the Firebase seat, on it. */
@@ -50,8 +68,13 @@ export abstract class Rendezvous {
     /** Sign in, find the robot's room. Resolves once join() may be called. */
     public abstract configure(roomName: string | null): Promise<void>;
 
-    /** Take the seat and learn where to connect. Null when that is not possible now. */
+    /** Take the seat and learn how to connect. Null when that is not possible now. */
     public abstract join(): Promise<RobotEndpoint | null>;
+
+    /** Signaling through the room, for cloud operators. */
+    public signaling(): CloudSignaling | null {
+        return null;
+    }
 
     /** Give up the seat. */
     public abstract leave(): void;

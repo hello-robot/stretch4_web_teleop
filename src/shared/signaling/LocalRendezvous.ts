@@ -10,7 +10,8 @@ import { Rendezvous, RobotEndpoint, RobotWelcome } from "./Rendezvous";
 /**
  * The LAN door. The robot's websocket is on the same origin as this page
  * (server.js forwards wss://<host>/teleop to web_teleop_server), and the robot
- * itself decides who drives, so there is no seat to take here.
+ * itself decides who drives, so there is no seat to take here. Commands and
+ * WebRTC signaling both go over that websocket.
  */
 export class LocalRendezvous extends Rendezvous {
     public readonly transport = "local" as const;

@@ -1,6 +1,6 @@
 # Primer: Operator Page
 
-The **operator page** is the browser-based UI through which a user teleoperates the Stretch 4 robot. It connects to `web_teleop_server` on the robot over a websocket (commands and telemetry) and WebRTC (cameras, robot audio, lossy telemetry), receives sensor/camera data, and sends movement commands back.
+The **operator page** is the browser-based UI through which a user teleoperates the Stretch 4 robot. It connects to `web_teleop_server` on the robot over a websocket on the LAN or a WebRTC data channel from the cloud (commands and telemetry), plus WebRTC media (cameras, robot audio, lossy telemetry), receives sensor/camera data, and sends movement commands back.
 
 > For a step-by-step checklist of adding a new capability end to end, see [How to Add a New Feature (Summary)](#how-to-add-a-new-feature-summary) below and [`primer_robot.md`](primer_robot.md#how-to-add-a-new-robot-capability-summary).
 
@@ -33,7 +33,7 @@ Before describing the operator page itself, it helps to understand the shared la
 
 ### `commands.tsx`
 
-This file defines the common language between the operator and the robot. It defines every **command** the interface can transmit — the full vocabulary of robot actions. For example, you can ask Nav2 to navigate the robot using the MoveBaseCommand, or you can ask the driver for the battery's current voltage using GetBatteryStateCommand. Every action taken in the web interface is converted into a command and sent over the websocket to `web_teleop_server`, where it is interpreted and further transmitted to Stretch's ROS2 packages.
+This file defines the common language between the operator and the robot. It defines every **command** the interface can transmit — the full vocabulary of robot actions. For example, you can ask Nav2 to navigate the robot using the MoveBaseCommand, or you can ask the driver for the battery's current voltage using GetBatteryStateCommand. Every action taken in the web interface is converted into a command and sent over the session's link (the websocket on the LAN, a WebRTC data channel from the cloud) to `web_teleop_server`, where it is interpreted and further transmitted to Stretch's ROS2 packages.
 
 Each command is a TypeScript interface with a `type` discriminant:
 
@@ -43,7 +43,7 @@ export interface HomeTheRobotCommand {
 }
 ```
 
-All commands are collected into the `cmd` union type, which is what the websocket actually carries:
+All commands are collected into the `cmd` union type, which is what the session's link actually carries:
 
 ```ts
 export type cmd = DriveCommand | IncrementalMove | HomeTheRobotCommand | ...;
@@ -53,7 +53,7 @@ export type cmd = DriveCommand | IncrementalMove | HomeTheRobotCommand | ...;
 
 ### `remoterobot.tsx`
 
-This file wraps the logic for receiving and transmitting commands, sensor streams, etc. over the robot connection in a nice API for the operator browser. You can think of `RemoteRobot` as the bridge between the operator browser and the robot. The interface creates a single instance of `RemoteRobot` and uses it for the duration of the session that it is connected to the robot. On the other end, `web_teleop_server` is listening for commands from / transmitting data to `RemoteRobot`. Each method packages a command and sends it over the websocket:
+This file wraps the logic for receiving and transmitting commands, sensor streams, etc. over the robot connection in a nice API for the operator browser. You can think of `RemoteRobot` as the bridge between the operator browser and the robot. The interface creates a single instance of `RemoteRobot` and uses it for the duration of the session that it is connected to the robot. On the other end, `web_teleop_server` is listening for commands from / transmitting data to `RemoteRobot`. Each method packages a command and sends it over the session's link:
 
 ```ts
 homeTheRobot() {
@@ -82,11 +82,11 @@ You generally do not need to edit this file unless adding a new message type.
 
 *Note: You should rarely need to touch this file.*
 
-`RobotConnection` opens the session with the robot: it sends `hello` over the websocket, answers the robot's WebRTC offer (video, audio and the lossy `telemetry` data channel), answers pings, and reconnects when the link drops. The protocol is described at the top of `stretch4_web_teleop_server/session.py`.
+`RobotConnection` opens the session with the robot. On the LAN it sends `hello` over the websocket; from the cloud it waits for the robot's offer in the Firebase room, and the session runs over the `messages` data channel. Either way it answers the robot's WebRTC offer (video, audio and the lossy `telemetry` data channel), answers pings, and reconnects when the link drops. The protocol is described at the top of `stretch4_web_teleop_server/session.py`.
 
 ### `signaling/`
 
-Finds the robot's websocket (`get_rendezvous.ts`): `LocalRendezvous` for `/local/operator/` uses `wss://<host>/teleop` on the page's own origin; `FirebaseRendezvous` for cloud operator bundles claims the operator seat in Realtime Database `rooms/<robotUid>` (seat rules in `operatorSeat.ts`) and waits for the robot to answer with its websocket URLs and a token.
+Finds the robot (`get_rendezvous.ts`): `LocalRendezvous` for `/local/operator/` uses `wss://<host>/teleop` on the page's own origin; `FirebaseRendezvous` for cloud operator bundles claims the operator seat in Realtime Database `rooms/<robotUid>` (seat rules in `operatorSeat.ts`) and carries the WebRTC offer and answer through the room.
 
 ______________________________________________________________________
 
@@ -280,7 +280,7 @@ WebRTC media (aiortc on the robot)
         ▼
   handleRemoteTrackAdded()      ← feeds camera <video> elements
 
-websocket + lossy WebRTC "telemetry" channel (robot → operator)
+websocket (LAN) or "messages" channel (cloud), + lossy "telemetry" channel (robot → operator)
         │
         ▼
   handleWebRTCMessage()         ← index.tsx switch statement
@@ -307,7 +307,7 @@ websocket + lossy WebRTC "telemetry" channel (robot → operator)
   RemoteRobot.someAction()   →   cmd object
         │
         ▼
-  websocket wss://<robot>/teleop (operator → robot)
+  websocket wss://<robot>/teleop (LAN) or "messages" channel (cloud) (operator → robot)
         │
         ▼
   web_teleop_server: RosRobot._dispatch()

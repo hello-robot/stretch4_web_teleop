@@ -1,7 +1,7 @@
 """Entry point of `web_teleop_server`.
 
 One process, three threads of work:
-- the asyncio loop: the operator websocket, WebRTC (aiortc), Firebase rendezvous;
+- the asyncio loop: the LAN operator websocket, WebRTC (aiortc), Firebase signaling;
 - an rclpy MultiThreadedExecutor: `RosRobot`, which talks to the rest of the robot;
 - one thread per camera stream, reading stretch4_body's `SensorClient`.
 """
@@ -101,8 +101,11 @@ async def run(config: ServerConfig) -> None:
             config.robot_username,
             config.robot_password,
             config.fleet_id,
-            config.public_ws_urls,
             on_cloud_seat=lambda session_id: server.on_cloud_seat(session_id),
+            on_answer=lambda session_id, offer_id, sdp: server.on_cloud_answer(
+                session_id, offer_id, sdp
+            ),
+            on_renegotiate=lambda session_id: server.on_cloud_renegotiate(session_id),
         )
 
     server = TeleopServer(config, media, rendezvous)

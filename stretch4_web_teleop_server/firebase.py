@@ -1,31 +1,34 @@
-"""Firebase rendezvous for cloud operators, over the Realtime Database REST API.
+"""Firebase signaling for cloud operators, over the Realtime Database REST API.
 
 The room scheme is the one the robot browser used:
 
-- rooms/<robotUid>/robot     the robot's slot: {active, uid}. The robot now also writes
-                             `wss` there: {sessionId, token, urls, issuedAt}, which tells
-                             the operator holding the seat where to connect and with what.
+- rooms/<robotUid>/robot     the robot's slot: {active, uid}, plus the robot's current
+                             offer for the seat holder in `sessionDescription`:
+                             {type: "offer", sdp, sessionId, offerId, streams}.
 - rooms/<robotUid>/operator  the operator seat. Cloud operators claim it by transaction
-                             and heartbeat claimedAt; the robot claims it with
-                             transport "local" for LAN operators, so only one operator
-                             holds the robot across both doors.
+                             and heartbeat claimedAt, and write their answer into it
+                             (`sessionDescription`: {type: "answer", sdp, offerId}). They
+                             ask for a new peer connection by writing a fresh nonce to
+                             `cameraInfo["hr-renegotiate"]`. The robot claims the seat
+                             with transport "local" for LAN operators, so only one
+                             operator holds the robot across both doors.
 - robots/<fleetId>/status    online / occupied / offline, for the dashboard.
 
-What changed is what happens once a cloud operator holds the seat. Instead of WebRTC
-offers and ICE candidates in the room, the robot answers with a websocket URL list and
-a token for that session, and everything else (commands, telemetry, WebRTC signaling) goes
-over that websocket.
+Holding the seat is what admits a cloud operator. The robot offers as soon as they take
+it, with every ICE candidate in the SDP, and the operator answers with all of theirs, so
+no candidates are trickled. Commands and telemetry then travel over the WebRTC "messages"
+data channel, which NAT traversal (STUN) gets through without the operator ever opening
+a connection to the robot.
 
 The REST API has no onDisconnect, so a robot that dies without stopping leaves its slot
-active. Operators then fail to reach the websocket and retry; the next launch reclaims
-the slot. Cloud operators still arm their own onDisconnect with the JS SDK.
+active until the next launch reclaims it. Cloud operators still arm their own
+onDisconnect with the JS SDK.
 """
 
 import asyncio
 import json
 import logging
 import os
-import secrets
 import time
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
@@ -333,11 +336,72 @@ def cloud_session_of(seat: Any) -> str | None:
     return None
 
 
+def answer_of(seat: Any) -> tuple[str, str] | None:
+    """(offerId, sdp) of the answer in a seat, or None."""
+    description = seat.get("sessionDescription") if isinstance(seat, dict) else None
+    if (
+        isinstance(description, dict)
+        and description.get("type") == "answer"
+        and isinstance(description.get("offerId"), str)
+        and isinstance(description.get("sdp"), str)
+    ):
+        return description["offerId"], description["sdp"]
+    return None
+
+
+def renegotiate_nonce_of(seat: Any) -> str | None:
+    """The seat holder's latest request for a new peer connection, or None."""
+    info = seat.get("cameraInfo") if isinstance(seat, dict) else None
+    nonce = info.get(RENEGOTIATE_KEY) if isinstance(info, dict) else None
+    return nonce if isinstance(nonce, str) else None
+
+
+RENEGOTIATE_KEY = "hr-renegotiate"
+
+
+class SeatWatcher:
+    """Turns successive values of the operator seat into the events the server acts on.
+
+    Returns, for each new seat value, the calls to make: ("seat", session_id or None),
+    ("answer", session_id, offer_id, sdp) and ("renegotiate", session_id).
+    """
+
+    def __init__(self) -> None:
+        self.session: str | None = None
+        self._answer: str | None = None
+        self._nonce: str | None = None
+
+    def update(self, seat: Any) -> list[tuple]:
+        events: list[tuple] = []
+        session_id = cloud_session_of(seat)
+        if session_id != self.session:
+            self.session = session_id
+            # What the seat already says belongs to an older peer connection: the
+            # server offers a new seat holder a fresh one anyway.
+            answer = answer_of(seat)
+            self._answer = answer[0] if answer else None
+            self._nonce = renegotiate_nonce_of(seat)
+            events.append(("seat", session_id))
+        if session_id is None:
+            return events
+        answer = answer_of(seat)
+        if answer is not None and answer[0] != self._answer:
+            self._answer = answer[0]
+            events.append(("answer", session_id, answer[0], answer[1]))
+        nonce = renegotiate_nonce_of(seat)
+        if nonce is not None and nonce != self._nonce:
+            self._nonce = nonce
+            events.append(("renegotiate", session_id))
+        return events
+
+
 class FirebaseRendezvous:
     """The robot's side of the Firebase room.
 
-    Calls `on_cloud_seat(session_id or None)` whenever the cloud operator holding the
-    seat changes, so the server can end a session whose seat was lost.
+    Calls, one at a time and in order:
+    - `on_cloud_seat(session_id or None)` when the cloud operator holding the seat changes;
+    - `on_answer(session_id, offer_id, sdp)` when they answer an offer;
+    - `on_renegotiate(session_id)` when they ask for a new peer connection.
     """
 
     def __init__(
@@ -346,23 +410,27 @@ class FirebaseRendezvous:
         username: str,
         password: str,
         fleet_id: str,
-        public_urls: list[str],
-        on_cloud_seat: Callable[[str | None], Awaitable[None] | None],
+        on_cloud_seat: Callable[[str | None], Awaitable[None]],
+        on_answer: Callable[[str, str, str], Awaitable[None]],
+        on_renegotiate: Callable[[str], Awaitable[None]],
     ) -> None:
         self._config = config
         self._username = username
         self._password = password
         self.fleet_id = fleet_id
-        self.public_urls = public_urls
-        self._on_cloud_seat = on_cloud_seat
+        self._handlers: dict[str, Callable[..., Awaitable[None]]] = {
+            "seat": on_cloud_seat,
+            "answer": on_answer,
+            "renegotiate": on_renegotiate,
+        }
         self._session: aiohttp.ClientSession | None = None
         self.auth: FirebaseAuth | None = None
         self.db: RealtimeDatabase | None = None
         self.room_uid: str | None = None
         self._stop = asyncio.Event()
-        self._stream_task: asyncio.Task | None = None
-        self._cloud_session: str | None = None
-        self._cloud_token: str | None = None
+        self._tasks: list[asyncio.Task] = []
+        self._seat = SeatWatcher()
+        self._events: asyncio.Queue = asyncio.Queue()
         self.ready = False
 
     def _check_config(self) -> None:
@@ -403,22 +471,25 @@ class FirebaseRendezvous:
                 lambda current: release_local_seat(current, stale, _now_ms()),
             )
 
-        # onwindowunload was flaky for the browser too: always reclaim the slot.
+        # Always reclaim the slot; this also drops any offer a previous run left there.
         await self.db.put(f"rooms/{uid}/robot", {"active": True, "uid": uid})
         await self.set_status("online")
         self.ready = True
-        self._stream_task = asyncio.create_task(
-            self.db.stream(f"rooms/{uid}/operator", self._on_seat, self._stop)
-        )
+        self._tasks = [
+            asyncio.create_task(self._dispatch_events()),
+            asyncio.create_task(
+                self.db.stream(f"rooms/{uid}/operator", self._on_seat, self._stop)
+            ),
+        ]
         logger.info("Firebase rendezvous ready in rooms/%s for %s", uid, self.fleet_id)
 
     async def stop(self) -> None:
         """Leave the room and mark the robot offline."""
         self._stop.set()
-        if self._stream_task is not None:
-            self._stream_task.cancel()
+        for task in self._tasks:
+            task.cancel()
             try:
-                await self._stream_task
+                await task
             except (asyncio.CancelledError, Exception):
                 pass
         if self.ready and self.db is not None and self.room_uid is not None:
@@ -443,59 +514,52 @@ class FirebaseRendezvous:
     # ----------------------------------------------------------- cloud operator
 
     def _on_seat(self, seat: Any) -> None:
-        session_id = cloud_session_of(seat)
-        if session_id == self._cloud_session:
-            return
-        self._cloud_session = session_id
-        self._cloud_token = None
-        if session_id is not None:
-            logger.info("Cloud operator %s holds the seat", session_id)
-            asyncio.ensure_future(self._offer_endpoint(session_id))
-        else:
-            asyncio.ensure_future(self._withdraw_endpoint())
-        result = self._on_cloud_seat(session_id)
-        if asyncio.iscoroutine(result):
-            asyncio.ensure_future(result)
+        for event in self._seat.update(seat):
+            if event[0] == "seat":
+                logger.info("Cloud operator seat: %s", event[1] or "free")
+            self._events.put_nowait(event)
 
-    async def _offer_endpoint(self, session_id: str) -> None:
-        """Tell the cloud operator holding the seat where to connect, and with what."""
-        token = secrets.token_urlsafe(32)
-        self._cloud_token = token
+    async def _dispatch_events(self) -> None:
+        while True:
+            event = await self._events.get()
+            try:
+                await self._handlers[event[0]](*event[1:])
+            except Exception:
+                logger.exception("Handling the seat event %s failed", event[0])
+
+    async def publish_offer(
+        self, session_id: str, offer_id: str, sdp: str, streams: dict[str, str]
+    ) -> None:
+        """Offer the seat holder a peer connection."""
         try:
             await self.db.patch(
                 f"rooms/{self.room_uid}/robot",
                 {
-                    "wss": {
+                    "sessionDescription": {
+                        "type": "offer",
+                        "sdp": sdp,
                         "sessionId": session_id,
-                        "token": token,
-                        "urls": self.public_urls,
-                        "issuedAt": _now_ms(),
+                        "offerId": offer_id,
+                        # A list: a map keyed "0", "1", ... would come back as an array.
+                        "streams": [
+                            {"mid": mid, "name": name} for mid, name in streams.items()
+                        ],
                     }
                 },
             )
         except Exception as err:
-            logger.error("Could not publish the websocket endpoint: %s", err)
+            logger.error("Could not publish the WebRTC offer: %s", err)
 
-    async def _withdraw_endpoint(self) -> None:
+    async def clear_offer(self) -> None:
+        """Withdraw the offer once its session is over. Best effort."""
+        if self.db is None or self.room_uid is None:
+            return
         try:
-            await self.db.put(f"rooms/{self.room_uid}/robot/wss", None)
+            await self.db.patch(
+                f"rooms/{self.room_uid}/robot", {"sessionDescription": None}
+            )
         except Exception as err:
-            logger.warning("Could not withdraw the websocket endpoint: %s", err)
-
-    def verify_cloud(self, session_id: str, token: str | None) -> bool:
-        """Accept a cloud operator's websocket hello.
-
-        The token is good for as long as that session holds the seat, so a tab whose
-        link dropped can reconnect with it. Everyone assigned to this robot can read the
-        room, so the token proves no more than the seat does: it stops anyone who has
-        not been assigned the robot, and anyone who does not hold the seat right now.
-        """
-        return bool(
-            token
-            and self._cloud_token is not None
-            and session_id == self._cloud_session
-            and secrets.compare_digest(token, self._cloud_token)
-        )
+            logger.warning("Could not withdraw the WebRTC offer: %s", err)
 
     # ------------------------------------------------------------ LAN operator
 

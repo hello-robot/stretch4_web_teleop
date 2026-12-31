@@ -1,11 +1,17 @@
 /**
  * The operator's connection to the robot.
  *
- * Commands, reliable telemetry and WebRTC signaling travel over one websocket to
- * web_teleop_server on the robot. The cameras, the robot's microphone and
- * superseded telemetry (joint states, odometry, map pose) travel over a WebRTC
- * peer connection the robot offers on that websocket: video and audio need UDP,
- * and stale joint states are better dropped than retransmitted.
+ * The session (welcome, commands, reliable telemetry, pings) runs over one link:
+ *
+ * - LAN operators: a websocket to web_teleop_server on the page's own origin,
+ *   which also carries the WebRTC offer and answer.
+ * - Cloud operators: a WebRTC data channel named "messages". The offer and the
+ *   answer go through the robot's Firebase room, so the operator never has to
+ *   open a connection to the robot; WebRTC finds the way through NAT.
+ *
+ * Either way the robot also sends the cameras, its microphone and superseded
+ * telemetry (joint states, odometry, map pose) over WebRTC: video and audio need
+ * UDP, and stale joint states are better dropped than retransmitted.
  *
  * The protocol is described in stretch4_web_teleop_server/session.py.
  */
@@ -13,8 +19,8 @@ import { safelyParseJSON, waitUntil, WebRTCMessage } from "shared/util";
 import { createRendezvous } from "shared/signaling/get_rendezvous";
 import { OperatorSeatBlock } from "shared/signaling/operatorSeat";
 import {
+    CloudSignaling,
     Rendezvous,
-    RobotEndpoint,
     RobotWelcome,
 } from "shared/signaling/Rendezvous";
 import { createSingleFlight } from "./connectionRecovery";
@@ -23,6 +29,10 @@ export const PROTOCOL_VERSION = 1;
 
 /** Waiting on a websocket to open and the robot to welcome it. */
 const HELLO_TIMEOUT_MS = 8000;
+/** A fresh cloud seat gets an offer by itself; past this, ask for one. */
+const CLOUD_OFFER_WAIT_MS = 10000;
+/** Waiting on a cloud peer connection, from asking for it to the welcome. */
+const CLOUD_CONNECT_TIMEOUT_MS = 20000;
 /** The robot pings every second; this much silence means the link is down. */
 const LINK_TIMEOUT_MS = 3500;
 /** The answer goes out once ICE gathering finishes, or after this long. */
@@ -33,6 +43,31 @@ const RENEGOTIATE_INTERVAL_MS = 5000;
 const ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun1.l.google.com:19302" }];
 
 type Attempt = "welcome" | "rejected" | "failed";
+
+/** What a session runs over: a websocket, or the "messages" data channel. */
+interface Link {
+    send(text: string): void;
+    isOpen(): boolean;
+    close(): void;
+}
+
+function socketLink(ws: WebSocket): Link {
+    return {
+        send: (text) => ws.send(text),
+        isOpen: () => ws.readyState === WebSocket.OPEN,
+        close: () => {
+            if (ws.readyState <= WebSocket.OPEN) ws.close();
+        },
+    };
+}
+
+function channelLink(channel: RTCDataChannel): Link {
+    return {
+        send: (text) => channel.send(text),
+        isOpen: () => channel.readyState === "open",
+        close: () => channel.close(),
+    };
+}
 
 export interface RobotConnectionProps {
     onMessage: (message: WebRTCMessage | WebRTCMessage[]) => void;
@@ -49,7 +84,8 @@ export interface RobotConnectionProps {
 
 export class RobotConnection {
     private rendezvous: Rendezvous;
-    private ws?: WebSocket;
+    private cloud: CloudSignaling | null;
+    private link?: Link;
     private welcomed = false;
     private lastMessageAt = 0;
     private attempt = 0;
@@ -57,6 +93,7 @@ export class RobotConnection {
     private streamNames: Record<string, string> = {};
     private lastRenegotiation = 0;
     private rejection: OperatorSeatBlock | null = null;
+    private welcomeWaiters = new Set<(result: Attempt) => void>();
     private runRecovery = createSingleFlight();
 
     private onMessage: RobotConnectionProps["onMessage"];
@@ -70,6 +107,12 @@ export class RobotConnection {
         this.rendezvous = createRendezvous({
             onGoodbye: () => this.stop(),
             onOperatorDisplaced: props.onOperatorDisplaced,
+        });
+        this.cloud = this.rendezvous.signaling();
+        this.cloud?.onOffer((offer) => {
+            void this.acceptOffer(offer.sdp, offer.streams, (sdp) =>
+                this.cloud!.answer(offer.offerId, sdp),
+            );
         });
     }
 
@@ -92,89 +135,108 @@ export class RobotConnection {
      */
     async addOperatorToRobotRoom(): Promise<boolean> {
         this.rejection = null;
-        this.closeSocket();
+        this.closeLink();
         const endpoint = await this.rendezvous.join();
         if (!endpoint) return false;
+        if (endpoint.transport === "firebase") return this.joinCloud();
         for (const url of endpoint.urls) {
-            const result = await this.openSession(url, endpoint);
+            const result = await this.openSocket(url);
             if (result === "welcome") return true;
             if (result === "rejected") return false;
         }
         return false;
     }
 
-    private openSession(url: string, endpoint: RobotEndpoint): Promise<Attempt> {
+    /** Cloud: wait for the robot's offer and the welcome on its channel. */
+    private async joinCloud(): Promise<boolean> {
+        // Taking a fresh seat makes the robot offer by itself. A seat this page
+        // already held, or one whose session the robot has closed, needs asking.
+        if ((await this.waitForWelcome(CLOUD_OFFER_WAIT_MS)) === "welcome") {
+            return true;
+        }
+        this.cloud?.renegotiate();
+        return (
+            (await this.waitForWelcome(CLOUD_CONNECT_TIMEOUT_MS)) === "welcome"
+        );
+    }
+
+    /** LAN: open a websocket and say hello. */
+    private openSocket(url: string): Promise<Attempt> {
         const attempt = ++this.attempt;
-        return new Promise<Attempt>((resolve) => {
-            let settled = false;
-            let ws: WebSocket;
-            const settle = (result: Attempt) => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                resolve(result);
-            };
-            try {
-                ws = new WebSocket(url);
-            } catch (error) {
-                console.warn(`Cannot open ${url}:`, error);
-                resolve("failed");
+        let ws: WebSocket;
+        try {
+            ws = new WebSocket(url);
+        } catch (error) {
+            console.warn(`Cannot open ${url}:`, error);
+            return Promise.resolve("failed");
+        }
+        const link = socketLink(ws);
+        ws.onopen = () => {
+            ws.send(
+                JSON.stringify({
+                    kind: "hello",
+                    protocol: PROTOCOL_VERSION,
+                    sessionId: this.rendezvous.sessionId,
+                    transport: "local",
+                }),
+            );
+        };
+        ws.onmessage = (event) => {
+            if (attempt !== this.attempt) {
+                ws.close();
                 return;
             }
-            const timer = setTimeout(() => {
-                console.warn(`No answer from ${url}`);
-                settle("failed");
-                ws.close();
-            }, HELLO_TIMEOUT_MS);
-
-            ws.onopen = () => {
-                ws.send(
-                    JSON.stringify({
-                        kind: "hello",
-                        protocol: PROTOCOL_VERSION,
-                        sessionId: this.rendezvous.sessionId,
-                        transport: endpoint.transport,
-                        token: endpoint.token,
-                    }),
-                );
-            };
-            ws.onmessage = (event) => {
-                if (attempt !== this.attempt) {
-                    ws.close();
-                    return;
-                }
-                const data = safelyParseJSON(event.data);
-                if (!settled) {
-                    if (data?.kind === "welcome") {
-                        this.ws = ws;
-                        this.welcomed = true;
-                        this.lastMessageAt = Date.now();
-                        console.log(`Connected to ${data.robot} over ${url}`);
-                        settle("welcome");
-                        this.rendezvous.onWelcome(data as RobotWelcome);
-                        this.onSessionStart?.();
-                    } else if (data?.kind === "rejected") {
-                        console.warn(`Robot refused this operator: ${data.detail}`);
-                        if (data.reason === "occupied" || data.reason === "protocol") {
-                            this.rejection = "other";
-                        }
-                        settle("rejected");
-                        ws.close();
-                    }
-                    return;
-                }
-                if (this.ws === ws) this.onSocketMessage(data);
-            };
-            ws.onclose = () => {
-                settle("failed");
-                if (this.ws === ws) this.onSocketClosed();
-            };
+            this.onLinkMessage(link, safelyParseJSON(event.data));
+        };
+        ws.onclose = () => this.onLinkClosed(link);
+        return this.waitForWelcome(HELLO_TIMEOUT_MS).then((result) => {
+            if (result !== "welcome") link.close();
+            return result;
         });
     }
 
-    private onSocketMessage(data: any) {
-        this.lastMessageAt = Date.now();
+    /** Resolves when the robot welcomes or rejects this operator, or after `ms`. */
+    private waitForWelcome(ms: number): Promise<Attempt> {
+        if (this.welcomed && this.link?.isOpen()) {
+            return Promise.resolve("welcome");
+        }
+        return new Promise<Attempt>((resolve) => {
+            const waiter = (result: Attempt) => {
+                clearTimeout(timer);
+                this.welcomeWaiters.delete(waiter);
+                resolve(result);
+            };
+            const timer = setTimeout(() => waiter("failed"), ms);
+            this.welcomeWaiters.add(waiter);
+        });
+    }
+
+    private settleWelcome(result: Attempt) {
+        [...this.welcomeWaiters].forEach((waiter) => waiter(result));
+    }
+
+    private onLinkMessage(link: Link, data: any) {
         if (data === undefined || data === null) return;
+        if (!this.welcomed || this.link !== link) {
+            if (data.kind === "welcome") {
+                this.link = link;
+                this.welcomed = true;
+                this.lastMessageAt = Date.now();
+                console.log(`Connected to ${data.robot}`);
+                this.rendezvous.onWelcome(data as RobotWelcome);
+                this.settleWelcome("welcome");
+                this.onSessionStart?.();
+            } else if (data.kind === "rejected") {
+                console.warn(`Robot refused this operator: ${data.detail}`);
+                if (data.reason === "occupied" || data.reason === "protocol") {
+                    this.rejection = "other";
+                }
+                this.settleWelcome("rejected");
+                link.close();
+            }
+            return;
+        }
+        this.lastMessageAt = Date.now();
         if (Array.isArray(data)) {
             this.onMessage(data);
             return;
@@ -187,24 +249,34 @@ export class RobotConnection {
                 this.sendControl({ kind: "pong", t: data.t });
                 return;
             case "offer":
-                void this.acceptOffer(data.sdp, data.streams || {});
+                // LAN only: cloud offers come through the Firebase room.
+                void this.acceptOffer(data.sdp, data.streams || {}, (sdp) =>
+                    this.sendControl({ kind: "answer", sdp }),
+                );
                 return;
             case "bye":
                 console.log(`Robot ended the session: ${data.reason}`);
-                this.closeSocket();
+                this.closeLink();
                 return;
         }
     }
 
-    private onSocketClosed() {
-        this.ws = undefined;
+    private onLinkClosed(link: Link) {
+        if (this.link !== link) return;
+        this.link = undefined;
         this.welcomed = false;
-        this.closePeer();
+        // A LAN session's media goes with its websocket. A cloud session's link
+        // is the peer connection itself, and recovery replaces it.
+        if (!this.cloud) this.closePeer();
     }
 
     // ------------------------------------------------------------- media
 
-    private async acceptOffer(sdp: string, streams: Record<string, string>) {
+    private async acceptOffer(
+        sdp: string,
+        streams: Record<string, string>,
+        sendAnswer: (sdp: string) => void,
+    ) {
         this.closePeer();
         const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
         this.pc = pc;
@@ -219,15 +291,24 @@ export class RobotConnection {
         };
         pc.ondatachannel = (event) => {
             if (pc !== this.pc) return;
-            if (event.channel.label !== "telemetry") {
-                console.error("Unknown channel opened:", event.channel.label);
-                return;
+            const channel = event.channel;
+            if (channel.label === "telemetry") {
+                channel.onmessage = (message) => {
+                    if (pc !== this.pc) return;
+                    const data = safelyParseJSON(message.data);
+                    if (data) this.onMessage(data);
+                };
+            } else if (channel.label === "messages") {
+                // Cloud only: this channel is the session's link.
+                const link = channelLink(channel);
+                channel.onmessage = (message) => {
+                    if (pc !== this.pc) return;
+                    this.onLinkMessage(link, safelyParseJSON(message.data));
+                };
+                channel.onclose = () => this.onLinkClosed(link);
+            } else {
+                console.error("Unknown channel opened:", channel.label);
             }
-            event.channel.onmessage = (message) => {
-                if (pc !== this.pc) return;
-                const data = safelyParseJSON(message.data);
-                if (data) this.onMessage(data);
-            };
         };
         pc.onconnectionstatechange = () => {
             if (pc !== this.pc) return;
@@ -239,7 +320,7 @@ export class RobotConnection {
             await pc.setLocalDescription(await pc.createAnswer());
             await waitForIceGathering(pc, ICE_GATHER_TIMEOUT_MS);
             if (pc !== this.pc || !pc.localDescription) return;
-            this.sendControl({ kind: "answer", sdp: pc.localDescription.sdp });
+            sendAnswer(pc.localDescription.sdp);
         } catch (error) {
             if (pc === this.pc) console.error("Failed to answer the robot", error);
         }
@@ -251,7 +332,11 @@ export class RobotConnection {
         if (now - this.lastRenegotiation < RENEGOTIATE_INTERVAL_MS) return;
         this.lastRenegotiation = now;
         console.warn("Media connection failed; asking the robot for a new one");
-        this.sendControl({ kind: "renegotiate" });
+        if (this.cloud) {
+            this.cloud.renegotiate();
+        } else {
+            this.sendControl({ kind: "renegotiate" });
+        }
     }
 
     private closePeer() {
@@ -262,12 +347,8 @@ export class RobotConnection {
 
     // ------------------------------------------------------------- state
 
-    connectionState(): "connected" | "connecting" | "disconnected" {
-        if (this.ws?.readyState === WebSocket.OPEN && this.welcomed) {
-            return "connected";
-        }
-        if (this.ws?.readyState === WebSocket.CONNECTING) return "connecting";
-        return "disconnected";
+    connectionState(): "connected" | "disconnected" {
+        return this.welcomed && this.link?.isOpen() ? "connected" : "disconnected";
     }
 
     /** True while the robot is answering: it pings every second. */
@@ -279,13 +360,13 @@ export class RobotConnection {
     }
 
     sendData(obj: WebRTCMessage | WebRTCMessage[]) {
-        if (!this.welcomed || this.ws?.readyState !== WebSocket.OPEN) return;
-        this.ws.send(JSON.stringify(obj));
+        if (!this.welcomed || !this.link?.isOpen()) return;
+        this.link.send(JSON.stringify(obj));
     }
 
     private sendControl(message: object) {
-        if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify(message));
+        if (this.link?.isOpen()) {
+            this.link.send(JSON.stringify(message));
         }
     }
 
@@ -297,10 +378,25 @@ export class RobotConnection {
     recover(): Promise<boolean> {
         return this.runRecovery(async () => {
             if (await this.isConnected()) return true;
+            if (this.cloud?.holdsSeat()) {
+                // Still the seat holder: a new peer connection is all it takes.
+                this.closeLink();
+                this.lastRenegotiation = Date.now();
+                this.cloud.renegotiate();
+                if (
+                    (await this.waitForWelcome(CLOUD_CONNECT_TIMEOUT_MS)) ===
+                    "welcome"
+                ) {
+                    return true;
+                }
+            }
             const joined = await Promise.race([
                 this.addOperatorToRobotRoom(),
                 new Promise<boolean>((resolve) =>
-                    setTimeout(() => resolve(false), HELLO_TIMEOUT_MS * 2),
+                    setTimeout(
+                        () => resolve(false),
+                        CLOUD_OFFER_WAIT_MS + CLOUD_CONNECT_TIMEOUT_MS,
+                    ),
                 ),
             ]);
             if (!joined) return false;
@@ -319,16 +415,16 @@ export class RobotConnection {
 
     /** Close the connections, keeping the seat. */
     stop() {
-        this.closeSocket();
-        this.closePeer();
+        this.closeLink();
     }
 
-    private closeSocket() {
-        const ws = this.ws;
-        this.ws = undefined;
+    private closeLink() {
+        const link = this.link;
+        this.link = undefined;
         this.welcomed = false;
         this.attempt += 1;
-        if (ws && ws.readyState <= WebSocket.OPEN) ws.close();
+        link?.close();
+        this.closePeer();
     }
 }
 

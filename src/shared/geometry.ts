@@ -2,7 +2,7 @@
  * Plain geometry types in the shape ROS messages arrive in.
  *
  * These replace the roslib classes the operator used only as types: the robot
- * now sends ROS messages as JSON over its websocket, and nothing in the browser
+ * now sends ROS messages as JSON over the session's link, and nothing in the browser
  * talks to rosbridge.
  */
 

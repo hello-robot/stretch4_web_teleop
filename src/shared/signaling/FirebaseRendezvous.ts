@@ -4,7 +4,13 @@ import {
     OPERATOR_SEAT_HEARTBEAT_MS,
     OperatorSeatBlock,
 } from "./operatorSeat";
-import { Rendezvous, RendezvousProps, RobotEndpoint } from "./Rendezvous";
+import {
+    CloudSignaling,
+    Rendezvous,
+    RendezvousProps,
+    RobotEndpoint,
+    RobotOffer,
+} from "./Rendezvous";
 import { initializeApp, FirebaseOptions } from "firebase/app";
 import { getAuth, onAuthStateChanged, Auth } from "firebase/auth";
 import {
@@ -19,30 +25,34 @@ import {
     Unsubscribe,
 } from "firebase/database";
 
-/** What the robot writes to rooms/<robotUid>/robot/wss for the seat holder. */
-interface RobotWss {
+/** What the robot writes to rooms/<robotUid>/robot/sessionDescription. */
+interface RoomOffer {
+    type: "offer";
+    sdp: string;
     sessionId: string;
-    token: string;
-    urls: string[];
-    issuedAt: number;
+    offerId: string;
+    streams?: { mid: string; name: string }[];
 }
+
+/** cameraInfo key the seat holder bumps to ask for a new peer connection. */
+const RENEGOTIATE_KEY = "hr-renegotiate";
 
 /**
  * The cloud door, through the Firebase Realtime Database room of the robot.
  *
  * The operator claims rooms/<robotUid>/operator by transaction and keeps it
- * fresh with a heartbeat; the robot answers in rooms/<robotUid>/robot/wss with
- * the websocket URLs and a token for this session.
+ * fresh with a heartbeat. The robot then posts a WebRTC offer for this session
+ * in rooms/<robotUid>/robot/sessionDescription; the operator answers in its own
+ * seat. Commands and telemetry travel over that peer connection, so the
+ * operator never opens a connection to the robot.
  */
-export class FirebaseRendezvous extends Rendezvous {
+export class FirebaseRendezvous extends Rendezvous implements CloudSignaling {
     /**
      * Deadline for configure(). An unreachable Realtime Database queues work
      * instead of failing, and an unauthenticated page never reaches the branch
      * that resolves, so without this the call waits for the life of the tab.
      */
     private static readonly CONFIGURE_TIMEOUT_MS = 20000;
-    /** How long the robot gets to answer a seat claim with its endpoint. */
-    private static readonly ENDPOINT_TIMEOUT_MS = 15000;
 
     public readonly transport = "firebase" as const;
     private auth: Auth;
@@ -56,8 +66,8 @@ export class FirebaseRendezvous extends Rendezvous {
     private takeover = false;
     private leaveEpoch = 0;
     private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
-    private robotWss: RobotWss | null = null;
-    private wssListeners = new Set<() => void>();
+    private lastOfferId: string | undefined;
+    private offerListeners: ((offer: RobotOffer) => void)[] = [];
     private unsubscribers: Unsubscribe[] = [];
 
     constructor(props: RendezvousProps, config: FirebaseOptions) {
@@ -135,7 +145,7 @@ export class FirebaseRendezvous extends Rendezvous {
         return configured.finally(() => clearTimeout(timer));
     }
 
-    /** Follow the seat (to notice losing it) and the robot's endpoint. */
+    /** Follow the seat (to notice losing it) and the robot's offers. */
     private watchRoom() {
         this.unsubscribers.forEach((unsubscribe) => unsubscribe());
         this.unsubscribers = [
@@ -164,11 +174,11 @@ export class FirebaseRendezvous extends Rendezvous {
                 }
             }),
             onValue(
-                ref(this.db, "rooms/" + this.roomUid + "/robot/wss"),
-                (snapshot) => {
-                    this.robotWss = snapshot.val();
-                    this.wssListeners.forEach((listener) => listener());
-                },
+                ref(
+                    this.db,
+                    "rooms/" + this.roomUid + "/robot/sessionDescription",
+                ),
+                (snapshot) => this.onRoomOffer(snapshot.val()),
             ),
         ];
     }
@@ -258,32 +268,54 @@ export class FirebaseRendezvous extends Rendezvous {
         return true;
     }
 
-    /** The robot's endpoint for this session, once it has written one. */
-    private waitForEndpoint(): Promise<RobotWss | null> {
-        const mine = () =>
-            this.robotWss?.sessionId === this.sessionId &&
-            Array.isArray(this.robotWss.urls) &&
-            this.robotWss.urls.length > 0
-                ? this.robotWss
-                : null;
-        if (mine()) return Promise.resolve(mine());
-        return new Promise((resolve) => {
-            const listener = () => {
-                const wss = mine();
-                if (!wss) return;
-                done(wss);
-            };
-            const timer = setTimeout(
-                () => done(null),
-                FirebaseRendezvous.ENDPOINT_TIMEOUT_MS,
-            );
-            const done = (wss: RobotWss | null) => {
-                clearTimeout(timer);
-                this.wssListeners.delete(listener);
-                resolve(wss);
-            };
-            this.wssListeners.add(listener);
-        });
+    /** Hand a new offer for this session to the connection. */
+    private onRoomOffer(offer: RoomOffer | null) {
+        if (
+            !offer ||
+            offer.type !== "offer" ||
+            offer.sessionId !== this.sessionId ||
+            typeof offer.sdp !== "string" ||
+            offer.offerId === this.lastOfferId
+        ) {
+            return;
+        }
+        this.lastOfferId = offer.offerId;
+        const streams: Record<string, string> = {};
+        for (const stream of offer.streams ?? []) {
+            streams[stream.mid] = stream.name;
+        }
+        const robotOffer = { offerId: offer.offerId, sdp: offer.sdp, streams };
+        this.offerListeners.forEach((listener) => listener(robotOffer));
+    }
+
+    public signaling(): CloudSignaling {
+        return this;
+    }
+
+    public onOffer(listener: (offer: RobotOffer) => void): void {
+        this.offerListeners.push(listener);
+    }
+
+    public answer(offerId: string, sdp: string): void {
+        if (!this.isJoined) return;
+        update(this.seatRef(), {
+            sessionDescription: { type: "answer", sdp, offerId },
+        }).catch((err) =>
+            console.error("FirebaseRendezvous: answer failed", err),
+        );
+    }
+
+    public renegotiate(): void {
+        if (!this.isJoined) return;
+        update(this.seatRef(), {
+            cameraInfo: { [RENEGOTIATE_KEY]: crypto.randomUUID() },
+        }).catch((err) =>
+            console.error("FirebaseRendezvous: renegotiate failed", err),
+        );
+    }
+
+    public holdsSeat(): boolean {
+        return this.isJoined;
     }
 
     public async join(): Promise<RobotEndpoint | null> {
@@ -302,12 +334,7 @@ export class FirebaseRendezvous extends Rendezvous {
             console.error("FirebaseRendezvous: operator join failed", err);
             return null;
         }
-        const wss = await this.waitForEndpoint();
-        if (!wss) {
-            console.warn("The robot did not answer the seat claim with an endpoint");
-            return null;
-        }
-        return { urls: wss.urls, token: wss.token, transport: "firebase" };
+        return { transport: "firebase" };
     }
 
     public leave(): void {
