@@ -18,12 +18,14 @@ import SceneCarousel, {
 } from "../basic_components/SceneCarousel";
 import MagneticWrapper from "../static_components/MagneticWrapper";
 import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
+import iconDrink from "operator/icons/IconDrink.svg";
 import runStopRunIcon from "operator/icons/RunStop_Run.svg";
 import runStopStopIcon from "operator/icons/RunStop_Stop.svg";
 import "operator/css/FooterGlobal.css";
 import {
     batteryStateFunctionProvider,
     collisionAvoidanceFunctionProvider,
+    drinkLockFunctionProvider,
     mapFunctionProvider,
     runStopFunctionProvider,
     underMapFunctionProvider,
@@ -49,6 +51,7 @@ import { RobotAudioPlayer } from "../utils/robotAudioPlayer";
 
 /** Menu tiles that run an action without changing the selected scene/footer label. */
 const ACTION_TILE_IDS = new Set([
+    "drink-lock",
     "mic-mute",
     "robot-mic-mute",
     "anti-collision",
@@ -57,6 +60,7 @@ const ACTION_TILE_IDS = new Set([
     "autodock",
     "reload-app",
 ]);
+const SAFETY_TILE_HUE = 30;
 const LOCALIZE_SUCCESS_HOLD_MS = 1500;
 const AUTODOCK_STATUS_HOLD_MS = 2500;
 // How long the charging state must hold before the dock tile flips between
@@ -92,6 +96,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     isSettingRobotPoseSet,
 }) => {
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
+    const [isDrinkLocked, isDrinkLockedSet] = useState<boolean>(false);
     const [batteryPercentage, batteryPercentageSet] = useState<number>(
         batteryStateFunctionProvider.percentage
     );
@@ -149,6 +154,11 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             unsubscribe();
         };
     }, []);
+    useEffect(() => {
+        return drinkLockFunctionProvider.setDrinkLockStateChangeCallback(
+            isDrinkLockedSet
+        );
+    }, []);
     useEffect(
         () =>
             collisionAvoidanceFunctionProvider.setStateChangeCallback(
@@ -157,6 +167,10 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
         []
     );
     const functs: RunStopFunctions = runStopFunctionProvider.provideFunctions();
+    const drinkLockFuncts = useMemo(
+        () => drinkLockFunctionProvider.provideFunctions(),
+        [],
+    );
 
     useEffect(() => {
         batteryStateFunctionProvider.setPercentageChangeCallback(batteryPercentageSet);
@@ -383,17 +397,24 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 enabled: true,
             },
             {
-                id: "robot-mic-mute",
-                name: isRobotAudioMuted ? "Unmute Robot Mic" : "Mute Robot Mic",
-                description: "Toggle robot microphone audio stream playback",
+                id: "drink-lock",
+                name: isDrinkLocked ? "Unlock DrinkLock" : "DrinkLock",
+                description: "Lock wrist and gripper to safely hold a drink",
                 onClick: () => {
-                    const player = RobotAudioPlayer.getInstance();
-                    if (player.getMuted()) {
-                        player.unlockFromUserGesture();
-                    }
-                    player.toggleMuted();
+                    drinkLockFuncts.toggle();
                 },
-                icon: isRobotAudioMuted ? <MicOffIcon /> : <MicIcon />,
+                icon: (
+                    <img
+                        src={iconDrink}
+                        alt=""
+                        aria-hidden="true"
+                        className="scene-carousel-drink-icon"
+                    />
+                ),
+                iconAlways: true,
+                accentHue: SAFETY_TILE_HUE,
+                active: isDrinkLocked,
+                ariaPressed: isDrinkLocked,
                 enabled: true,
             },
             {
@@ -417,12 +438,26 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                     </span>
                 ),
                 iconAlways: true,
-                accentHue: 30,
+                accentHue: SAFETY_TILE_HUE,
                 active:
                     collisionAvoidance.collisionMonitorActive &&
                     collisionAvoidance.enabled,
                 ariaPressed: collisionAvoidance.enabled,
                 enabled: collisionAvoidance.collisionMonitorActive,
+            },
+            {
+                id: "robot-mic-mute",
+                name: isRobotAudioMuted ? "Unmute Robot Mic" : "Mute Robot Mic",
+                description: "Toggle robot microphone audio stream playback",
+                onClick: () => {
+                    const player = RobotAudioPlayer.getInstance();
+                    if (player.getMuted()) {
+                        player.unlockFromUserGesture();
+                    }
+                    player.toggleMuted();
+                },
+                icon: isRobotAudioMuted ? <MicOffIcon /> : <MicIcon />,
+                enabled: true,
             },
             // @flag voice_control_interface
             ...(voiceSvc
@@ -502,6 +537,8 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             micMuted,
             voiceConnected,
             isRobotAudioMuted,
+            isDrinkLocked,
+            drinkLockFuncts,
             collisionAvoidance,
         ]
     );
@@ -528,7 +565,12 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             scene.onClick?.();
             return;
         }
-        if (scene.id === "robot-mic-mute" || scene.id === "mic-mute") {
+        if (
+            scene.id === "drink-lock" ||
+            scene.id === "robot-mic-mute" ||
+            scene.id === "mic-mute" ||
+            scene.id === "reload-app"
+        ) {
             scene.onClick?.();
             isMainMenuOpenSet(false);
             return;
@@ -588,7 +630,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                         </React.Suspense>
                     ) : (
                         <span className="scene-menu-button__label">
-                         {sceneNameCurrent}
+                            {sceneNameCurrent}
                         </span>
                     )}
                 </button>

@@ -15,6 +15,8 @@ export interface SceneItem {
     description?: string;
     onClick?: () => void;
     icon?: React.ReactNode;
+    /** Optional modifier class(es) applied to the tile button. */
+    className?: string;
     enabled: boolean;
     status?: SceneItemStatus;
     /** Show `icon` even when this tile is not the selected scene. */
@@ -99,6 +101,7 @@ const SceneCarousel = forwardRef<SceneCarouselHandle, SceneCarouselProps>(
                                 scene.accentHue != null ? "has-accent" : "",
                                 scene.active ? "is-active" : "",
                                 hasStatusIcon ? `status-${status}` : "",
+                                scene.className ?? "",
                             ]
                                 .filter(Boolean)
                                 .join(" ")}

@@ -28,12 +28,14 @@ export declare const DELETE_POSE: "delete_pose";
 export declare const PIN_POSE: "pin_pose";
 export declare const EXECUTE_FLYING_GRIPPER_MOVE: "execute_flying_gripper_move";
 export declare const SET_FLYING_GRIPPER_MODE: "set_flying_gripper_mode";
+export declare const SET_DRINK_LOCK: "set_drink_lock";
 export declare const VOICE_MACRO_NAMES: readonly ["center_wrist", "stow_wrist"];
 export declare const VOICE_SCENE_NAMES: readonly ["pilot", "autonav"];
 export declare const SAVED_LOCATIONS_MODAL_ACTIONS: readonly ["open", "close"];
 export declare const MAIN_MENU_ACTIONS: readonly ["open", "close"];
 export declare const SAVED_POSES_MODAL_ACTIONS: readonly ["open", "close"];
 export declare const FLYING_GRIPPER_MODE_ACTIONS: readonly ["open", "close"];
+export declare const DRINK_LOCK_ACTIONS: readonly ["on", "off"];
 export declare const AUTONAV_NAV_ACTIONS: readonly ["start", "cancel"];
 export declare const PIN_POSE_ACTIONS: readonly ["pin", "unpin"];
 export declare const FLYING_GRIPPER_MOVE_ACTIONS: readonly [
@@ -64,6 +66,7 @@ export declare const VOICE_TOOLS: readonly [
     typeof PIN_POSE,
     typeof EXECUTE_FLYING_GRIPPER_MOVE,
     typeof SET_FLYING_GRIPPER_MODE,
+    typeof SET_DRINK_LOCK,
 ];
 
 export declare const BASE_TRANSLATE_ACTIONS: readonly [

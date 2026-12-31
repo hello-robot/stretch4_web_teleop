@@ -1,4 +1,6 @@
 import "operator/css/MobileOperator.css";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
+import drinkLockIcon from "operator/icons/IconDrink.svg";
 import { default as React, useState, useSyncExternalStore } from "react";
 import {
     isVoiceControlEnabled,
@@ -12,6 +14,8 @@ import {
 } from "shared/util";
 import {
     buttonFunctionProvider,
+    collisionAvoidanceFunctionProvider,
+    drinkLockFunctionProvider,
     homeTheRobotFunctionProvider,
     mapFunctionProvider,
     movementRecorderFunctionProvider,
@@ -46,6 +50,7 @@ import SwipeableViews from "react-swipeable-views";
 import { TabGroup } from "./basic_components/TabGroup";
 import AutoNav, { MapFunction } from "./layout_components/AutoNav";
 
+import { DrinkLockBanner } from "./basic_components/DrinkLockBanner";
 import { HomingBanner } from "./basic_components/HomingBanner";
 import { AutoNavBanner } from "./basic_components/AutoNavBanner";
 import FooterGlobal from "./layout_components/FooterGlobal";
@@ -55,10 +60,12 @@ import { useExclusiveModal } from "./react_hooks/useExclusiveModal";
 import type {
     ControlAutoNavAction,
     ControlAutoNavResult,
+    DrinkLockAction,
     FlyingGripperModeAction,
     LoadAutoNavLocationResult,
     MainMenuAction,
     SavedLocationsModalAction,
+    SetDrinkLockResult,
     SetFlyingGripperModeResult,
     SetMainMenuResult,
     SetSavedLocationsModalResult,
@@ -109,6 +116,15 @@ export const MobileOperator = (props: {
     const [robotIsHomed, robotIsHomedSet] = useState<boolean>(true);
     // Track runstop state in local React state
     const [isRunStopped, isRunStoppedSet] = useState<boolean>(false);
+    // Track DrinkLock state in local React state
+    const [isDrinkLocked, isDrinkLockedSet] = useState<boolean>(false);
+    const [collisionAvoidance, collisionAvoidanceSet] = useState(
+        () => collisionAvoidanceFunctionProvider.getState()
+    );
+    React.useEffect(
+        () => collisionAvoidanceFunctionProvider.setStateChangeCallback(collisionAvoidanceSet),
+        []
+    );
     // Track tool metadata in local React state so MobileOperator (and its
     // descendants, e.g. ButtonPad) re-render when the attached tool changes
     const [toolMetadata, toolMetadataSet] = useState<ToolMetadata | undefined>(
@@ -131,6 +147,13 @@ export const MobileOperator = (props: {
         );
     }, []);
 
+    // When DrinkLock state changes, update local React state `isDrinkLocked`
+    React.useEffect(() => {
+        return drinkLockFunctionProvider.setDrinkLockStateChangeCallback(
+            isDrinkLockedSet
+        );
+    }, []);
+
     // State for swipeable views
     const [swipeableViewsIdx, swipeableViewsIdxSet] = useState<number>(0);
     const [swipeableViewsStyles, swipeableViewsStylesSet] = useState([
@@ -140,6 +163,34 @@ export const MobileOperator = (props: {
 
     // State for selected scene
     const [sceneSelected, setSceneSelected] = useState<string>("pilot-mode");
+    const showCollisionStatus =
+        sceneSelected === "pilot-mode" &&
+        collisionAvoidance.collisionMonitorActive &&
+        collisionAvoidance.enabled;
+    const showViewportStatus = showCollisionStatus || isDrinkLocked;
+    const operatorBodyRef = React.useRef<HTMLDivElement>(null);
+    React.useLayoutEffect(() => {
+        const body = operatorBodyRef.current;
+        if (!body || swipeableViewsIdx !== 0) return;
+
+        // The status bar changes the camera's rendered width as it opens.
+        const camera = body.querySelector<HTMLVideoElement>(
+            ".pilot-video-stage .simple-video-canvas"
+        );
+        if (!camera) return;
+
+        const updateWidth = () => {
+            const { width } = camera.getBoundingClientRect();
+            if (width > 0) body.style.setProperty("--drink-lock-scene-width", `${width}px`);
+        };
+        updateWidth();
+        const observer = new ResizeObserver(updateWidth);
+        observer.observe(camera);
+        return () => {
+            observer.disconnect();
+            body.style.removeProperty("--drink-lock-scene-width");
+        };
+    }, [swipeableViewsIdx]);
     // AutoNav map taps place the robot's pose (seed localization) instead of a goal.
     const [isSettingRobotPose, isSettingRobotPoseSet] = useState<boolean>(false);
     /** Live scene for voice tools (connect opts capture callbacks, not render values). */
@@ -197,6 +248,12 @@ export const MobileOperator = (props: {
     const handleSetFlyingGripperMode = React.useCallback(
         (action: FlyingGripperModeAction): SetFlyingGripperModeResult => {
             if (action === "open") {
+                if (drinkLockFunctionProvider.getDrinkLockState()) {
+                    return {
+                        ok: false,
+                        detail: "DrinkLock is enabled. Unlock DrinkLock in Main Menu to use Flying Gripper.",
+                    };
+                }
                 if (sceneSelectedRef.current !== "pilot-mode" || swipeableViewsIdx !== 0) {
                     swipeableViewsIdxSet(0);
                     setSceneSelected("pilot-mode");
@@ -215,6 +272,34 @@ export const MobileOperator = (props: {
             }
         },
         [setFlyingGripper, swipeableViewsIdx],
+    );
+
+    // Engaging DrinkLock exits Flying Gripper so task-space motion cannot stay active.
+    React.useEffect(() => {
+        if (isDrinkLocked && isFlyingGripper) {
+            setFlyingGripper(false);
+        }
+    }, [isDrinkLocked, isFlyingGripper, setFlyingGripper]);
+
+    const handleSetDrinkLock = React.useCallback(
+        (action: DrinkLockAction): SetDrinkLockResult => {
+            if (!FunctionProvider.robotIsConnected()) {
+                return {
+                    ok: false,
+                    detail: "Robot is disconnected; cannot change DrinkLock.",
+                };
+            }
+            const nextEnabled = action === "on";
+            drinkLockFunctionProvider.setDrinkLock(nextEnabled);
+            return {
+                ok: true,
+                enabled: nextEnabled,
+                detail: nextEnabled
+                    ? "DrinkLock enabled"
+                    : "DrinkLock unlocked",
+            };
+        },
+        [],
     );
 
     // Leaving Pilot (scene or slide) stops any active motion and drops flying
@@ -558,6 +643,7 @@ export const MobileOperator = (props: {
         toolMetadata: toolMetadata,
         robotIsHomed: robotIsHomed,
         isRunStopped: isRunStopped,
+        isDrinkLocked: isDrinkLocked,
         playbackPosesState: playbackPosesState,
         idxFixedRecordingPlaying: idxFixedRecordingPlaying,
         idxFixedRecordingPlayingSet: idxFixedRecordingPlayingSet,
@@ -637,15 +723,36 @@ export const MobileOperator = (props: {
                         onSaveSelectedGoal={handleSaveSelectedGoal}
                         onSetFlyingGripperMode={handleSetFlyingGripperMode}
                         isFlyingGripperActive={isFlyingGripper}
+                        onSetDrinkLock={handleSetDrinkLock}
                     />
                 </React.Suspense>
             ) : null}
             <HomingBanner
                 robotIsHomed={robotIsHomed}
                 isRunStopped={isRunStopped}
+                isDrinkLocked={isDrinkLocked}
                 homingBannerDismissedSet={homingBannerDismissedSet}
             />
-            <div id="mobile-operator-body">
+            <div
+                id="mobile-operator-body"
+                ref={operatorBodyRef}
+                className={showViewportStatus ? "viewport-status-on" : undefined}
+            >
+                <div className="viewport-status-bar">
+                    <span
+                        className={`viewport-status-item${showCollisionStatus ? " is-on" : ""}`}
+                        aria-hidden={!showCollisionStatus}
+                    >
+                        <img src={antiCollisionIcon} alt="Collision Detection on" />
+                    </span>
+                    <span
+                        className={`viewport-status-item viewport-status-item--drink${isDrinkLocked ? " is-on" : ""}`}
+                        aria-hidden={!isDrinkLocked}
+                    >
+                        <img src={drinkLockIcon} alt="DrinkLock on" />
+                    </span>
+                </div>
+                <DrinkLockBanner isDrinkLocked={isDrinkLocked} />
                 <SwipeableViews
                     className="swipeable-views"
                     index={swipeableViewsIdx}
@@ -740,6 +847,7 @@ export const MobileOperator = (props: {
                             isGripperCamLargeSet={isGripperCamLargeSet}
                             homingBannerDismissed={homingBannerDismissed}
                             isFlyingGripper={isFlyingGripper}
+                            isDrinkLocked={isDrinkLocked}
                             onEnterFlyingGripper={enterFlyingGripper}
                         />
                     </div>

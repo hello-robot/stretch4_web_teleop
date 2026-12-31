@@ -6,6 +6,7 @@ import {
     cmd,
     DriveCommand,
     GetCollisionAvoidanceCommand,
+    GetDrinkLockCommand,
     GetMaxEeSpeed,
     GetOccupancyGrid,
     GetRunStopCommand,
@@ -19,6 +20,7 @@ import {
     RobotPoseCommand,
     SeedLocalizationCommand,
     SetCollisionAvoidanceCommand,
+    SetDrinkLockCommand,
     SetInitialPoseCommand,
     SetJointVelocityCommand,
     setRobotModeCommand,
@@ -37,6 +39,11 @@ import {
     ValidJoints,
     ValidJointStateDict
 } from "shared/util";
+import {
+    filterPoseForDrinkLock,
+    filterPosesForDrinkLock,
+    isDrinkLockBlockedJoint,
+} from "shared/drinkLock";
 export type robotMessageChannel = (message: cmd) => void;
 
 export class RemoteRobot extends React.Component<{}, any> {
@@ -119,6 +126,14 @@ export class RemoteRobot extends React.Component<{}, any> {
         linear_Y: number,
         linear_Z: number
     ): VelocityCommand {
+        const isZeroStop =
+            linear_X === 0 && linear_Y === 0 && linear_Z === 0;
+        if (!isZeroStop && this.sensors.getDrinkLockState()) {
+            console.warn("DrinkLock active: blocking setTaskSpaceVelocity");
+            return {
+                stop: () => {},
+            };
+        }
         if (!this.sensors.getLeaseDriverHolding()) {
             return {
                 stop: () => {},
@@ -150,6 +165,18 @@ export class RemoteRobot extends React.Component<{}, any> {
         jointName: ValidJoints,
         velocity: number
     ): VelocityCommand {
+        if (
+            velocity !== 0 &&
+            this.sensors.getDrinkLockState() &&
+            isDrinkLockBlockedJoint(jointName)
+        ) {
+            console.warn(
+                `DrinkLock active: blocking setJointVelocity for ${jointName}`,
+            );
+            return {
+                stop: () => {},
+            };
+        }
         if (!this.sensors.getLeaseDriverHolding()) {
             return {
                 stop: () => {},
@@ -179,6 +206,17 @@ export class RemoteRobot extends React.Component<{}, any> {
         jointName: ValidJoints,
         increment: number
     ): VelocityCommand {
+        if (
+            this.sensors.getDrinkLockState() &&
+            isDrinkLockBlockedJoint(jointName)
+        ) {
+            console.warn(
+                `DrinkLock active: blocking incrementalMove for ${jointName}`,
+            );
+            return {
+                stop: () => {},
+            };
+        }
         let cmd: IncrementalMove = {
             type: "incrementalMove",
             jointName: jointName,
@@ -210,17 +248,29 @@ export class RemoteRobot extends React.Component<{}, any> {
     }
 
     setRobotPose(pose: RobotPose) {
+        const effectivePose = this.sensors.getDrinkLockState()
+            ? filterPoseForDrinkLock(pose)
+            : pose;
+        if (Object.keys(effectivePose).length === 0) {
+            console.warn(
+                "DrinkLock active: setRobotPose contained only blocked wrist/gripper joints",
+            );
+            return;
+        }
         let cmd: RobotPoseCommand = {
             type: "setRobotPose",
-            pose: pose,
+            pose: effectivePose,
         };
         this.robotChannel(cmd);
     }
 
     playbackPoses(poses: RobotPose[]) {
+        const effectivePoses = this.sensors.getDrinkLockState()
+            ? filterPosesForDrinkLock(poses)
+            : poses;
         let cmd: PlaybackPosesCommand = {
             type: "playbackPoses",
-            poses: poses,
+            poses: effectivePoses,
         };
         this.robotChannel(cmd);
     }
@@ -248,6 +298,21 @@ export class RemoteRobot extends React.Component<{}, any> {
     getRunStop(type: "getRunStop") {
         let cmd: GetRunStopCommand = {
             type: type,
+        };
+        this.robotChannel(cmd);
+    }
+
+    setDrinkLock(toggle: boolean) {
+        let cmd: SetDrinkLockCommand = {
+            type: "setDrinkLock",
+            toggle: toggle,
+        };
+        this.robotChannel(cmd);
+    }
+
+    getDrinkLock() {
+        let cmd: GetDrinkLockCommand = {
+            type: "getDrinkLock",
         };
         this.robotChannel(cmd);
     }
@@ -357,6 +422,10 @@ export class RemoteRobot extends React.Component<{}, any> {
      * Ask the robot to home itself.
      */
     homeTheRobot() {
+        if (this.sensors.getDrinkLockState()) {
+            console.warn("DrinkLock active: blocking homeTheRobot");
+            return;
+        }
         let cmd: HomeTheRobotCommand = {
             type: "homeTheRobot",
         };
@@ -477,6 +546,7 @@ class RobotSensors extends React.Component {
     private mode: string | undefined = undefined;
     private isHomed: boolean | undefined = undefined;
     private runStopEnabled: boolean = false;
+    private drinkLockEnabled: boolean = false;
     private odom: ROSOdometry | undefined = undefined;
     private leaseHolder: string = "none";
     private leaseDriverHolding: boolean = true;
@@ -488,6 +558,7 @@ class RobotSensors extends React.Component {
     private modeFunctionProviderCallback?: (mode: string) => void;
     private isHomedFunctionProviderCallback?: (isHomed: boolean) => void;
     private runStopFunctionProviderCallback?: (enabled: boolean) => void;
+    private drinkLockFunctionProviderCallback?: (enabled: boolean) => void;
     private leaseStatusFunctionProviderCallback?: (holder: string, isDriverHolding: boolean) => void;
     private jointStateFunctionProviderCallback?: (robotPose: RobotPose) => void;
 
@@ -498,6 +569,7 @@ class RobotSensors extends React.Component {
         this.modeFunctionProviderCallback = () => { };
         this.isHomedFunctionProviderCallback = () => { };
         this.runStopFunctionProviderCallback = () => { };
+        this.drinkLockFunctionProviderCallback = () => { };
         this.leaseStatusFunctionProviderCallback = () => { };
         this.setFunctionProviderCallback =
             this.setFunctionProviderCallback.bind(this);
@@ -509,6 +581,8 @@ class RobotSensors extends React.Component {
             this.setIsHomedFunctionProviderCallback.bind(this);
         this.setRunStopFunctionProviderCallback =
             this.setRunStopFunctionProviderCallback.bind(this);
+        this.setDrinkLockFunctionProviderCallback =
+            this.setDrinkLockFunctionProviderCallback.bind(this);
         this.setLeaseStatusFunctionProviderCallback =
             this.setLeaseStatusFunctionProviderCallback.bind(this);
         this.setJointStateFunctionProviderCallback =
@@ -634,6 +708,16 @@ class RobotSensors extends React.Component {
             this.runStopFunctionProviderCallback(this.runStopEnabled);
     }
 
+    setDrinkLockState(enabled: boolean) {
+        this.drinkLockEnabled = enabled;
+        if (this.drinkLockFunctionProviderCallback)
+            this.drinkLockFunctionProviderCallback(this.drinkLockEnabled);
+    }
+
+    getDrinkLockState(): boolean {
+        return this.drinkLockEnabled;
+    }
+
     setLeaseStatus(holder: string, isDriverHolding: boolean) {
         this.leaseHolder = holder;
         this.leaseDriverHolding = isDriverHolding;
@@ -696,6 +780,16 @@ class RobotSensors extends React.Component {
      */
     setRunStopFunctionProviderCallback(callback: (enabled: boolean) => void) {
         this.runStopFunctionProviderCallback = callback;
+    }
+
+    /**
+     * Records a callback from the DrinkLock function provider. The callback is
+     * called whenever the robot's DrinkLock state changes.
+     *
+     * @param callback callback to function provider
+     */
+    setDrinkLockFunctionProviderCallback(callback: (enabled: boolean) => void) {
+        this.drinkLockFunctionProviderCallback = callback;
     }
 
     /**

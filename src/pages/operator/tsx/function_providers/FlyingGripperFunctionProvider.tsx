@@ -226,6 +226,9 @@ export class FlyingGripperFunctionProvider extends FunctionProvider {
         if (!FunctionProvider.remoteRobot) {
             return false;
         }
+        if (FunctionProvider.remoteRobot.sensors.getDrinkLockState()) {
+            return false;
+        }
 
         const translation = TRANSLATION[button];
         if (!translation) {
@@ -281,6 +284,9 @@ export class FlyingGripperFunctionProvider extends FunctionProvider {
         const linScale = TASK_SPACE_LINEAR_VEL * FunctionProvider.velocityScale;
 
         const startAction = () => {
+            if (FunctionProvider.remoteRobot?.sensors.getDrinkLockState()) {
+                return;
+            }
             if (translation) {
                 this.noteTranslation(button);
                 const [x, y, z] = translation;
@@ -298,6 +304,9 @@ export class FlyingGripperFunctionProvider extends FunctionProvider {
             case ActionModeType.StepActions:
                 return {
                     onClick: () => {
+                        if (FunctionProvider.remoteRobot?.sensors.getDrinkLockState()) {
+                            return;
+                        }
                         if (translation) {
                             startAction();
                             setTimeout(() => {

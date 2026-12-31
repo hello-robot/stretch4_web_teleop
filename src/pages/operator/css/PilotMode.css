@@ -2,8 +2,6 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    --collision-banner: 34px;
-    --collision-move: 300ms ease-out;
     /* Hide scrollbar on iOS */
     overflow: hidden;
     justify-content: space-between;
@@ -23,59 +21,11 @@
     min-height: 0;
 }
 
-/* Status row above the overhead video. Height and opacity share one timing
-   with the stage shrink and the gripper picture-in-picture offset. */
-.collision-status {
-    position: relative;
-    z-index: 4;
+/* Reserve space above the overhead video for the shared status bar. */
+.pilot-status-spacer {
     flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 0;
-    opacity: 0;
-    overflow: visible;
-    pointer-events: none;
-    transition:
-        height var(--collision-move),
-        opacity var(--collision-move);
-}
-
-.controls.collision-on .collision-status {
-    height: var(--collision-banner);
-    opacity: 1;
-}
-
-/* 25px frame; the bitmap is larger so the ring can paint past the frame. */
-.collision-status-icon-slot {
-    position: relative;
-    width: 25px;
-    height: 25px;
-    flex: none;
-    overflow: visible;
-}
-
-/* One icon, above the Main Menu blur. The video layer traps z-index, so this
-   element is portaled onto #mobile-operator-body. */
-.collision-status-icon {
-    position: absolute;
-    top: 4px;
-    left: 50%;
-    z-index: 1100;
-    width: 38px;
-    height: 38px;
-    max-width: none;
-    transform: translate(-50%, -25px);
-    pointer-events: none;
-    opacity: 0;
-    transition:
-        opacity 300ms ease-out,
-        transform 300ms ease-out;
-}
-
-.collision-status-icon.is-on {
-    opacity: 1;
-    transform: translate(-50%, 0);
+    height: var(--viewport-status-offset, 0px);
+    transition: height var(--viewport-status-transition, 300ms ease-out);
 }
 
 .pilot-video-stage {

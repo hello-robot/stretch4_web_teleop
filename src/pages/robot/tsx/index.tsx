@@ -18,6 +18,7 @@ import {
     delay,
     gripperProps,
     isBatteryCharging,
+    IsDrinkLockedMessage,
     IsHomedMessage,
     IsRunStoppedMessage,
     LeaseStatusMessage,
@@ -65,6 +66,7 @@ export const robot = new Robot({
     modeCallback: forwardMode,
     isHomedCallback: forwardIsHomed,
     isRunStoppedCallback: forwardIsRunStopped,
+    isDrinkLockedCallback: forwardIsDrinkLocked,
     stretchToolCallback: forwardStretchTool,
     leaseStatusCallback: forwardLeaseStatus,
     maxEeSpeedCallback: forwardMaxEeSpeed,
@@ -196,6 +198,15 @@ function forwardIsRunStopped(isRunStopped: boolean) {
         type: "isRunStopped",
         enabled: isRunStopped,
     } as IsRunStoppedMessage);
+}
+
+function forwardIsDrinkLocked(isDrinkLocked: boolean) {
+    if (!connection) throw "WebRTC connection undefined!";
+
+    connection.sendData({
+        type: "isDrinkLocked",
+        enabled: isDrinkLocked,
+    } as IsDrinkLockedMessage);
 }
 
 function forwardLeaseStatus(holder: string, isDriverHolding: boolean) {
@@ -484,6 +495,9 @@ function handleMessage(message: WebRTCMessage) {
         case "setRunStop":
             robot.setRunStop(message.toggle);
             break;
+        case "setDrinkLock":
+            robot.setDrinkLock(message.toggle);
+            break;
         case "getOccupancyGrid":
             robot.getOccupancyGrid();
             break;
@@ -503,6 +517,9 @@ function handleMessage(message: WebRTCMessage) {
             break;
         case "getRunStop":
             forwardIsRunStopped(robot.getIsRunStopped());
+            break;
+        case "getDrinkLock":
+            forwardIsDrinkLocked(robot.getIsDrinkLocked());
             break;
         case "homeTheRobot":
             robot.homeTheRobot();

@@ -2,6 +2,10 @@ import { Transform } from "roslib";
 import { VelocityCommand } from "shared/commands";
 import { RemoteRobot } from "shared/remoterobot";
 import {
+    filterPoseForDrinkLock,
+    isDrinkLockBlockedJoint,
+} from "shared/drinkLock";
+import {
     DEFAULT_JOINT_VELOCITIES,
     JOINT_VELOCITY_HEARTBEAT_MS,
     PROFILE_SCALES,
@@ -218,8 +222,14 @@ export abstract class FunctionProvider {
      */
     public executeAbsolutePose(pose: RobotPose): boolean {
         if (!FunctionProvider.remoteRobot) return false;
+        const effectivePose = FunctionProvider.remoteRobot.sensors.getDrinkLockState()
+            ? filterPoseForDrinkLock(pose)
+            : pose;
+        if (Object.keys(effectivePose).length === 0) {
+            return false;
+        }
         FunctionProvider.stopAllActions(true);
-        FunctionProvider.remoteRobot.setRobotPose(pose);
+        FunctionProvider.remoteRobot.setRobotPose(effectivePose);
         return true;
     }
 
@@ -374,6 +384,12 @@ export abstract class FunctionProvider {
         if (!FunctionProvider.remoteRobot) {
             return false;
         }
+        if (
+            FunctionProvider.remoteRobot.sensors.getDrinkLockState() &&
+            isDrinkLockBlockedJoint(jointName)
+        ) {
+            return false;
+        }
 
         const clampedMs = clampTimedMoveMs(durationMs);
 
@@ -404,6 +420,12 @@ export abstract class FunctionProvider {
         increment: number,
     ): boolean {
         if (!FunctionProvider.remoteRobot) {
+            return false;
+        }
+        if (
+            FunctionProvider.remoteRobot.sensors.getDrinkLockState() &&
+            isDrinkLockBlockedJoint(jointName)
+        ) {
             return false;
         }
 

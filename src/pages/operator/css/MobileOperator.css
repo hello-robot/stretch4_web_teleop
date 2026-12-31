@@ -62,11 +62,71 @@
 }
 
 #mobile-operator-body {
+    --viewport-status-offset: 0px;
+    --viewport-status-transition: 300ms ease-out;
     position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
     background-color: #000000;
+}
+
+#mobile-operator-body.viewport-status-on {
+    --viewport-status-offset: 34px;
+}
+
+.viewport-status-bar {
+    position: absolute;
+    top: 4px;
+    inset-inline: 0;
+    z-index: 1100;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 38px;
+    pointer-events: none;
+}
+
+.viewport-status-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    width: 0;
+    opacity: 0;
+    transform: translateY(-25px);
+    transition:
+        width var(--viewport-status-transition),
+        opacity var(--viewport-status-transition),
+        transform var(--viewport-status-transition);
+}
+
+.viewport-status-item.is-on {
+    width: 38px;
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.viewport-status-item img {
+    width: 38px;
+    height: 38px;
+    max-width: none;
+    justify-self: center;
+}
+
+.viewport-status-item--drink img {
+    width: 25px;
+    height: 26px;
+}
+
+.auto-nav-wrapper {
+    padding-top: var(--viewport-status-offset);
+    transition: padding-top var(--viewport-status-transition);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #mobile-operator-body {
+        --viewport-status-transition: 0ms;
+    }
 }
 
 .mobile-alert {

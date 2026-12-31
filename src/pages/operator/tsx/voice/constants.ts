@@ -27,6 +27,7 @@ import {
     MOVE_TO_POSE,
     EDIT_POSE,
     DELETE_POSE,
+    DRINK_LOCK_ACTIONS,
     PIN_POSE,
     PIN_POSE_ACTIONS,
     REPEAT_BASE_MOVE,
@@ -34,6 +35,7 @@ import {
     SAVE_POSE,
     SAVED_LOCATIONS_MODAL_ACTIONS,
     SAVED_POSES_MODAL_ACTIONS,
+    SET_DRINK_LOCK,
     SET_FLYING_GRIPPER_MODE,
     SET_MAIN_MENU,
     SET_SAVED_LOCATIONS_MODAL,
@@ -89,6 +91,7 @@ export {
     MOVE_TO_POSE,
     EDIT_POSE,
     DELETE_POSE,
+    DRINK_LOCK_ACTIONS,
     PIN_POSE,
     PIN_POSE_ACTIONS,
     REPEAT_BASE_MOVE,
@@ -96,6 +99,7 @@ export {
     SAVE_POSE,
     SAVED_LOCATIONS_MODAL_ACTIONS,
     SAVED_POSES_MODAL_ACTIONS,
+    SET_DRINK_LOCK,
     SET_FLYING_GRIPPER_MODE,
     SET_MAIN_MENU,
     SET_SAVED_LOCATIONS_MODAL,
@@ -221,6 +225,16 @@ export type FlyingGripperModeAction =
 export type SetFlyingGripperModeResult = {
     ok: boolean;
     detail: string;
+};
+
+/** All valid set_drink_lock.action values. */
+export type DrinkLockAction = (typeof DRINK_LOCK_ACTIONS)[number];
+
+/** Result of set_drink_lock for toast UX. */
+export type SetDrinkLockResult = {
+    ok: boolean;
+    detail: string;
+    enabled?: boolean;
 };
 
 /** All valid execute_flying_gripper_move.action values. */

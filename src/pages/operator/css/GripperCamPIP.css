@@ -30,9 +30,12 @@
     border-radius: var(--border-radius);
     translate: -50% 0;
     transform: translate(0%, 0);
+    opacity: 1;
     transition:
         transform 300ms ease-out,
-        margin-top 300ms ease-out;
+        margin-top var(--viewport-status-transition, 300ms ease-out),
+        width var(--viewport-status-transition, 300ms ease-out),
+        opacity 300ms ease-out;
     /* The wrapper spans the whole top of the video; let taps on its empty area reach
        what is underneath. */
     pointer-events: none;
@@ -41,6 +44,23 @@
 .gripper-cam-pip-wrapper .gripper-cam-frame,
 .gripper-cam-pip-wrapper .button-grippercampip-wrapper > button {
     pointer-events: auto;
+}
+
+/* Fully hide the PIP, including the minimized toggle, while the DrinkLock
+   banner is on screen. Opacity restores the previous PIP state afterward. */
+#mobile-operator-body:has(.drink-lock-banner.is-present)
+    .gripper-cam-pip-wrapper {
+    opacity: 0;
+}
+
+#mobile-operator-body:has(.drink-lock-banner.is-present)
+    .gripper-cam-pip-wrapper
+    .gripper-cam-frame,
+#mobile-operator-body:has(.drink-lock-banner.is-present)
+    .gripper-cam-pip-wrapper
+    .button-grippercampip-wrapper
+    > button {
+    pointer-events: none;
 }
 
 .gripper-cam-pip-wrapper.flying {
@@ -55,16 +75,13 @@
 }
 
 /* The small picture-in-picture follows the overhead video down. The flying
-   hero recenters in the gap under the collision status row. */
-.pilot-mode-wrapper:has(.controls.collision-on)
-    > .gripper-cam-pip-wrapper:not(.flying) {
-    margin-top: calc(10px + var(--collision-banner));
-}
-
-.pilot-mode-wrapper:has(.controls.collision-on)
-    > .gripper-cam-pip-wrapper.flying
-    .gripper-cam-frame {
-    --flying-gap-top: var(--collision-banner);
+   hero recenters in the gap under the viewport status bar. The wrapper also
+   shrinks with that bar so the right-aligned camera keeps its inset. */
+.pilot-mode-wrapper > .gripper-cam-pip-wrapper:not(.flying) {
+    --main-video-width: calc(
+        (9 * (100vh - 131px - var(--viewport-status-offset, 0px))) / 16
+    );
+    margin-top: calc(10px + var(--viewport-status-offset, 0px));
 }
 
 .gripper-cam-pip-wrapper .controls {
@@ -125,7 +142,7 @@
     --flying-ring-top: calc(
         var(--scene-area-height) - var(--scene-area-width) * 0.89
     );
-    --flying-gap-top: 0px;
+    --flying-gap-top: var(--viewport-status-offset, 0px);
     --flying-video-height: calc(var(--main-video-width) * 400 / 640);
     width: 100%;
     aspect-ratio: 640 / 400;
@@ -138,7 +155,7 @@
                     var(--flying-video-height)
             ) / 2 + var(--flying-gap-top)
     );
-    transition: top var(--collision-move, 300ms) ease-out;
+    transition: top var(--viewport-status-transition, 300ms ease-out);
 }
 
 /* Full-bleed hero view has no frosted ring */
@@ -286,4 +303,20 @@
     .button-grippercampip-flying {
     transform: translate(0, 0);
     opacity: 0;
+}
+
+.gripper-cam-pip-wrapper
+    .button-grippercampip-wrapper
+    .button-grippercampip-flying:disabled {
+    cursor: not-allowed;
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gripper-cam-pip-wrapper {
+        transition:
+            transform 300ms ease-out,
+            margin-top var(--viewport-status-transition, 300ms ease-out),
+            width var(--viewport-status-transition, 300ms ease-out);
+    }
 }
