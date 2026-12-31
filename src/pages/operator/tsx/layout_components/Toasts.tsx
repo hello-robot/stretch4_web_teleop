@@ -50,13 +50,14 @@ export function useToasts() {
  * @param {ToastProps} props - The properties for the toast.
  * @returns {JSX.Element} The rendered toast component.
  */
-const Toast: React.FC<Toast> = ({
+const Toast: React.FC<Toast & { onHidden?: () => void }> = ({
     id,
     type = 'info',
     message,
     duration = 3000,
     closeButton = false,
     variant,
+    onHidden,
 }) => {
     const [isVisible, setIsVisible] = useState<boolean>(true);
 
@@ -77,7 +78,7 @@ const Toast: React.FC<Toast> = ({
     const typeClass = variant === 'voice' ? 'toast-voice' : `toast-${type}`;
 
     return (
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={onHidden}>
             {isVisible && (
                 <motion.div
                     initial={{ opacity: 0, y: -3 }}
@@ -120,18 +121,16 @@ const Toasts: React.FC<ToastsProps> = ({ toasts, toastsSet }) => {
         <div className="toast-container">
             <AnimatePresence>
                 {toasts.slice().reverse().map((toast) => (
-                    <motion.div
-                        key={toast.id}
-                        onAnimationComplete={(definition) => {
-                            removeToast(toast.id);
-                        }}
-                    >
+                    <motion.div key={toast.id}>
+                        {/* Drop the toast from the queue once it has faded out, so the same
+                            message can be shown again later. */}
                         <Toast
                             id={toast.id}
                             type={toast.type}
                             message={toast.message}
                             duration={toast.duration}
                             variant={toast.variant}
+                            onHidden={() => removeToast(toast.id)}
                         />
                     </motion.div>
                 ))}

@@ -30,3 +30,8 @@ export const FEATURE_EE_VELOCITY_LIMITER: boolean = Boolean(
 export const FEATURE_VOICE_INPUT_RECORDING: boolean = Boolean(
     process.env.FEATURE_VOICE_INPUT_RECORDING,
 );
+
+/** Offer ArUco tag localization when auto-localize fails (needs a calibrated tag). */
+export const FEATURE_ARUCO_LOCALIZATION: boolean = Boolean(
+    process.env.FEATURE_ARUCO_LOCALIZATION,
+);

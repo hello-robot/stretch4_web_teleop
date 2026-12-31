@@ -22,6 +22,8 @@ import {
     SetCollisionAvoidanceCommand,
     SetDrinkLockCommand,
     SetInitialPoseCommand,
+    GlobalLocalizeCommand,
+    GetLocalizationCapabilityCommand,
     SetJointVelocityCommand,
     setRobotModeCommand,
     SetTaskSpaceVelocityCommand,
@@ -442,6 +444,12 @@ export class RemoteRobot extends React.Component<{}, any> {
         this.robotChannel(cmd);
     }
 
+    /** Ask the robot to find itself on the map. */
+    globalLocalize() {
+        let cmd: GlobalLocalizeCommand = { type: "globalLocalize" };
+        this.robotChannel(cmd);
+    }
+
     /**
      * Seed the robot's localization with a map-frame pose chosen by the operator.
      */
@@ -516,6 +524,14 @@ export class RemoteRobot extends React.Component<{}, any> {
     shutdown() {
         let cmd: ShutdownCommand = {
             type: "shutdown",
+        };
+        this.robotChannel(cmd);
+    }
+
+    /** Ask which localization methods the robot has set up; answered by localizationCapability. */
+    getLocalizationCapability() {
+        let cmd: GetLocalizationCapabilityCommand = {
+            type: "getLocalizationCapability",
         };
         this.robotChannel(cmd);
     }

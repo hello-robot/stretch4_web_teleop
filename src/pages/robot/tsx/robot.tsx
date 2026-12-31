@@ -30,6 +30,7 @@ import {
     getPlaybackJointVelocity,
     GRIPPER_INCREMENT_RANGE_FRACTION,
     JOINT_VELOCITY_HEARTBEAT_MS,
+    LocalizationStatus,
     ParameterEvent,
     ROSCompressedImage,
     ROSJointState,
@@ -278,6 +279,7 @@ export class Robot extends React.Component {
     private undockResultCallback?: (goalState: ActionState) => void;
     private playbackPosesResultCallback: (goalState: ActionState) => void;
     private amclPoseCallback: (pose: Transform) => void;
+    private localizationStatusCallback: (status: LocalizationStatus) => void;
     private navPlanCallback: (points: number[]) => void;
     // True while a move-base goal is executing; /plan is only forwarded then
     private navPlanActive = false;
@@ -294,6 +296,7 @@ export class Robot extends React.Component {
     private modeParam: Param;
     private homeTheRobotService?: Service;
     private seedLocalizationService?: Service;
+    private globalLocalizationService?: Service;
     private initialPoseTopic?: Topic;
     private shutdownService?: Service;
     private stretchToolName: string = "unknown";
@@ -315,6 +318,7 @@ export class Robot extends React.Component {
         undockResultCallback?: (goalState: ActionState) => void;
         playbackPosesResultCallback: (goalState: ActionState) => void;
         amclPoseCallback: (pose: Transform) => void;
+        localizationStatusCallback: (status: LocalizationStatus) => void;
         navPlanCallback: (points: number[]) => void;
         modeCallback: (mode: string) => void;
         isHomedCallback: (isHomed: boolean) => void;
@@ -372,6 +376,7 @@ export class Robot extends React.Component {
         };
         this.playbackPosesResultCallback = props.playbackPosesResultCallback;
         this.amclPoseCallback = props.amclPoseCallback;
+        this.localizationStatusCallback = props.localizationStatusCallback;
         this.navPlanCallback = props.navPlanCallback;
         this.modeCallback = props.modeCallback;
         this.isHomedCallback = props.isHomedCallback;
@@ -578,6 +583,8 @@ export class Robot extends React.Component {
         // this.subscribeToMapTF();
         this.createHomeTheRobotService();
         this.createSeedLocalizationService();
+        this.createGlobalLocalizationService();
+        this.subscribeToLocalizationStatus();
         this.createInitialPoseTopic();
         this.createShutdownService();
         this.initStretchParams();
@@ -1569,6 +1576,38 @@ export class Robot extends React.Component {
         });
     }
 
+    createGlobalLocalizationService() {
+        this.globalLocalizationService = new Service({
+            ros: this.ros,
+            name: "/static_global_localization/localize",
+            serviceType: "std_srvs/Trigger",
+        });
+    }
+
+    /** Forward /localization/status results. */
+    subscribeToLocalizationStatus() {
+        const statusTopic: Topic = new Topic({
+            ros: this.ros,
+            name: "/localization/status",
+            messageType: "diagnostic_msgs/msg/DiagnosticArray",
+        });
+        this.subscriptions.push(statusTopic);
+
+        statusTopic.subscribe((msg: any) => {
+            const status = msg.status?.[0];
+            if (!status) return;
+            const values: Record<string, string> = {};
+            for (const kv of status.values ?? []) values[kv.key] = kv.value;
+            const verdict = ["good", "unsure", "bad"].includes(values.verdict)
+                ? values.verdict
+                : "unknown";
+            this.localizationStatusCallback?.({
+                verdict: verdict as LocalizationStatus["verdict"],
+                trigger: values.trigger ?? "",
+            });
+        });
+    }
+
     createInitialPoseTopic() {
         this.initialPoseTopic = new Topic({
             ros: this.ros,
@@ -1839,6 +1878,27 @@ export class Robot extends React.Component {
             (response: { success: boolean; message: string }) => {
                 console.log("Seed localization complete", response);
                 resultCallback?.(response);
+            }
+        );
+    }
+
+    /** Call /static_global_localization/localize; reports UNAVAILABLE if it is missing. */
+    globalLocalize(
+        resultCallback: (result: { success: boolean; message: string }) => void
+    ) {
+        if (!this.globalLocalizationService) {
+            resultCallback({ success: false, message: "UNAVAILABLE: service not created" });
+            return;
+        }
+        this.globalLocalizationService.callService(
+            {},
+            (response: { success: boolean; message: string }) => {
+                console.log("Global localization result", response);
+                resultCallback(response);
+            },
+            (error: string) => {
+                console.warn("Global localization call failed", error);
+                resultCallback({ success: false, message: `UNAVAILABLE: ${error}` });
             }
         );
     }
