@@ -1,0 +1,264 @@
+"""Tests for web_teleop_server's ROS-free pieces: config, image transforms, Firebase seat
+logic and message serialisation. Runs without ROS sourced or a robot."""
+
+import json
+import pathlib
+import sys
+
+import cv2
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from stretch4_web_teleop_server import config, firebase, media  # noqa: E402
+from stretch4_web_teleop_server.gripper_overlay import (  # noqa: E402
+    normalize_joint_positions,
+)
+from stretch4_web_teleop_server.session import dumps  # noqa: E402
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+
+
+# -------------------------------------------------------------------- config
+
+
+def test_read_env_file_handles_comments_quotes_and_export(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        "# comment\n"
+        "A=1\n"
+        "export B='two'\n"
+        'C="three"\n'
+        "\n"
+        "D=\n"
+        "E=has=equals\n"
+        "not a line\n"
+    )
+    assert config.read_env_file(env) == {
+        "A": "1",
+        "B": "two",
+        "C": "three",
+        "D": "",
+        "E": "has=equals",
+    }
+
+
+def test_read_env_file_missing_is_empty(tmp_path):
+    assert config.read_env_file(tmp_path / "nope") == {}
+
+
+def test_features_follow_features_json_then_environment():
+    features = config.load_features(
+        REPO, {"FEATURE_PREGRASP": "0", "FEATURE_ARUCO_LOCALIZATION": "yes"}
+    )
+    declared = json.loads((REPO / "features.json").read_text())
+    assert set(declared) <= set(features)
+    assert features["pregrasp"] is False
+    assert features["aruco_localization"] is True
+    assert features["ee_velocity_limiter"] is declared["ee_velocity_limiter"]["enabled"]
+
+
+def test_features_reject_non_boolean_override():
+    with pytest.raises(ValueError):
+        config.load_features(REPO, {"FEATURE_PREGRASP": "maybe"})
+
+
+def test_load_config_environment_wins_over_dotenv(tmp_path):
+    (tmp_path / ".env").write_text(
+        "HOSTING_MODE=firebase\nHELLO_FLEET_ID=stretch-se4-0001\n"
+    )
+    (tmp_path / "features.json").write_text("{}")
+    cfg = config.load_config(
+        {
+            "WEB_TELEOP_REPO_DIR": str(tmp_path),
+            "HOSTING_MODE": "local",
+            "WEB_TELEOP_PUBLIC_WS_URLS": "wss://a/teleop, wss://b/teleop",
+        }
+    )
+    assert cfg.hosting_mode == "local"
+    assert cfg.fleet_id == "stretch-se4-0001"
+    assert cfg.public_ws_urls == ["wss://a/teleop", "wss://b/teleop"]
+    assert not cfg.firebase_enabled
+
+
+def test_load_config_rejects_unknown_hosting_mode(tmp_path):
+    (tmp_path / "features.json").write_text("{}")
+    with pytest.raises(ValueError):
+        config.load_config(
+            {"WEB_TELEOP_REPO_DIR": str(tmp_path), "HOSTING_MODE": "dual"}
+        )
+
+
+def test_default_public_urls_lead_with_certificate_names():
+    urls = config.default_public_ws_urls("stretch-se4-4024")
+    assert urls[0] == "wss://stretch-se4-4024.local/teleop"
+    assert "wss://stretch-se4-4024/teleop" in urls
+    assert len(urls) == len(set(urls))
+
+
+# ------------------------------------------------------------------- images
+
+
+def test_crop_pads_outside_the_image_with_background():
+    image = np.zeros((4, 6, 3), np.uint8)
+    out = media.crop_image(image, {"x_min": -2, "x_max": 4, "y_min": 1, "y_max": 5})
+    assert out.shape == (4, 6, 3)
+    assert (out[:, :2] == media.BACKGROUND_COLOR).all()  # left of the image
+    assert (out[3] == media.BACKGROUND_COLOR).all()  # below the image
+    assert (out[:3, 2:] == 0).all()  # the image itself
+
+
+def test_configure_image_matches_the_overhead_params():
+    params = media.load_video_params(
+        REPO / "config" / "configure_video_streams_params.yaml"
+    )
+    right = params["overhead"]["right"]
+    image = np.zeros((1200, 1920, 3), np.uint8)
+    out = media.configure_image(image, right)
+    crop = right["crop"]
+    # Cropped, then rotated a quarter turn.
+    assert out.shape[:2] == (
+        crop["x_max"] - crop["x_min"],
+        crop["y_max"] - crop["y_min"],
+    )
+
+
+def test_configure_image_rejects_unknown_rotation():
+    with pytest.raises(ValueError):
+        media.configure_image(np.zeros((2, 2, 3), np.uint8), {"rotate": "ROTATE_45"})
+
+
+def test_reduced_decode_matches_full_decode_after_scaling():
+    params = {
+        "crop": {"x_min": 40, "x_max": 360, "y_min": 20, "y_max": 220},
+        "rotate": "ROTATE_90_CLOCKWISE",
+    }
+    image = np.random.default_rng(0).integers(0, 255, (240, 400, 3), np.uint8)
+    full = media.configure_image(image, params)
+    half = media.configure_image(
+        cv2.resize(image, (200, 120)), media.scale_params(params, 2)
+    )
+    assert half.shape[0] * 2 == full.shape[0] and half.shape[1] * 2 == full.shape[1]
+
+
+def test_reduced_decode_factor():
+    assert media.reduced_decode_factor(1845, 1280) == 1
+    assert media.reduced_decode_factor(3690, 1280) == 2
+    assert media.reduced_decode_factor(4056, 960) == 4
+    assert media.reduced_decode_factor(100, 0) == 1
+
+
+def test_fit_within_keeps_aspect_and_even_sizes():
+    out = media.fit_within(np.zeros((1845, 801, 3), np.uint8), 1280)
+    assert max(out.shape[:2]) <= 1280
+    assert out.shape[0] % 2 == 0 and out.shape[1] % 2 == 0
+    small = np.zeros((100, 50, 3), np.uint8)
+    assert media.fit_within(small, 1280) is small
+
+
+def test_jpeg_size_reads_the_header():
+    ok, jpeg = cv2.imencode(".jpg", np.zeros((1200, 1920, 3), np.uint8))
+    assert ok
+    assert media._jpeg_size(np.asarray(jpeg).ravel()) == (1200, 1920)
+
+
+def test_joint_names_from_ros_and_stretch4_body():
+    assert normalize_joint_positions({"joint_lift": 0.5, "wrist_pitch": -0.2}) == {
+        "lift": 0.5,
+        "pitch": -0.2,
+    }
+    arm = normalize_joint_positions(
+        {"joint_arm_l0": 9, "joint_arm_l1": 0.1, "joint_arm_l2": 0.2}
+    )
+    assert arm["arm"] == pytest.approx(0.3)
+    assert normalize_joint_positions({"arm": 0.4, "stretch_gripper": 12.0}) == {
+        "arm": 0.4,
+        "gripper": 12.0,
+    }
+
+
+# ----------------------------------------------------------------- firebase
+
+
+def test_claim_local_seat_respects_an_active_seat():
+    other = {"active": True, "transport": "firebase", "sessionId": "cloud"}
+    assert firebase.claim_local_seat(other, "lan", 1) == (False, other)
+    commit, seat = firebase.claim_local_seat(
+        {"active": False, "sessionId": "cloud"}, "lan", 7
+    )
+    assert commit and seat == firebase.local_seat("lan", True, 7)
+    assert firebase.claim_local_seat(None, "lan", 7)[0]
+    # The same LAN session may claim again.
+    assert firebase.claim_local_seat(firebase.local_seat("lan", True, 1), "lan", 2)[0]
+
+
+def test_release_local_seat_only_releases_its_own():
+    assert firebase.release_local_seat(None, "lan", 1)[0] is False
+    cloud = {"active": True, "transport": "firebase", "sessionId": "lan"}
+    assert firebase.release_local_seat(cloud, "lan", 1)[0] is False
+    commit, seat = firebase.release_local_seat(
+        firebase.local_seat("lan", True, 1), "lan", 2
+    )
+    assert commit and seat["active"] is False and seat["transport"] == "local"
+
+
+def test_cloud_session_of():
+    assert (
+        firebase.cloud_session_of(
+            {"active": True, "transport": "firebase", "sessionId": "s"}
+        )
+        == "s"
+    )
+    assert (
+        firebase.cloud_session_of({"active": True, "sessionId": "s"}) == "s"
+    )  # older operators
+    assert (
+        firebase.cloud_session_of(
+            {"active": True, "transport": "local", "sessionId": "s"}
+        )
+        is None
+    )
+    assert firebase.cloud_session_of({"active": False, "sessionId": "s"}) is None
+    assert firebase.cloud_session_of(None) is None
+
+
+def test_stream_events_rebuild_the_value():
+    value = firebase._apply_event(None, "put", "/", {"active": True, "sessionId": "a"})
+    value = firebase._apply_event(value, "patch", "/", {"claimedAt": 5})
+    assert value == {"active": True, "sessionId": "a", "claimedAt": 5}
+    value = firebase._apply_event(value, "put", "/sessionId", "b")
+    assert value["sessionId"] == "b"
+    value = firebase._apply_event(value, "put", "/claimedAt", None)
+    assert "claimedAt" not in value
+    value = firebase._apply_event(value, "patch", "/nested", {"x": 1})
+    assert value["nested"] == {"x": 1}
+    assert firebase._apply_event(value, "put", "/", None) is None
+
+
+def test_verify_cloud_needs_the_seat_holders_token():
+    rendezvous = firebase.FirebaseRendezvous(
+        {}, "", "", "fleet", [], on_cloud_seat=lambda _: None
+    )
+    rendezvous._cloud_session = "holder"
+    rendezvous._cloud_token = "t" * 43
+    assert rendezvous.verify_cloud("holder", "t" * 43)
+    assert rendezvous.verify_cloud("holder", "t" * 43)  # a reconnect
+    assert not rendezvous.verify_cloud("someone-else", "t" * 43)
+    assert not rendezvous.verify_cloud("holder", "wrong")
+    assert not rendezvous.verify_cloud("holder", None)
+
+
+# ------------------------------------------------------------ serialisation
+
+
+def test_dumps_is_compact_and_browser_safe():
+    text = dumps(
+        {
+            "a": float("nan"),
+            "b": np.float32(1.5),
+            "c": np.arange(3),
+            "d": [float("-inf")],
+        }
+    )
+    assert json.loads(text) == {"a": None, "b": 1.5, "c": [0, 1, 2], "d": [None]}
+    assert " " not in dumps({"x": [1, 2]})

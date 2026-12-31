@@ -1,4 +1,4 @@
-import { Transform } from "roslib";
+import { Transform } from "shared/geometry";
 import { BASIC_LAYOUT } from "../default_layouts/SIMPLE_LAYOUT";
 import { LayoutDefinition } from "operator/tsx/utils/component_definitions";
 import { RobotPose } from "shared/util";

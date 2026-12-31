@@ -20,10 +20,7 @@ from launch.actions import (
 )
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_context import LaunchContext
-from launch.launch_description_sources import (
-    FrontendLaunchDescriptionSource,
-    PythonLaunchDescriptionSource,
-)
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
     EnvironmentVariable,
     FindExecutable,
@@ -50,7 +47,7 @@ def symlinks_to_has_head_cams():
     return all(usb_device_seen.values())
 
 
-def add_pregrasp(ld, core_package, downstream_base_topic):
+def add_pregrasp(ld, downstream_base_topic):
     """Adds the stretch_grasp nodes, if the package is installed.
 
     They drive the way the rest of this launch is set up to: with Nav2 when there is
@@ -128,21 +125,6 @@ def add_pregrasp(ld, core_package, downstream_base_topic):
             output="screen",
         )
     )
-    # The head cameras get their depth from the lidars. Navigation and the collision
-    # monitor start them; without either, nothing else does.
-    ld.add_action(
-        GroupAction(
-            condition=UnlessCondition(uses_collision_monitor),
-            actions=[
-                IncludeLaunchDescription(
-                    PathJoinSubstitution(
-                        [core_package, "launch", "dual_hesai.launch.py"]
-                    ),
-                    launch_arguments={"use_rviz": "false"}.items(),
-                )
-            ],
-        )
-    )
 
 
 def check_valid_configuration(model, has_head_cams):
@@ -179,15 +161,11 @@ def generate_launch_description() -> LaunchDescription:
     """
     teleop_interface_package = str(get_package_share_path("stretch4_web_teleop"))
     core_package = str(get_package_share_path("stretch_core"))
-    rosbridge_package = str(get_package_share_path("rosbridge_server"))
-    # stretch_core_path = str(get_package_share_directory("stretch_core"))
     stretch_navigation_path = str(get_package_share_directory("stretch_nav2"))
     stretch_tag_perception_path = FindPackageShare("stretch_tag_perception")
 
     robot_params = RobotParams().get_params()[1]
-    stretch_serial_no = robot_params["robot"]["serial_no"]
     stretch_model = robot_params["robot"]["model_name"]
-    stretch_tool = robot_params["robot"]["tool"]
     stretch_has_head_cams = symlinks_to_has_head_cams()
     check_valid_configuration(stretch_model, stretch_has_head_cams)
 
@@ -203,15 +181,25 @@ def generate_launch_description() -> LaunchDescription:
                 ]
             )
         ],
+        description="How web_teleop_server crops and rotates each head camera",
     )
     map_yaml = DeclareLaunchArgument(
         "map_yaml", description="filepath to previously captured map", default_value=""
     )
-    certfile_arg = DeclareLaunchArgument(
-        "certfile", default_value=stretch_serial_no + "+6.pem"
+    use_slam_arg = DeclareLaunchArgument(
+        "use_slam",
+        default_value="false",
+        choices=["true", "false"],
+        description="Without a map, build one live with slam_toolbox, so operators see "
+        "a map as the robot drives. Ignored when map_yaml is set",
     )
-    keyfile_arg = DeclareLaunchArgument(
-        "keyfile", default_value=stretch_serial_no + "+6-key.pem"
+    repo_dir_arg = DeclareLaunchArgument(
+        "repo_dir",
+        default_value=EnvironmentVariable(
+            "WEB_TELEOP_REPO_DIR",
+            default_value=os.path.expanduser("~/ament_ws/src/stretch4_web_teleop"),
+        ),
+        description="The stretch4_web_teleop checkout, for its .env and features.json",
     )
     nav2_params_file_param = DeclareLaunchArgument(
         "nav2_params_file",
@@ -259,23 +247,15 @@ def generate_launch_description() -> LaunchDescription:
     ld = LaunchDescription(
         [
             map_yaml,
+            use_slam_arg,
+            repo_dir_arg,
             nav2_params_file_param,
             params_file,
-            certfile_arg,
-            keyfile_arg,
             bt_param,
             use_compliant_gripper_calibration_arg,
             map_path_check_action,
         ]
     )
-
-    # TF2 web republisher (streams TF frames to the web client)
-    tf2_web_republisher_node = Node(
-        package="tf2_web_republisher",
-        executable="tf2_web_republisher_node",
-        name="tf2_web_republisher_node",
-    )
-    ld.add_action(tf2_web_republisher_node)
 
     # Stretch Driver
     stretch_driver_launch = IncludeLaunchDescription(
@@ -293,7 +273,9 @@ def generate_launch_description() -> LaunchDescription:
     )
     ld.add_action(stretch_driver_launch)
 
-    # Head Cameras
+    # Head and gripper cameras, for the ROS consumers (ArUco, pre-grasp lookup). They
+    # read the devices through the Stretch Body Server's SensorClient, as
+    # web_teleop_server does, so both share the cameras.
     luxonis_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([core_package, "launch", "luxonis.launch.py"])
@@ -304,7 +286,6 @@ def generate_launch_description() -> LaunchDescription:
     )
     ld.add_action(luxonis_launch)
 
-    # Gripper Camera
     gripper_camera_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([core_package, "launch", "gripper_camera.launch.py"])
@@ -312,76 +293,24 @@ def generate_launch_description() -> LaunchDescription:
     )
     ld.add_action(gripper_camera_launch)
 
-    # Rosbridge Websocket
-    rosbridge_launch = IncludeLaunchDescription(
-        FrontendLaunchDescriptionSource(
-            PathJoinSubstitution(
-                [rosbridge_package, "launch", "rosbridge_websocket_launch.xml"]
-            )
-        ),
-        launch_arguments={
-            "port": "9090",
-            "address": "localhost",
-            "ssl": "true",
-            "certfile": PathJoinSubstitution(
-                [
-                    teleop_interface_package,
-                    "certificates",
-                    LaunchConfiguration("certfile"),
-                ]
-            ),
-            "keyfile": PathJoinSubstitution(
-                [
-                    teleop_interface_package,
-                    "certificates",
-                    LaunchConfiguration("keyfile"),
-                ]
-            ),
-            "authenticate": "false",
-            "call_services_in_new_thread": "true",
-        }.items(),
-    )
-    ld.add_action(rosbridge_launch)
-
-    # Configure Video Streams
-    labels = ["overhead", "gripper"]
-    for i in range(len(labels)):
-        bools = ["False", "False"]
-        bools[i] = "True"
-        label = labels[i]
-        configure_video_streams_node = Node(
-            package="stretch4_web_teleop",
-            executable="configure_video_streams.py",
-            name=f"configure_video_streams_{label}",
-            output="screen",
-            arguments=[
-                LaunchConfiguration("params"),
-                *bools,
-            ],
-            parameters=[
-                {
-                    "stretch_tool": stretch_tool,
-                }
-            ],
-        )
-        ld.add_action(configure_video_streams_node)
-
-    # Grasping Perception Node
-    grasping_perception_node = Node(
+    # Web teleop server: the operator websocket (forwarded from wss://<host>/teleop by
+    # server.js), camera and microphone streams over WebRTC, and the bridge to ROS.
+    web_teleop_server_node = Node(
         package="stretch4_web_teleop",
-        executable="grasping_perception_node.py",
-        name="grasping_perception_node",
+        executable="web_teleop_server.py",
+        name="web_teleop_server",
         output="screen",
-        parameters=[
-            {
-                "use_compliant_gripper_calibration": ParameterValue(
-                    LaunchConfiguration("use_compliant_gripper_calibration"),
-                    value_type=bool,
-                )
-            }
-        ],
+        emulate_tty=True,
+        additional_env={
+            "WEB_TELEOP_REPO_DIR": LaunchConfiguration("repo_dir"),
+            "WEB_TELEOP_VIDEO_PARAMS": LaunchConfiguration("params"),
+            "WEB_TELEOP_USE_COMPLIANT_GRIPPER_CALIBRATION": LaunchConfiguration(
+                "use_compliant_gripper_calibration"
+            ),
+            "PYTHONUNBUFFERED": "1",
+        },
     )
-    ld.add_action(grasping_perception_node)
+    ld.add_action(web_teleop_server_node)
 
     # Nav2 stack if a map_yaml is provided
     navigation_bringup_launch = GroupAction(
@@ -524,6 +453,61 @@ def generate_launch_description() -> LaunchDescription:
         ]
     )
 
+    # Lidars. Nav2 (with a map) and the map-less collision monitor each bring up
+    # dual_hesai.launch.py, which is a singleton. Without either, start it here, with the
+    # arguments they use, because SLAM, the pre-grasp lookup and the head cameras' depth
+    # need it too.
+    lidar_launched_elsewhere = PythonExpression(
+        ["'", downstream_base_topic, "' == '/cmd_vel_nav'"]
+    )
+    ld.add_action(
+        GroupAction(
+            condition=UnlessCondition(lidar_launched_elsewhere),
+            actions=[
+                IncludeLaunchDescription(
+                    PathJoinSubstitution(
+                        [core_package, "launch", "dual_hesai.launch.py"]
+                    ),
+                    launch_arguments={
+                        "filter_type": "sor_ransac",
+                        "tool_preset": "auto",
+                        "use_rviz": "false",
+                    }.items(),
+                )
+            ],
+        )
+    )
+
+    # Live mapping when there is no map to localize in.
+    ld.add_action(
+        GroupAction(
+            condition=IfCondition(
+                PythonExpression(
+                    [
+                        "'",
+                        LaunchConfiguration("map_yaml"),
+                        "' == '' and '",
+                        LaunchConfiguration("use_slam"),
+                        "' == 'true'",
+                    ]
+                )
+            ),
+            actions=[
+                IncludeLaunchDescription(
+                    PathJoinSubstitution(
+                        [
+                            stretch_navigation_path,
+                            "launch",
+                            "include",
+                            "slam_toolbox.launch.py",
+                        ]
+                    ),
+                    launch_arguments={"use_rviz": "false"}.items(),
+                )
+            ],
+        )
+    )
+
     safety_filter_node = Node(
         package="stretch_kinematics",
         executable="velocity_limiter",
@@ -631,6 +615,6 @@ def generate_launch_description() -> LaunchDescription:
     # Pre-grasp: move to an object clicked in a camera view
     # @flag pregrasp
     if os.environ.get("FEATURE_PREGRASP", "1").lower() in INCLUDED:
-        add_pregrasp(ld, core_package, downstream_base_topic)
+        add_pregrasp(ld, downstream_base_topic)
 
     return ld

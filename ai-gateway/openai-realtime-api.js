@@ -6,7 +6,7 @@
  * so the browser can open a WebRTC session without exposing `OPENAI_API_KEY`.
  *
  * Mint requires header `X-Voice-Session-Token` when `opts.validateVoiceSession` is set
- * (local socket.io operator session from `voice-session-auth.js`).
+ * (the LAN teleop session web_teleop_server reported; see `voice-session-auth.js`).
  *
  * Wired into the app by `server.js` via `registerOpenAiRealtimeRoutes(app, opts)`.
  * Shared tool names, duration bounds, and action enums live in `./constants.js`.

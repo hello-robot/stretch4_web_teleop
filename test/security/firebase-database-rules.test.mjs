@@ -491,3 +491,68 @@ suite("the dashboard can read who holds the operator seat", () => {
         );
     });
 });
+
+suite("the robot tells the seat holder where its websocket is", () => {
+    const WSS = {
+        sessionId: "8a5e1b52-6d1f-4d55-9a8e-0c1f7f2e9b11",
+        token: "x".repeat(43),
+        urls: ["wss://stretch-se4-9999.local/teleop", "wss://100.64.0.7/teleop"],
+        issuedAt: 1767225600000,
+    };
+
+    beforeEach(async () => {
+        await asUser(ROBOT_UID)
+            .ref(`rooms/${ROBOT_UID}/robot`)
+            .set({ active: true, uid: ROBOT_UID });
+    });
+
+    test("the robot writes an endpoint into its active slot", async () => {
+        await assertSucceeds(
+            asUser(ROBOT_UID).ref(`rooms/${ROBOT_UID}/robot`).update({ wss: WSS }),
+        );
+        const stored = await readAsAdmin(`rooms/${ROBOT_UID}/robot/wss`);
+        assert.equal(stored.token, WSS.token);
+    });
+
+    test("an assigned operator can read it", async () => {
+        await asUser(ROBOT_UID)
+            .ref(`rooms/${ROBOT_UID}/robot`)
+            .update({ wss: WSS });
+        const seen = await assertSucceeds(
+            asUser(OPERATOR_UID).ref(`rooms/${ROBOT_UID}/robot/wss`).once("value"),
+        );
+        assert.deepEqual(seen.val().urls, WSS.urls);
+    });
+
+    test("a stranger can neither read nor write it", async () => {
+        await assertFails(
+            asUser(STRANGER_UID).ref(`rooms/${ROBOT_UID}/robot/wss`).once("value"),
+        );
+        await assertFails(
+            asUser(STRANGER_UID).ref(`rooms/${ROBOT_UID}/robot`).update({ wss: WSS }),
+        );
+    });
+
+    test("an operator cannot write it", async () => {
+        await assertFails(
+            asUser(OPERATOR_UID).ref(`rooms/${ROBOT_UID}/robot`).update({ wss: WSS }),
+        );
+    });
+
+    test("an endpoint that is not wss://, or has a short token or an extra field, is refused", async () => {
+        const robotSlot = asUser(ROBOT_UID).ref(`rooms/${ROBOT_UID}/robot`);
+        await assertFails(
+            robotSlot.update({ wss: { ...WSS, urls: ["ws://stretch-se4-9999/teleop"] } }),
+        );
+        await assertFails(robotSlot.update({ wss: { ...WSS, token: "short" } }));
+        await assertFails(robotSlot.update({ wss: { ...WSS, extra: true } }));
+    });
+
+    test("an inactive slot carries no endpoint", async () => {
+        await assertFails(
+            asUser(ROBOT_UID)
+                .ref(`rooms/${ROBOT_UID}/robot`)
+                .set({ active: false, wss: WSS }),
+        );
+    });
+});

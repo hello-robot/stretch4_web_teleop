@@ -2,20 +2,27 @@
 
 ![Software Architecture](../.gitbook/assets/software_architecture.png)
 
-Stretch Web Teleop utilizes `ROS2`, `WebRTC` (web real-time communication), `NodeJS`, and `TypeScript`. Webpack compiles three browser entrypoints (`src/pages/`): the headless **robot** page running onboard the robot, the **operator** teleoperation UI, and the optional **home** fleet lobby. The robot browser has access to the robot via `ROS2`, while the operator browser sends commands and receives sensor/video streams indirectly through a WebRTC peer connection to the robot browser. The robot browser uses `rosbridge` (`wss://localhost:9090`) to translate `JSON` messages to `ROS2` topics, services, and actions and vice versa.
+Stretch Web Teleop utilizes `ROS2`, `Python` (`aiohttp`, `aiortc`), `NodeJS`, and `TypeScript`. Webpack compiles two browser entrypoints (`src/pages/`): the **operator** teleoperation UI and the optional **home** fleet lobby. On the robot, one Python process, `web_teleop_server` (`stretch4_web_teleop_server/`, see [`primer_robot.md`](primer_robot.md)), serves operators:
 
-When the interface is launched on the robot (see [`primer_launch.md`](primer_launch.md)), the `ROS2` drivers, the local `express` HTTPS server, and the headless robot browser start in sequence. Depending on `HOSTING_MODE`, WebRTC signaling runs over one or both transports (`src/shared/signaling/`):
+- **A websocket** carries the session, every command, reliable telemetry, and WebRTC signaling. LAN operators reach it at `wss://<robot>/teleop`, which the robot's `express` server (`server.js`) forwards to `web_teleop_server` on loopback.
+- **A WebRTC peer connection** (aiortc on the robot) carries what needs UDP: the overhead and gripper cameras, the robot's microphone, and a lossy `telemetry` data channel for joint states, odometry and map pose.
+- **The cameras** come from stretch4_body's `SensorClient`. The Stretch Body Server owns the devices, so the ROS camera nodes (used by ArUco and pre-grasp) and `web_teleop_server` share them.
+- **Everything else** goes through `rclpy` to the same ROS 2 nodes as before: `stretch_driver`, Nav2 (`dual_hesai.launch.py` lidars, AMCL or `slam_toolbox`), docking, localization, pre-grasp, the end-effector velocity limiter and the collision monitor.
 
-- **`local` mode (default)**: The robot browser joins a local `socket.io` room (`LocalSignaling`) and serves the interface over LAN at `https://<robot-ip>/local/operator/` (or remotely through a tunnel such as `ngrok`; see [`README.md`](../README.md#using-the-interface-remotely)).
-- **`firebase` mode (optional, self-hosted)**: `TeleopSignalingCoordinator` joins both the local `socket.io` room and a Firebase Realtime Database signaling room (`rooms/<robotUid>`) simultaneously, so operators can connect either over LAN or over the internet from a self-hosted Firebase project (`https://<project-id>.web.app/`).
+There is no robot browser, no Playwright and no rosbridge.
 
-Because WebRTC data-channel commands and telemetry (`src/shared/commands.tsx`, `src/shared/remoterobot.tsx`) are version-coupled between the operator bundle and the robot browser, a Firebase Hosting deployment serves one shared fleet lobby (`/`) alongside multiple immutable, versioned operator **rails** (`/r/<tag>/operator/`). Each robot's onboard daemon (`scripts/stretch_firebase_daemon.js`) publishes its git tag to `robots/<fleetId>/build`, and the lobby routes each robot card to its matching `/r/<tag>/operator/?robot=<fleetId>` bundle (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
+When the interface is launched on the robot (see [`primer_launch.md`](primer_launch.md)), the `ROS2` stack (with `web_teleop_server`) and then the local `express` HTTPS server start in sequence. Depending on `HOSTING_MODE`, operators reach the robot through one or both doors:
 
-> _**NOTE:**_ Only one operator peer connection to the robot browser can be active at a time across both signaling transports. Additional connection attempts are rejected until the active session disconnects.
+- **`local` mode (default)**: Operators load `https://<robot-ip>/local/operator/` over the LAN (or remotely through a tunnel such as `ngrok` or Tailscale; see [`README.md`](../README.md#using-the-interface-remotely)), which opens `wss://<robot-ip>/teleop` on the same origin.
+- **`firebase` mode (optional, self-hosted)**: `web_teleop_server` also joins the Firebase Realtime Database room `rooms/<robotUid>`. A cloud operator (`https://<project-id>.web.app/`) claims the operator seat there; the robot answers with its websocket URLs and a token for that session, and the operator connects to the websocket directly. The cloud operator must be able to reach the robot (Tailscale, a VPN, a public name); Firebase only tells them where to go.
 
-Once a peer connection is established, the interface renders the default layout (see [render logic flow](primer_software_architecture.md#render-logic-flow)) on the operator browser and the user can control the robot.
+Because commands and telemetry (`src/shared/commands.tsx`, `src/shared/remoterobot.tsx`) are version-coupled between the operator bundle and `web_teleop_server`, a Firebase Hosting deployment serves one shared fleet lobby (`/`) alongside multiple immutable, versioned operator **rails** (`/r/<tag>/operator/`). Each robot's onboard daemon (`scripts/stretch_firebase_daemon.js`) publishes its git tag to `robots/<fleetId>/build`, and the lobby routes each robot card to its matching `/r/<tag>/operator/?robot=<fleetId>` bundle (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)). The websocket `hello` also carries a protocol version, and a mismatched operator is refused rather than misread.
 
-For example, assume the user clicks a button to drive the robot forward, the command is sent to the robot browser. This command is passed through rosbridge which translates the `JSON` message into a `ROS2` message. The robot browser can also send information, such as joint limits and collision information, to the operator browser. When the user closes the browser, the peer connection is disconnected and another user can connect to the interface.
+> _**NOTE:**_ Only one operator session can be active at a time across both doors. `web_teleop_server` refuses other operators until the active session ends, and in `firebase` mode it holds the Firebase operator seat for LAN operators too, so the dashboard shows the robot as in use.
+
+Once the robot accepts the operator, the interface renders the default layout (see [render logic flow](primer_software_architecture.md#render-logic-flow)) on the operator browser and the user can control the robot.
+
+For example, when the user clicks a button to drive the robot forward, the command travels over the websocket to `web_teleop_server`, which publishes it to ROS 2. The robot sends information such as joint limits and collision state back to the operator. When the user closes the browser, or stops answering the robot's pings for 6 s, the robot stops and another operator can connect.
 
 ## Render Logic Flow
 

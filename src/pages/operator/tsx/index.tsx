@@ -27,7 +27,7 @@ import {
     waitUntil,
     WebRTCMessage
 } from "shared/util";
-import { WebRTCConnection } from "shared/webrtcconnections";
+import { RobotConnection } from "shared/robotconnection";
 import { waitUntilAsync } from "../../../shared/util";
 import { LoginHandler } from "../../home/tsx/login_handler/LoginHandler";
 import { createLoginHandler } from "../../home/tsx/utils";
@@ -60,14 +60,14 @@ import {
     advanceRecoveryWatchdog,
     canAttemptOperatorRecovery,
     shouldScheduleForegroundRecovery,
-} from "shared/webrtcRecovery";
+} from "shared/connectionRecovery";
 
 let allRemoteStreams: Map<string, RemoteStream> = new Map<
     string,
     RemoteStream
 >();
 let remoteRobot: RemoteRobot;
-let connection: WebRTCConnection;
+let connection: RobotConnection;
 let root: Root;
 let toolMetadata: ToolMetadata | undefined = undefined;
 export let occupancyGrid: ROSOccupancyGrid | undefined = undefined;
@@ -76,7 +76,7 @@ export let loginHandler: LoginHandler;
 let room_name: string | null = null;
 let yieldedToOtherTab = false;
 
-/** True when all WebRTC occupancy-grid chunks have been reassembled. */
+/** True when all occupancy-grid chunks have been reassembled. */
 export function isOccupancyGridComplete(
     grid: ROSOccupancyGrid | undefined,
 ): boolean {
@@ -167,13 +167,11 @@ export var homeTheRobotFunctionProvider: HomeTheRobotFunctionProvider =
 export var cameraSwitcherFunctionProvider = new CameraSwitcherFunctionProvider();
 export var pregraspFunctionProvider = new PregraspFunctionProvider();
 
-// Create the WebRTC connection and connect the operator room
-connection = new WebRTCConnection({
-    peerRole: "operator",
-    polite: true,
+// Create the connection to the robot and join it
+connection = new RobotConnection({
     onMessage: handleWebRTCMessage,
     onTrackAdded: handleRemoteTrackAdded,
-    onMessageChannelOpen: configureRemoteRobot,
+    onSessionStart: configureRemoteRobot,
     onOperatorDisplaced: () => {
         yieldedToOtherTab = true;
         showOperatorSeatNotice(
@@ -250,29 +248,29 @@ new Promise<void>(async (resolve) => {
         waitingOnSameAccount = false;
         occupiedSince = undefined;
 
-        // Wait for WebRTC connection to resolve, timeout after 10 seconds
+        // Wait for the session to be up, timeout after 10 seconds
         let isResolved = await waitUntil(
             () => connection.connectionState() == "connected",
             10000
         );
         if (!isResolved) {
-            console.warn("WebRTC connection could not resolve");
+            console.warn("Robot session could not start");
             await delay(500);
             continue;
         }
 
-        // Wait for data to flow through the data channel, timeout after 10 seconds
+        // Wait for the robot to answer, timeout after 10 seconds
         connected = await waitUntilAsync(
             async () => await connection.isConnected(),
             10000
         );
         if (!connected) {
-            console.warn("No data flowing through data channel");
+            console.warn("The robot is not answering");
             await delay(500);
             continue;
         }
 
-        await delay(1000); // 1 second delay to allow data to flow through data channel
+        await delay(1000); // 1 second for the robot's first state messages to arrive
         initializeOperator();
         resolve();
     }
@@ -282,20 +280,13 @@ new Promise<void>(async (resolve) => {
 const container = document.getElementById("root");
 root = createRoot(container!);
 
-/** Handle when the WebRTC connection adds a new track on a camera video or audio stream. */
-function handleRemoteTrackAdded(event: RTCTrackEvent) {
-    const track = event.track;
-    const stream = event.streams[0];
-    let streamName = connection.cameraInfo[stream.id];
-    console.log("Adding remote track", streamName);
-    if (streamName != "audio") {
-        console.log(stream.getVideoTracks()[0].getConstraints());
-    }
-    console.log("got track id=" + track.id, track);
-    if (stream) {
-        console.log("stream id=" + stream.id, stream);
-    }
-    console.log("OPERATOR: adding remote tracks");
+/** Handle a camera video or robot audio track from the robot. */
+function handleRemoteTrackAdded(
+    track: MediaStreamTrack,
+    stream: MediaStream,
+    streamName: string,
+) {
+    console.log("Adding remote track", streamName, track.id);
 
     allRemoteStreams.set(streamName, { track: track, stream: stream });
     if (streamName === "overhead" || streamName === "gripper") {
@@ -309,7 +300,7 @@ function handleRemoteTrackAdded(event: RTCTrackEvent) {
 }
 
 /**
- * Callback to handle a new WebRTC message from the robot browser.
+ * Callback to handle a message from the robot.
  * @param message the {@link WebRTCMessage} or an array of messages.
  */
 function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
@@ -482,8 +473,8 @@ function initializeOperator() {
 }
 
 /**
- * Configures the remote robot, which connects with the robot browser over the
- * WebRTC connection.
+ * Configures the remote robot, which sends commands over the robot connection.
+ * Runs each time the robot accepts this operator, including after a reconnect.
  */
 function configureRemoteRobot() {
     // Stop a held drive or joint before this channel is used.
@@ -704,7 +695,7 @@ function createBootDashboardLink(): HTMLAnchorElement {
 }
 
 /**
- * Periodic check of the WebRTC connection state.
+ * Periodic check of the robot connection.
  * Shows the "Reconnecting" boot screen when the link drops, and rebuilds
  * the link after a few visible seconds down or when the page comes back.
  */
@@ -823,12 +814,12 @@ function renderOperator(storageHandler: StorageHandler) {
         />
     )
 
-    // Periodic check of the WebRTC connection state
+    // Periodic check of the robot connection
     initConnectionStateCheck();
 }
 
 /**
- * Disconnects the operator from the robot and cleans up audio and WebRTC sessions.
+ * Disconnects the operator from the robot and cleans up audio and media sessions.
  */
 function disconnectFromRobot(): void {
     stopAllRobotMovement(true);

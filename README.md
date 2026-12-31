@@ -2,7 +2,7 @@
 
 ## Overview
 
-This interface enables a user to remotely teleoperate a Stretch robot through a web browser. This website can be set up to teleoperate the robot remotely from anywhere in the world with an internet connection, or simply eyes-off teleop from the next room on a local network. The codebase is built on ROS2, WebRTC, Nav2, and TypeScript.
+This interface enables a user to remotely teleoperate a Stretch robot through a web browser. This website can be set up to teleoperate the robot remotely from anywhere in the world with an internet connection, or simply eyes-off teleop from the next room on a local network. The codebase is built on ROS2, Nav2, Python (aiortc), WebRTC, and TypeScript.
 
 ## Setup & Installation
 
@@ -42,9 +42,9 @@ Once you're done with the interface, close the browser and run:
 
 ## Firebase (optional)
 
-The interface can optionally be backed by [Firebase](https://firebase.google.com/), which adds a hosted fleet dashboard (`https://<project-id>.web.app/`), user sign-in, fleet management, and WebRTC signaling that works over the public internet so no Tailscale or ngrok tunnel is required. A single dashboard hosts immutable release rails (`/r/<tag>/operator/`) side by side, routing each robot card to the operator interface matching the git release tag checked out on that robot so a mixed-version fleet can share one dashboard. This is entirely opt-in and self-hosted: you run it in a Firebase project you create under your own Google account (the no-cost Spark plan is sufficient), and sign-in, database access, and robot ownership are all scoped to that project.
+The interface can optionally be backed by [Firebase](https://firebase.google.com/), which adds a hosted fleet dashboard (`https://<project-id>.web.app/`), user sign-in, fleet management, and a shared operator seat across the dashboard and the LAN. The dashboard tells an operator where to find the robot; the operator's browser then connects to the robot's websocket directly, so the robot must be reachable from where the operator is (over Tailscale, a VPN, or a public name; see `WEB_TELEOP_PUBLIC_WS_URLS` in [Robot Server](src/primer_robot.md#cloud-operators)). A single dashboard hosts immutable release rails (`/r/<tag>/operator/`) side by side, routing each robot card to the operator interface matching the git release tag checked out on that robot so a mixed-version fleet can share one dashboard. This is entirely opt-in and self-hosted: you run it in a Firebase project you create under your own Google account (the no-cost Spark plan is sufficient), and sign-in, database access, and robot ownership are all scoped to that project.
 
-A plain `./launch_interface.sh` defaults to `local` hosting (serving the LAN door at `/local/operator/`). Once a robot is onboarded, pass `-f` / `--firebase` (or `--hosting firebase`, or set `HOSTING_MODE=firebase` in `.env` or the environment) to open Firebase signaling in addition to the robot's local LAN door. To override a standing `HOSTING_MODE=firebase` for a single local-only run, pass `--local` or `--hosting local` (a bare `--hosting` with no argument also defaults to `local`). Run `./launch_interface.sh --dry-run` to validate the installation and print the resolved launch configuration and provenance without starting ROS2 or PM2. See [Firebase Setup and Multi-Rail Hosting](src/primer_firebase_hosting.md) for instructions to create a Firebase project, onboard robots, and manage release rails.
+A plain `./launch_interface.sh` defaults to `local` hosting (serving the LAN door at `/local/operator/`). Once a robot is onboarded, pass `-f` / `--firebase` (or `--hosting firebase`, or set `HOSTING_MODE=firebase` in `.env` or the environment) to open the Firebase door in addition to the robot's local LAN door. To override a standing `HOSTING_MODE=firebase` for a single local-only run, pass `--local` or `--hosting local` (a bare `--hosting` with no argument also defaults to `local`). Run `./launch_interface.sh --dry-run` to validate the installation and print the resolved launch configuration and provenance without starting ROS2 or PM2. See [Firebase Setup and Multi-Rail Hosting](src/primer_firebase_hosting.md) for instructions to create a Firebase project, onboard robots, and manage release rails.
 
 ## Feature flags
 
@@ -79,7 +79,7 @@ find every seam for a given flag.
 
 **WARNING: This is prototype code and there are security issues. Deploy this code at your own risk.**
 
-This section covers remote access in `local` hosting mode, where the interface is served from the robot and needs a tunnel to reach the public internet. In `firebase` hosting mode your own Firebase dashboard already reaches the robot from anywhere, and none of the setup below is needed.
+This section covers remote access in `local` hosting mode, where the interface is served from the robot and needs a tunnel to reach the public internet. In `firebase` hosting mode your own Firebase dashboard finds the robot from anywhere, but the operator's browser still connects to the robot directly, so the robot must be reachable the same way.
 
 We recommend setting up the interface for remote use using [ngrok](https://ngrok.com/docs/what-is-ngrok/). First, create an account with `ngrok` and follow the Linux installation instructions in the `Setup & Installation` tab in your ngrok account dashboard.
 
@@ -123,11 +123,11 @@ The following primers provide codebase architecture, contracts, and invariants f
 
 | Primer | Description |
 | --- | --- |
-| [Software Architecture](src/primer_software_architecture.md) | Overview of the system architecture — how the fleet lobby, operator browser, robot browser, ROS2, WebRTC, and signaling transports fit together, plus the `MobileOperator` render logic flow. |
-| [Launching the Interface](src/primer_launch.md) | How `launch_interface.sh` resolves `HOSTING_MODE`, validates the installation and Firebase readiness, prints the launch manifest, and brings up ROS2, the HTTPS server, and the robot browser. |
+| [Software Architecture](src/primer_software_architecture.md) | Overview of the system architecture — how the fleet lobby, operator browser, `web_teleop_server`, ROS2, WebRTC, and the Firebase rendezvous fit together, plus the `MobileOperator` render logic flow. |
+| [Launching the Interface](src/primer_launch.md) | How `launch_interface.sh` resolves `HOSTING_MODE`, validates the installation and Firebase readiness, prints the launch manifest, and brings up ROS2 (with `web_teleop_server`) and the HTTPS server. |
 | [Firebase Setup & Multi-Rail Hosting](src/primer_firebase_hosting.md) | Self-hosted Firebase setup, robot/user/map provisioning, and how Firebase Auth, Realtime Database, the onboard daemon, signaling, and immutable release rails (`/r/<tag>/operator/`) are wired into the stack. |
-| [Operator Page](src/primer_operator.md) | Deep dive into the operator page codebase — directory layout, the shared layer (`commands`, `RemoteRobot`, `util`, `webrtcconnections`, `signaling`), the entry point (`index.tsx`), function providers, component folders, storage handler, and adding new features. |
-| [Robot Page](src/primer_robot.md) | Deep dive into the robot page codebase — the `Robot` class, ROS2 subscriptions/services/actions, robot modes, joint state processing, video streams, and bidirectional data flow between ROS2 and the operator browser. |
+| [Operator Page](src/primer_operator.md) | Deep dive into the operator page codebase — directory layout, the shared layer (`commands`, `RemoteRobot`, `util`, `robotconnection`, `signaling`), the entry point (`index.tsx`), function providers, component folders, storage handler, and adding new features. |
+| [Robot Server](src/primer_robot.md) | Deep dive into `web_teleop_server`, the robot side of teleop — the operator websocket and session, aiortc media, `SensorClient` cameras and the gripper overlays, `RosRobot` (the rclpy bridge to ROS2), the Firebase rendezvous, and its configuration. |
 
 ## Contributing
 

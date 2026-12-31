@@ -14,7 +14,7 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import { Quaternion, Transform, Vector3 } from 'roslib';
+import { Quaternion, Transform, Vector3 } from 'shared/geometry';
 import {
     ActionState,
     ROSOccupancyGrid,

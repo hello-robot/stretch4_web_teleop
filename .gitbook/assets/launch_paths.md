@@ -77,7 +77,7 @@ flowchart TD
 
         subgraph ROS2["start_ros2.sh"]
             stop["<b>stop_interface.sh</b><br/>Tears down any previous stack"]
-            ros["<b>rmw_zenohd</b> router &amp; <b><code>web_interface.launch.py</code></b><br/>Verifies <code>pgrep -x rmw_zenohd</code>, then scans the launch log"]
+            ros["<b>rmw_zenohd</b> router &amp; <b><code>web_interface.launch.py</code></b> (driver, cameras, lidars, Nav2/SLAM, <code>web_teleop_server</code>)<br/>Verifies <code>pgrep -x rmw_zenohd</code>, then scans the launch log"]
         end
     end
 
@@ -85,14 +85,14 @@ flowchart TD
     manifest --> stop --> ros
 
     %% ================= 4. WEB SERVER & BUNDLES =================
-    subgraph WEB["4. Web Server &amp; Robot Browser (start_web_server_and_robot_browser.sh)"]
+    subgraph WEB["4. Web Server (start_web_server.sh)"]
         bld["<b>build_and_wait_bundles(HOSTING_MODE)</b><br/>Exports <code>HOSTING_MODE</code>, runs <code>clear_bundles()</code>, then builds:<br/>• <code>local</code>: <code>npm run localstorage</code> → <code>dist/</code><br/>• <code>firebase</code>: builds <code>dist/</code> + <code>dist-firebase/</code><br/>Verifies via <code>scripts/waitForBundles.js</code>"]
 
         bfail["<b>Bundle Build Failed</b><br/>Calls <code>stop_cloud_mode()</code>: <code>pm2 delete</code> &amp; <code>clear_bundles()</code>"]:::error
 
         subgraph PM2["Start PM2 Services (--update-env, Branches by HOSTING_MODE)"]
-            pm2_loc["<b>PM2: Local Mode (<code>HOSTING_MODE=local</code>)</b><br/>• <code>pm2 start -s --update-env server.js</code><br/>• <code>pm2 start -s --update-env start_robot_browser.js</code> (<code>dist/robot</code>: <code>LocalSignaling</code>)"]:::success
-            pm2_fire["<b>PM2: Firebase Mode (<code>HOSTING_MODE=firebase</code>)</b><br/>• <code>start_hosting_autodeploy()</code>: if <code>WEB_TELEOP_AUTODEPLOY!=0</code>,<br/>runs <code>pm2 start -s --update-env scripts/firebase_hosting_autodeploy.js</code><br/>• <code>pm2 start -s --update-env server.js</code><br/>• <code>pm2 start -s --update-env start_robot_browser.js</code> (<code>dist-firebase/robot</code>: <code>TeleopSignalingCoordinator</code>)"]:::success
+            pm2_loc["<b>PM2: Local Mode (<code>HOSTING_MODE=local</code>)</b><br/>• <code>pm2 start -s --update-env server.js</code><br/>• forwards <code>wss://&lt;host&gt;/teleop</code> → <code>web_teleop_server</code>"]:::success
+            pm2_fire["<b>PM2: Firebase Mode (<code>HOSTING_MODE=firebase</code>)</b><br/>• <code>start_hosting_autodeploy()</code>: if <code>WEB_TELEOP_AUTODEPLOY!=0</code>,<br/>runs <code>pm2 start -s --update-env scripts/firebase_hosting_autodeploy.js</code><br/>• <code>pm2 start -s --update-env server.js</code><br/>• forwards <code>wss://&lt;host&gt;/teleop</code> → <code>web_teleop_server</code> (which also joins the Firebase room)"]:::success
         end
     end
 
@@ -103,8 +103,8 @@ flowchart TD
 
     %% ================= 5. OPERATOR DOORS & ROUTES =================
     subgraph DOORS["5. Operator Doors &amp; server.js Route Mounts"]
-        d_lan["<b>LAN Door: <code>https://&lt;host&gt;/local/operator/</code></b><br/>• Mounts <code>/local/</code> → <code>dist/</code> (<code>local</code> also mounts <code>/</code> → <code>dist/</code>)<br/>• <code>LocalSignaling</code> (socket.io)<br/>• Served in <b>both</b> modes (<code>local</code> redirects <code>/operator/</code> → <b>302</b> → <code>/local/operator/</code>)"]:::success
-        d_cloud["<b>Robot Cloud Door: <code>https://&lt;host&gt;/operator/</code></b><br/>• Mounts <code>/</code> → <code>dist-firebase/</code><br/>• <code>FirebaseSignaling</code><br/>• Served in <b>firebase</b> mode"]:::success
+        d_lan["<b>LAN Door: <code>https://&lt;host&gt;/local/operator/</code></b><br/>• Mounts <code>/local/</code> → <code>dist/</code> (<code>local</code> also mounts <code>/</code> → <code>dist/</code>)<br/>• <code>LocalRendezvous</code>: <code>wss://&lt;host&gt;/teleop</code>, same origin<br/>• Served in <b>both</b> modes (<code>local</code> redirects <code>/operator/</code> → <b>302</b> → <code>/local/operator/</code>)"]:::success
+        d_cloud["<b>Robot Cloud Door: <code>https://&lt;host&gt;/operator/</code></b><br/>• Mounts <code>/</code> → <code>dist-firebase/</code><br/>• <code>FirebaseRendezvous</code>: seat in RTDB, then the robot's <code>wss</code> URLs<br/>• Served in <b>firebase</b> mode"]:::success
         d_host["<b>Hosted Cloud Door: <code>https://&lt;project-id&gt;.web.app/</code></b><br/>• Lobby routes cards to <code>/r/&lt;tag&gt;/operator/?robot=&lt;id&gt;</code> (live) or <code>/operator/</code> (preview/fallback)<br/>• Served from Firebase Hosting (<b>firebase</b> mode only)"]:::success
     end
 

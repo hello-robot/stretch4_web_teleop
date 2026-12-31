@@ -86,14 +86,17 @@ else
 	echo "rmw_zenohd already running."
 fi
 
-FEATURE_LOCAL_COLLISION_AVOIDANCE="$(node "$REPO_DIR/feature-flags.js" local_collision_avoidance)" || exit 1
-export FEATURE_LOCAL_COLLISION_AVOIDANCE
+# Every feature flag, resolved once, for the launch file and for
+# web_teleop_server, which the launch starts. screen passes the environment on.
+feature_flags="$(node "$REPO_DIR/feature-flags.js" --all)" || exit 1
+while IFS='=' read -r name value; do
+	[ -n "$name" ] && export "$name=$value"
+done <<<"$feature_flags"
 
-FEATURE_EE_VELOCITY_LIMITER="$(node "$REPO_DIR/feature-flags.js" ee_velocity_limiter)" || exit 1
-export FEATURE_EE_VELOCITY_LIMITER
-
-FEATURE_PREGRASP="$(node "$REPO_DIR/feature-flags.js" pregrasp)" || exit 1
-export FEATURE_PREGRASP
+# web_teleop_server reads this checkout's .env (Firebase, fleet id) and
+# features.json. HOSTING_MODE is exported by launch_interface.sh; run on its
+# own, the server falls back to the value in .env.
+export WEB_TELEOP_REPO_DIR="$REPO_DIR"
 
 LAUNCH_LOGFILE="$REDIRECT_LOGDIR/web_interface_launch.txt"
 echo "Start ROS2..."

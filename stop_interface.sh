@@ -1,10 +1,10 @@
 #!/bin/bash
 # Usage: ./stop_interface.sh
 #
-# Tear down a running web teleop stack: the ROS screens, the middleware,
-# PM2 processes, orphan browser processes, and Playwright lock files. Safe to
-# run when nothing is up, and safe to run as an unprivileged user -- the daemon
-# reaches this through start_ros2.sh.
+# Tear down a running web teleop stack: the ROS screens (web_teleop_server
+# included), the middleware and the PM2 processes. Safe to run when nothing is
+# up, and safe to run as an unprivileged user -- the daemon reaches this
+# through start_ros2.sh.
 
 # 1. Interrupt ROS & Zenoh screen sessions
 screen -S "web_teleop_ros" -X stuff '^C' 2>/dev/null || true
@@ -39,21 +39,10 @@ for _ in $(seq 1 5); do
 	sleep 1
 done
 
-# 3. Gracefully stop PM2 applications so Playwright browser.close() hooks run
+# 3. Stop PM2 applications: server.js and the webpack watchers
 if command -v pm2 &>/dev/null; then
 	pm2 stop all 2>/dev/null || true
-	sleep 2
 	pm2 delete all 2>/dev/null || true
 fi
-
-# 4. Terminate any orphan browser processes that bypassed SIGTERM
-pkill -u "$USER" -f "ms-playwright/firefox" 2>/dev/null || true
-
-# 5. Clean up dangling Playwright lock symlinks left behind by crashes
-for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
-	if [ -L "$lock" ] && [ ! -e "$lock" ]; then
-		rm -f "$lock"
-	fi
-done
 
 exit 0

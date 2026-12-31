@@ -1,192 +1,137 @@
-# Primer: Robot Page
+# Primer: Robot Server
 
-The **robot page** is the headless browser that runs onboard the Stretch robot. It has no visible UI — its job is to bridge ROS2 (running on the robot) and the operator browser (running on a remote device) over WebRTC. When the interface is launched, this page starts first, connects to `rosbridge`, and waits for an operator to join.
+The robot side of web teleop is one Python process, `web_teleop_server`, started by the ROS launch (`launch/web_interface.launch.py`). It replaced the headless Firefox robot page, Playwright, rosbridge, `tf2_web_republisher` and the `configure_video_streams` image republishers.
 
-> For a high-level view of how the robot and operator browsers fit together, see [`primer_software_architecture.md`](primer_software_architecture.md).
+It does four things:
 
-______________________________________________________________________
+- **Serves operators** over a websocket: who drives, every command, reliable telemetry, and WebRTC signaling.
+- **Streams media** with aiortc: the overhead and gripper cameras, the robot's microphone, and lossy telemetry on a WebRTC data channel.
+- **Reads the cameras** through stretch4_body's `SensorClient`. The Stretch Body Server owns the devices, so the ROS camera nodes and this process share them.
+- **Talks to the rest of the robot** through rclpy: `stretch_driver`, Nav2, docking, localization, pre-grasp, the velocity limiter and the collision monitor.
 
-## Directory Layout
-
-```
-src/pages/robot/
-├── html/                  # Entry HTML page (headless, no visible UI)
-├── css/                   # Minimal stylesheet
-└── tsx/
-    ├── index.tsx          # Module entry point — bootstraps Robot, WebRTC, and media streams
-    ├── robot.tsx          # Robot class — all ROS2 interaction lives here
-    ├── videostreams.tsx   # VideoStream class — decodes compressed images and produces a MediaStream
-    └── audiostreams.tsx   # AudioStream class — captures microphone audio for WebRTC
-```
+> For how the robot and the operator fit together, see [`primer_software_architecture.md`](primer_software_architecture.md).
 
 ______________________________________________________________________
 
-## Entry Point: `tsx/index.tsx`
+## Layout
 
-This file is the module entry. It wires together the three main subsystems — `Robot`, `WebRTCConnection`, and media streams — and manages the lifecycle of a session.
+```
+stretch4_web_teleop_server/
+├── main.py              # Entry point: wires the pieces below together
+├── config.py            # Environment, .env and features.json
+├── session.py           # The operator websocket and the one session it allows
+├── webrtc.py            # One aiortc peer connection per session
+├── media.py             # SensorClient camera threads, aiortc tracks, microphone
+├── gripper_overlay.py   # Grasping overlays drawn on the gripper camera
+├── overlay_utils.py     # Drawing and geometry helpers for those overlays
+├── firebase.py          # Cloud rendezvous over the Realtime Database REST API
+├── ros_robot.py         # RosRobot: operator commands to ROS, ROS state to telemetry
+└── ros_robot_logic.py   # ROS-free logic behind RosRobot (unit tested)
+nodes/web_teleop_server.py   # The executable the launch file starts
+```
 
-### Startup Sequence
-
-1. **Instantiates `Robot`** with a set of forwarding callbacks (one per ROS2 data stream). Each callback calls `connection.sendData()` to forward the data to the operator browser over WebRTC.
-1. **Instantiates `WebRTCConnection`** as the robot peer (`createSignaler({ role: "robot" })` selects `LocalSignaling` in `local` mode or `TeleopSignalingCoordinator` joining both `socket.io` and Firebase Realtime Database `rooms/<robotUid>` in `firebase` mode).
-1. **Instantiates media streams**: `navigationStream`, `gripperStream` (both `VideoStream`), and `audioStream` (`AudioStream`).
-1. **Sets `onRosConnectCallback`** — once ROS is ready, this callback:
-   - Subscribes to the camera topics and starts the video streams.
-   - Fetches the occupancy grid map (if there is one).
-   - Logs into the signaling server (in `firebase` mode, using credentials injected into `window.__STRETCH_ROBOT_FIREBASE_AUTH__` by the loopback Playwright launcher) and joins the robot room, then waits for an operator.
-1. **Calls `robot.connect()`** to initiate the rosbridge WebSocket connection.
-
-> _**NOTE:**_ `src/pages/robot/` always runs locally onboard the robot and is omitted from Firebase Hosting `/r/<tag>/` rail builds. In `firebase` mode, the git tag checked out on the robot (`robots/<fleetId>/build`) determines which `/r/<tag>/operator/` bundle a cloud operator loads so the operator and robot WebRTC message schemas match (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
-
-### Session Lifecycle (`handleSessionStart`)
-
-Called by `WebRTCConnection` when an operator joins. It:
-
-1. Removes any existing media tracks from the peer connection.
-1. Adds the head cameras and gripper cameras to the peer connection.
-1. Opens the WebRTC data channels for bidirectional command/data flow.
-
-### Incoming Message Handler (`handleMessage`)
-
-A switch statement that routes every incoming `WebRTCMessage` from the operator browser to the appropriate `Robot` method:
-
-| Message type | Robot method called |
-| :--- | :--- |
-| `driveBase` | `executeBaseVelocity(modifier)` |
-| `setJointVelocity` | `setJointVelocity(jointName, velocity)` |
-| `incrementalMove` | `executeIncrementalMove(jointName, increment)` |
-| `stopTrajectory` | `stopTrajectoryClient()` |
-| `stopMoveBase` | `stopMoveBaseClient()` |
-| `setRobotMode` | `switchToNavigationMode()` / `switchToPositionMode()` |
-| `setCameraPerspective` | `useLeftCamera()` / `useRightCamera()` / `useCenterCamera()` |
-| `setRobotPose` | `executePoseGoal(pose)` |
-| `playbackPoses` | `executePoseGoals(poses, 0)` |
-| `moveBase` | `executeMoveBaseGoal(pose)` |
-| `setExpandedGripper` | `setExpandedGripper(toggle)` |
-| `setRunStop` | `setRunStop(toggle)` |
-| `getOccupancyGrid` | `getOccupancyGrid()` |
-| `getStretchTool` | `getStretchTool()` |
-| `homeTheRobot` | `homeTheRobot()` |
-| `pregrasp` | `executePregrasp(camera, point, speeds, confirmed)` |
-| `getPregraspDepth` | `getPregraspDepth(camera, callback)` |
-| `stopPregrasp` | `stopPregrasp()` |
-
-### Forwarding Callbacks
-
-Each of these functions is registered with `Robot` at startup. When the robot publishes new data, `Robot` calls the callback, which packages the data and sends it to the operator browser via `connection.sendData()`:
-
-| Callback | WebRTC message type sent |
-| :--- | :--- |
-| `forwardJointStates` | `validJointState` (robotPose, limits, collision) |
-| `forwardBatteryState` | `batteryState` |
-| `forwardOccupancyGrid` | `occupancyGrid` (chunked into 50k-element slices) |
-| `forwardActionState` | `moveBaseState` or `playbackPosesState` |
-| `forwardAMCLPose` | `amclPose` |
-| `forwardMode` | `mode` |
-| `forwardIsHomed` | `isHomed` |
-| `forwardIsRunStopped` | `isRunStopped` |
-| `forwardStretchTool` | `stretchTool` |
-
-> **Note on occupancy grid chunking:** Map data can be very large. `forwardOccupancyGrid` splits the `data` array into 50,000-element slices and sends each as a separate `occupancyGrid` message. The operator browser reassembles them by concatenating the `data` arrays.
+`main.py` runs three kinds of thread: an asyncio loop for the websocket, aiortc and Firebase; an rclpy `MultiThreadedExecutor` for `RosRobot`; and one thread per camera stream, because `SensorClient` blocks.
 
 ______________________________________________________________________
 
-## `robot.tsx` — The `Robot` Class
+## How an operator connects
 
-`Robot` is the single source of truth for all ROS2 communication. It owns every ROSLib client (topics, services, action clients) and exposes a clean set of methods that `index.tsx` calls in response to operator commands.
+1. The operator page opens a websocket.
+   - **LAN:** `wss://<host>/teleop`. `server.js` forwards it to `ws://127.0.0.1:8765/teleop`, so the page and its websocket share one origin, port and certificate.
+   - **Cloud:** the page first claims the seat in Firebase. The robot answers there with the URLs and a token (see [Cloud operators](#cloud-operators)).
+1. The page sends `{"kind": "hello", "protocol": 1, "sessionId", "transport", "token"?}`.
+1. `session.py` admits one operator at a time, across both doors.
+   - The same `sessionId` reconnecting replaces its own half-open socket.
+   - Anyone else gets `{"kind": "rejected", "reason": "occupied"}`.
+   - In `firebase` mode, a LAN operator also claims a `transport: "local"` seat in the Realtime Database, so cloud operators see the robot as in use.
+1. The robot replies `welcome`, stops whatever the last session left moving, opens the cameras, and sends a WebRTC `offer`. The offer names its streams by transceiver mid (`{"0": "overhead", "1": "gripper", "2": "audio"}`).
+1. The page answers once its ICE gathering finishes. No candidates are trickled.
+1. The robot pings every second. An operator silent for 6 s is dropped: the robot stops and the seat is freed.
 
-### ROS Connection
+The full message list is at the top of `session.py`. Application messages, those with a `type`, are unchanged from the data-channel era: `src/shared/commands.tsx` operator to robot, `src/shared/util.tsx` robot to operator. Either side may send a JSON array of them.
 
-```
-robot.connect()
-  └── new Ros({ url: "wss://localhost:9090" })
-        ├── on "connection" → checkROSConnection() → onConnect()
-        ├── on "error"      → reconnect()
-        └── on "close"      → reconnect()
-```
+### Which channel telemetry takes
 
-`checkROSConnection()` verifies that the two required camera topics have publishers before proceeding. This guards against timing issues where rosbridge connects before all required ROS nodes have started. If the check fails, it reconnects after 1 second.
-
-`onConnect()` sets up all ROSLib clients:
-
-- **Subscriptions**: joint states, joint limits, battery state, mode, is-homed, is-run-stopped, action results
-- **Action clients**: `follow_joint_trajectory`, `navigate_to_pose`
-- **Topics**: `/cmd_vel` (base velocity), `/joint_vel` (joint velocity)
-- **Services**: camera switcher services, expanded gripper, run-stop, home the robot
-- **Params**: `stretch_tool`, `mode` (read/write via rosbridge parameter API)
-
-### Robot Modes
-
-Stretch operates in one of three modes, controlled by writing to the `/stretch_driver:mode` ROS parameter:
-
-| Mode | Description |
-| :--- | :--- |
-| `position` | Default. Position commands to arm; position commands to base. |
-| `navigation` | Needed for trajectory goals. Position commands to arm; velocity commands to base. |
-| `velocity` | Velocity commands to both arm and base. Used for continuous jogging. |
-
-Methods `switchToNavigationMode()`, `switchToPositionMode()`, `switchToVelocityMode()` guard against redundant mode changes using the module-level `robotMode` variable.
-
-### Movement Methods
-
-| Method | ROS interface | Notes |
+| Messages | Channel | Why |
 | :--- | :--- | :--- |
-| `executeBaseVelocity(props)` | Publishes `Twist` to `/cmd_vel` | Switches to velocity mode first |
-| `setJointVelocity(joint, vel)` | Publishes `JointJog` to `/joint_vel` | Switches to velocity mode first |
-| `executeIncrementalMove(joint, inc)` | Sends goal to `/follow_joint_trajectory` | Adds `inc` to current joint value |
-| `executePoseGoal(pose)` | Sends goal to `/follow_joint_trajectory` | Switches to navigation mode |
-| `executePoseGoals(poses, idx)` | Sends multi-point goal to `/follow_joint_trajectory` | Used for movement playback |
-| `executeMoveBaseGoal(pose)` | Sends goal to `/navigate_to_pose` | Nav2 autonomous navigation |
-| `stopTrajectoryClient()` | Cancels active trajectory goal | Fires `Cancel` callback |
-| `stopMoveBaseClient()` | Cancels active move-base goal | — |
-| `homeTheRobot()` | Calls `/home_the_robot` service | `std_srvs/Trigger` |
-
-## Full Data Flow (Robot Page)
-
-```
-ROS2 (rosbridge wss://localhost:9090)
-        │
-        ▼
-  Robot subscriptions / service calls
-        │
-  ┌─────┴──────────────────────────────────────────────┐
-  │ /joint_states     → forwardJointStates             │
-  │ /battery          → forwardBatteryState            │
-  │ /mode             → forwardMode                    │
-  │ /is_homed         → forwardIsHomed                 │
-  │ is_runstopped     → forwardIsRunStopped            │
-  │ /navigate_to_pose → forwardActionState             │
-  │ AMCL TF           → forwardAMCLPose               │
-  │ map_server/map    → forwardOccupancyGrid (chunked) │
-  └────────────────────────────────────────────────────┘
-        │
-        ▼
-  connection.sendData()  →  WebRTC data channel  →  Operator browser
-
-  Operator browser  →  WebRTC data channel  →  handleMessage()
-        │
-        ▼
-  robot.executeX() / robot.setX() / robot.getX()
-        │
-        ▼
-  ROSLib → rosbridge → ROS2 (topics, services, actions)
-        │
-        ▼
-  Camera topics → VideoStream.updateImage() → MediaStream
-        │
-        ▼
-  WebRTC media channel → Operator browser camera views
-```
+| `validJointState`, `odom`, `amclPose` | WebRTC `telemetry` data channel: unordered, no retransmits | The next message supersedes a lost one. Until the channel opens they fall back to the websocket, latest per type only. |
+| Everything else (action states, run-stop, map chunks, tool, ...) | Websocket, in order | Must arrive, and in order |
 
 ______________________________________________________________________
 
-## How to Add a New Robot Capability (Summary)
+## Cameras
 
-1. **`shared/commands.tsx`** — define `interface MyCommand { type: "myCommand"; ... }` and add it to the `cmd` union.
-1. **`shared/remoterobot.tsx`** — add `myAction() { this.robotChannel({ type: "myCommand" }); }`.
-1. **`robot/tsx/robot.tsx`** — implement the ROS2 interaction (subscribe to a topic, call a service, send an action goal). If the robot needs to push data back, accept a callback in the constructor and call it from the subscription.
-1. **`robot/tsx/index.tsx`**:
-   - Add a forwarding callback that calls `connection.sendData()` if data flows robot → operator.
-   - Add a `case "myCommand": robot.myAction(); break;` in `handleMessage()` for operator → robot commands.
-   - Pass the forwarding callback into the `Robot` constructor.
-1. **Operator side** — update `operator/tsx/index.tsx` to handle the new WebRTC message type and wire it to the appropriate function provider.
+`media.py` reads `SensorClient` streams with `is_run_pipeline=False`, so frames arrive as the JPEG the camera captured. It then:
+
+- **Overhead:** reads one head camera; `setCameraPerspective` switches left, right or center (right by default).
+  - Crops, masks and rotates it with `config/configure_video_streams_params.yaml`, written for the unrotated image, as the old ROS node did.
+  - JPEG-decodes at reduced size when the output is smaller (the 12 MP center camera at a quarter), and fits it within `WEB_TELEOP_VIDEO_MAX_DIM`.
+  - Reports the view (camera, full-resolution size, crop, rotation) to `RosRobot`. Pre-grasp needs it to map a click back to a camera pixel.
+- **Gripper:** reads `rgbd_gripper_right` and draws `GripperOverlay` on it: depth heatmap, swept volume, reticle, horizon and robot icon.
+  - The frame carries its own intrinsics and joint states.
+  - If depth keeps failing, it falls back to the plain gripper camera.
+  - `nodes/grasping_perception_node.py` wraps the same `GripperOverlay` for RViz.
+
+Cameras open when the first operator arrives and close 30 s after the last one leaves.
+
+> _**NOTE:**_ The Stretch Body Server has to run a version with the sensor process (`SensorClient`). If it does not, the camera threads log `No answer about sensors from the Stretch Body Server` and retry every 2 s.
+
+______________________________________________________________________
+
+## ROS
+
+`RosRobot` (`ros_robot.py`) is the rclpy port of what the robot page did through rosbridge. It handles every command type the page handled, except the four `session.py` and `media.py` own: `setCameraPerspective`, `setExpandedGripper`, `getVoiceCapability` and `requestVoiceToken`.
+
+Its state lives on one private asyncio loop, like the browser's single JS thread. ROS callbacks and operator commands are posted onto it, so executor threads never block, and a service that is not running fails after 1 s.
+
+Teleop commands go through ROS as before: `/teleop/cmd_vel` and `/teleop/joint_vel` (through the end-effector velocity limiter when it is on), `/follow_joint_trajectory`, `/navigate_to_pose`, and so on. The limiter, the collision monitor and the Nav2 lease hand-off behave exactly as they did.
+
+The map comes from `/map_server/map`, falling back to the latched `/map` topic, which is how a live `slam_toolbox` map (`use_slam:=true`) reaches the operator.
+
+______________________________________________________________________
+
+## Cloud operators
+
+With `HOSTING_MODE=firebase`, `firebase.py` signs in as the robot account from `.env` (REST, no browser) and:
+
+- Sets `rooms/<robotUid>/robot = {active: true, uid}`, and `robots/<fleetId>/status` to `online`, `occupied` or `offline`.
+- Streams `rooms/<robotUid>/operator`. When a cloud operator holds the seat, it writes `rooms/<robotUid>/robot/wss = {sessionId, token, urls, issuedAt}`.
+- Accepts a `firebase` hello only with that session id and token, for as long as that session holds the seat. When the seat changes hands, the session ends.
+
+The URLs default to `wss://<fleet id>.local/teleop`, `wss://<fleet id>/teleop`, the hostname and the robot's IPv4 addresses. Set `WEB_TELEOP_PUBLIC_WS_URLS` for anything else, e.g. a Tailscale name.
+
+A cloud operator must be able to reach one of them, with a certificate their browser trusts. Firebase only tells them where to go; it does not relay the traffic.
+
+The REST API has no `onDisconnect`, so a robot that dies without stopping leaves its slot active until the next launch reclaims it.
+
+______________________________________________________________________
+
+## Configuration
+
+`start_ros2.sh` exports everything the server reads. Run on its own, the server falls back to the checkout's `.env` and `features.json`.
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `HOSTING_MODE` | `.env`, else `local` | `firebase` also serves cloud operators |
+| `WEB_TELEOP_REPO_DIR` | `~/ament_ws/src/stretch4_web_teleop` | Checkout holding `.env` and `features.json` |
+| `WEB_TELEOP_WS_HOST`, `WEB_TELEOP_WS_PORT` | `127.0.0.1`, `8765` | Where the server listens; `server.js` reads the same two |
+| `WEB_TELEOP_PUBLIC_WS_URLS` | see above | Comma-separated URLs offered to cloud operators |
+| `WEB_TELEOP_VIDEO_FPS`, `WEB_TELEOP_GRIPPER_VIDEO_FPS` | `15`, `15` | Camera stream rates |
+| `WEB_TELEOP_VIDEO_MAX_DIM` | `1280` | Longest side of the overhead video, in pixels |
+| `WEB_TELEOP_VIDEO_MAX_BITRATE` | `3000000` | Ceiling for aiortc's VP8/H.264 encoders, bit/s |
+| `WEB_TELEOP_AUDIO_DEVICE` | `default` | ALSA capture device; empty disables robot audio |
+| `WEB_TELEOP_ICE_SERVERS` | Google STUN | Comma-separated STUN/TURN URLs |
+| `FEATURE_*` | `features.json` | Feature flags, as `feature-flags.js` resolves them |
+
+`GET http://127.0.0.1:8765/healthz` reports whether ROS is up, whether someone is driving, and frame counts. `server.js` polls it for the local lobby's online/in-use status.
+
+______________________________________________________________________
+
+## How to add a new robot capability
+
+1. **`shared/commands.tsx`:** define `interface MyCommand { type: "myCommand"; ... }` and add it to the `cmd` union.
+1. **`shared/remoterobot.tsx`:** add `myAction() { this.robotChannel({ type: "myCommand" }); }`.
+1. **`stretch4_web_teleop_server/ros_robot.py`:** add a branch to `_dispatch` and implement it with rclpy. Never block: use `call_async` and action futures, as the existing handlers do. To send data back, call `self._emit({"type": "myState", ...})`. If the next message supersedes it, add its type to `LOSSY_TYPES` so it travels on the lossy channel.
+1. **Operator side:** handle the new message type in `operator/tsx/index.tsx` and wire it to a function provider.
+
+Run the Python tests with `python3 -m pytest test/python`. None of them needs ROS or a robot.

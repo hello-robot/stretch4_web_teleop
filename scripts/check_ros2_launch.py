@@ -51,10 +51,7 @@ REQUIRED_NODES = {
     "robot_state_publisher": "Robot model (TF)",
     "luxonis_camera_node": "Head camera",
     "luxonis_camera_node_gripper": "Gripper camera",
-    "rosbridge_websocket": "Rosbridge (browser to ROS)",
-    "tf2_web_republisher_node": "TF republisher",
-    "configure_video_streams_overhead": "Overhead video stream",
-    "configure_video_streams_gripper": "Gripper video stream",
+    "web_teleop_server": "Web teleop server (operators, video)",
     "task_space_controller": "Task space controller",
     "shutdown_robot_node": "Shutdown service",
 }
@@ -77,20 +74,20 @@ COLLISION_AVOIDANCE_NODES = {
 }
 
 # Topics that must carry data, as (label, message type, nodes it depends on).
-# The video topics are what configure_video_streams.py publishes for the
-# browser, so data on them means the camera booted and the stream behind it
-# works end to end. An error logged by a node a silent topic depends on fails
-# the check right away instead of at the timeout.
+# The camera topics carry the same frames web_teleop_server streams to
+# operators (both read the cameras through the Stretch Body Server), so data on
+# them means the camera booted. An error logged by a node a silent topic depends
+# on fails the check right away instead of at the timeout.
 REQUIRED_TOPICS = {
-    "/navigation_camera/image_raw/rotated/compressed": (
-        "Head camera video",
+    "/cameras_head/right/image_raw/compressed": (
+        "Head camera",
         "sensor_msgs.msg.CompressedImage",
-        ("luxonis_camera_node", "configure_video_streams_overhead"),
+        ("luxonis_camera_node",),
     ),
-    "/gripper_camera/image_raw/cropped/compressed": (
-        "Gripper camera video",
+    "/cameras_gripper/right/image_raw/compressed": (
+        "Gripper camera",
         "sensor_msgs.msg.CompressedImage",
-        ("luxonis_camera_node_gripper", "configure_video_streams_gripper"),
+        ("luxonis_camera_node_gripper",),
     ),
     "/joint_states": (
         "Robot joint states",
@@ -100,11 +97,8 @@ REQUIRED_TOPICS = {
 }
 
 # Errors these setups log on every launch, and that do not mean anything failed.
-# rosbridge logs a browser's failed requests (e.g. /map_server/map in map-less
-# mode) as errors; those are about the page, not the launch.
 KNOWN_HARMLESS_ERRORS = re.compile(
     r"Model name OAK-FFC-3P not found|load firetimes error|Inflation layer either not found|rcl_shutdown already called"
-    r"|\[rosbridge_websocket\]: \[Client "
 )
 PROCESS_DIED = re.compile(
     r"\[ERROR\] \[([^\]]+)\]: process has died \[pid \d+, exit code (-?\d+)"

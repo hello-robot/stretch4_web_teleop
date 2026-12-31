@@ -1,7 +1,7 @@
 import { StorageHandler } from "./StorageHandler";
 import { LayoutDefinition } from "../utils/component_definitions";
 import { RobotPose } from "shared/util";
-import { Transform } from "roslib";
+import { Transform } from "shared/geometry";
 
 /** One row in `user_pose_recording_names` (localStorage JSON array). */
 export type RecordingListEntry = {

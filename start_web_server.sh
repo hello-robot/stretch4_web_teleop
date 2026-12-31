@@ -60,7 +60,7 @@ done
 # Inherited by pm2-started Node processes (server.js voiceInteractionLogger),
 # so JSONL logs and audio-snippet clips land in this run's timestamped dir.
 export REDIRECT_LOGDIR
-REDIRECT_LOGFILE="${REDIRECT_LOGFILE:-$REDIRECT_LOGDIR/start_web_server_and_robot_browser.txt}"
+REDIRECT_LOGFILE="${REDIRECT_LOGFILE:-$REDIRECT_LOGDIR/start_web_server.txt}"
 mkdir -p "$(dirname "$REDIRECT_LOGFILE")"
 echo "Arguments:" &>>$REDIRECT_LOGFILE
 echo "-l $REDIRECT_LOGDIR" &>>$REDIRECT_LOGFILE
@@ -128,9 +128,10 @@ function start_hosting_autodeploy {
 # it is the door that keeps working when the cloud does not. The cloud bundle is
 # built only when the cloud door was asked for.
 #
-# HOSTING_MODE is what server.js and start_robot_browser.js read to decide
-# what / serves and which signaling the robot page joins, so it is exported here
-# beside the build that produces the matching bundle.
+# HOSTING_MODE is what server.js reads to decide what / serves, so it is
+# exported here beside the build that produces the matching bundle.
+# web_teleop_server, which decides whether cloud operators may connect, reads
+# the same value from the ROS launch (start_ros2.sh).
 #
 # Args:
 #   $1: hosting mode: local or firebase.
@@ -167,19 +168,17 @@ function build_and_wait_bundles {
 	fi
 
 	# Local mode serves dist/ at both / and /local/, so it needs the whole set.
-	# Firebase mode takes /robot/ and /operator/ from dist-firebase and wants
-	# only the operator entry out of dist/.
+	# Firebase mode takes / and /operator/ from dist-firebase and wants only the
+	# operator entry out of dist/.
 	if [ "$mode" = "firebase" ]; then
 		node "$REPO_DIR/scripts/waitForBundles.js" \
 			dist/operator/index.html \
 			dist-firebase/index.html \
-			dist-firebase/operator/index.html \
-			dist-firebase/robot/index.html || return 1
+			dist-firebase/operator/index.html || return 1
 	else
 		node "$REPO_DIR/scripts/waitForBundles.js" \
 			dist/index.html \
-			dist/operator/index.html \
-			dist/robot/index.html || return 1
+			dist/operator/index.html || return 1
 	fi
 }
 
@@ -211,27 +210,20 @@ if [ "$HOSTING_MODE" = "firebase" ]; then
 	start_hosting_autodeploy || exit 1
 fi
 
-# Pre-flight cleanup: remove any dangling Playwright lock symlinks from prior crashes
-for lock in "$HOME/.cache/ms-playwright/firefox-"*/firefox/lock; do
-	if [ -L "$lock" ] && [ ! -e "$lock" ]; then
-		rm -f "$lock"
-	fi
-done
-
 echo "Start local server..."
 cd "$REPO_DIR" && pm2 start -s --update-env server.js &>>$REDIRECT_LOGFILE
 
-echo "Start robot browser..."
-cd "$REPO_DIR" && pm2 start -s --update-env start_robot_browser.js &>>$REDIRECT_LOGFILE
-
 # pm2 start reports success the moment it spawns a process, even one that
-# crashes on its first line. Make sure both actually stay up, and fail the
-# launch with their logs if not. Output goes to the terminal, which
+# crashes on its first line. Make sure it actually stays up, and fail the
+# launch with its log if not. Output goes to the terminal, which
 # launch_interface.sh tees into this run's log.
-echo "Check local server and robot browser stay up..."
-if ! node "$REPO_DIR/scripts/checkPm2Health.js" server start_robot_browser; then
-	pm2 delete server start_robot_browser &>>$REDIRECT_LOGFILE || true
+#
+# Operators drive through web_teleop_server, which the ROS launch started;
+# start_ros2.sh already checked it is up.
+echo "Check local server stays up..."
+if ! node "$REPO_DIR/scripts/checkPm2Health.js" server; then
+	pm2 delete server &>>$REDIRECT_LOGFILE || true
 	stop_cloud_mode
-	echo "Web server or robot browser failed to start."
+	echo "Web server failed to start."
 	exit 1
 fi

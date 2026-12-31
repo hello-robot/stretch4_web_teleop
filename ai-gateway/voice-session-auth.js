@@ -1,6 +1,10 @@
 /**
- * In-memory operator voice session tokens for local socket.io teleop.
- * Issued on join_as_operator success; required for GET /openai-realtime/token.
+ * In-memory operator voice session tokens for LAN teleop.
+ *
+ * web_teleop_server reports each LAN operator session to server.js
+ * (POST /internal/teleop-session), which issues a token bound to that session
+ * id. The token is required for GET /openai-realtime/token and for registering
+ * the socket.io connection that voice logs come from.
  */
 const crypto = require("crypto");
 
@@ -11,28 +15,28 @@ const crypto = require("crypto");
  */
 const VOICE_SESSION_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
-/** @type {Map<string, { socketId: string, expiresAt: number }>} */
+/** @type {Map<string, { ownerId: string, expiresAt: number }>} */
 const tokensByValue = new Map();
 
 /**
- * @param {string} socketId
+ * @param {string} ownerId the teleop session id the token belongs to
  * @returns {string}
  */
-function issueToken(socketId) {
+function issueToken(ownerId) {
     const token = crypto.randomBytes(32).toString("hex");
     tokensByValue.set(token, {
-        socketId,
+        ownerId,
         expiresAt: Date.now() + VOICE_SESSION_TTL_MS,
     });
     return token;
 }
 
 /**
- * @param {string} socketId
+ * @param {string} ownerId
  */
-function revokeBySocket(socketId) {
+function revokeByOwner(ownerId) {
     for (const [token, entry] of tokensByValue.entries()) {
-        if (entry.socketId === socketId) {
+        if (entry.ownerId === ownerId) {
             tokensByValue.delete(token);
         }
     }
@@ -40,12 +44,11 @@ function revokeBySocket(socketId) {
 
 /**
  * @param {string | undefined} token
- * @param {string | undefined} operSockId
- * @param {import("socket.io").Server | undefined} io
+ * @param {string | undefined} currentOwnerId the teleop session now driving
  * @returns {boolean}
  */
-function validate(token, operSockId, io) {
-    if (!token || !operSockId || !io) {
+function validate(token, currentOwnerId) {
+    if (!token || !currentOwnerId) {
         return false;
     }
     const entry = tokensByValue.get(token);
@@ -56,23 +59,15 @@ function validate(token, operSockId, io) {
         tokensByValue.delete(token);
         return false;
     }
-    if (entry.socketId !== operSockId) {
-        return false;
-    }
-    if (!io.sockets.sockets.get(entry.socketId)) {
-        tokensByValue.delete(token);
-        return false;
-    }
-    return true;
+    return entry.ownerId === currentOwnerId;
 }
 
 const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 /**
- * True for requests from the robot's own browser (Playwright on the robot,
- * loading https://localhost/robot). It relays minted credentials to the
- * operator over the WebRTC data channel when the operator page is served
- * from Firebase Hosting and cannot reach this server.
+ * True for requests from web_teleop_server on the robot itself. It relays
+ * minted credentials to cloud operators over their websocket, since a page
+ * served from Firebase Hosting cannot reach this server.
  *
  * Tunnels such as ngrok also connect from loopback, but they add forwarding
  * headers; any forwarded request is treated as remote.
@@ -91,7 +86,7 @@ function isLocalRobotRequest(req) {
 module.exports = {
     VOICE_SESSION_TTL_MS,
     issueToken,
-    revokeBySocket,
+    revokeByOwner,
     validate,
     isLocalRobotRequest,
 };
