@@ -50,7 +50,36 @@ export class Canvas extends React.Component {
 
         // update at 30fps
         createjs.Ticker.framerate = 30;
-        createjs.Ticker.addEventListener("tick", this.scene);
+        this.setLive(true);
+    }
+
+    private live = false;
+
+    /**
+     * Redraw the stage 30 times a second (for animations), or stop. The map is a large
+     * canvas: stop while it is off screen. Changes made meanwhile show once it is live.
+     */
+    setLive(live: boolean) {
+        if (!this.scene || live === this.live) return;
+        this.live = live;
+        if (live) {
+            createjs.Ticker.addEventListener("tick", this.scene);
+            this.scene.update();
+        } else {
+            // Typed for functions only; like addEventListener, it takes the stage too.
+            createjs.Ticker.removeEventListener(
+                "tick",
+                this.scene as unknown as Function
+            );
+        }
+    }
+
+    /** Stop redrawing for good: the Ticker is global and would keep this stage alive. */
+    dispose() {
+        this.setLive(false);
+        this.scene?.removeAllChildren();
+        (this.scene?.canvas as HTMLCanvasElement | undefined)?.remove();
+        this.scene = undefined;
     }
 
     // Scales the scene to fit the specified width and height

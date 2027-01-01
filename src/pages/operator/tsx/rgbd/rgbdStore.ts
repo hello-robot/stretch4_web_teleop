@@ -3,7 +3,9 @@
  *
  * Clouds arrive as interleaved parts (see stretch4_web_teleop_server/rgbd.py); the newest
  * of each part is kept, so a lost message only thins the view. The robot streams only
- * while at least one 3D view is open: views register with useRgbdStream().
+ * while at least one 3D view is on screen: views register with useRgbdStream(). A moment
+ * after the last one goes, the robot stops computing clouds and the clouds here are
+ * dropped.
  */
 
 import React from "react";
@@ -35,7 +37,13 @@ let model: RobotModelMessage | undefined;
 let pose: RobotPose = {};
 let poseRevision = 0;
 let viewers = 0;
+let stopTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<Listener>();
+/**
+ * How long the stream outlives the last view: swapping the 3D view between a
+ * picture-in-picture and the main view, or toggling it back, does not restart it.
+ */
+const STOP_GRACE_MS = 2000;
 
 function notify() {
     listeners.forEach((listener) => listener());
@@ -58,6 +66,8 @@ export function configureRgbdSender(next: RgbdSender | null) {
 }
 
 export function handleRgbdCloud(message: RgbdCloudMessage) {
+    // Still in flight when the stream stopped.
+    if (viewers === 0 && stopTimer === undefined) return;
     const count = message.count;
     if (!count) {
         parts.delete(`${message.camera}:${message.part}`);
@@ -146,18 +156,43 @@ export function useRgbd(): RgbdSnapshot {
     return React.useSyncExternalStore(subscribeRgbd, getSnapshot, getSnapshot);
 }
 
+function addViewer() {
+    viewers += 1;
+    if (viewers !== 1) return;
+    if (stopTimer !== undefined) {
+        // Still streaming.
+        clearTimeout(stopTimer);
+        stopTimer = undefined;
+    } else {
+        sender?.setStream(true);
+    }
+    if (!model || model.error) sender?.getModel();
+}
+
+function removeViewer() {
+    viewers -= 1;
+    if (viewers !== 0) return;
+    if (stopTimer !== undefined) clearTimeout(stopTimer);
+    stopTimer = setTimeout(() => {
+        stopTimer = undefined;
+        if (viewers !== 0) return;
+        sender?.setStream(false);
+        // Free the clouds: by the next view they would be stale anyway.
+        if (parts.size > 0) {
+            parts.clear();
+            cloudRevision += 1;
+            notify();
+        }
+    }, STOP_GRACE_MS);
+}
+
 /**
  * Keep the robot streaming clouds while this component is mounted and `active`.
  */
 export function useRgbdStream(active: boolean) {
     React.useEffect(() => {
         if (!active) return;
-        viewers += 1;
-        if (viewers === 1) sender?.setStream(true);
-        if (!model || model.error) sender?.getModel();
-        return () => {
-            viewers -= 1;
-            if (viewers === 0) sender?.setStream(false);
-        };
+        addViewer();
+        return removeViewer;
     }, [active]);
 }

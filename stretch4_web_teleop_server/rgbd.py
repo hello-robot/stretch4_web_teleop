@@ -4,7 +4,10 @@ The head cameras have no depth sensor of their own: stretch4_body's SensorClient
 the two head lidars into each camera and colors the points, and gives the cloud in
 `base_footprint`. The streamer reads `rgbd_left()` and `rgbd_right()`, thins each cloud
 and sends it to the operator, only while a 3D view is open, since the robot computes
-these clouds on demand.
+these clouds on demand. It reads a camera only when its next cloud is due: each frame
+read is decoded here, and reading keeps the sensor server computing clouds. When the last
+3D view closes it asks the sensor server to close the lidars right away, rather than
+after `sensor_idle_close_s`, unless another program uses them.
 
 The robot model is the calibrated URDF of this robot, tool included, reduced to what the
 browser needs to pose it: links with their meshes, and joints. The meshes themselves ship
@@ -52,6 +55,10 @@ PERIOD_S = 1.0
 """Shortest time between two clouds of one camera. With PARTS full parts from both
 cameras this is about 0.5 MB/s."""
 RETRY_S = 2.0
+RELEASE_DELAY_S = 0.5
+"""After the streams close, time for their lease to reach the sensor server before
+asking it to close what no one uses."""
+RELEASE_TIMEOUT_S = 10.0
 MM_LIMIT = 32767
 
 
@@ -274,15 +281,19 @@ class RgbdStreamer:
     Args:
         emit: Thread-safe: sends a message to the operator; emit(message, lossy).
         open_client: Makes a SensorClient; replaceable in tests.
+        release_sensors: Closes the sensor devices no program uses; replaceable in
+            tests.
     """
 
     def __init__(
         self,
         emit: Callable[[dict, bool], None],
         open_client: Callable[[], Any] | None = None,
+        release_sensors: Callable[[], None] | None = None,
     ) -> None:
         self._emit = emit
         self._open_client = open_client or _sensor_client
+        self._release_sensors = release_sensors or _release_unused_sensors
         self._thread: threading.Thread | None = None
         self._halt = threading.Event()
         self._lock = threading.Lock()
@@ -355,29 +366,75 @@ class RgbdStreamer:
                         client.stop()
                     except Exception:  # noqa: BLE001
                         pass
+        # Apart, so that a view opening again meanwhile starts at once.
+        threading.Thread(
+            target=self._release, name="rgbd-release", daemon=True
+        ).start()
+
+    def _release(self) -> None:
+        """Close the lidars now that no 3D view is open, if nothing else uses them."""
+        time.sleep(RELEASE_DELAY_S)
+        if not self._halt.is_set():
+            return  # A view opened again.
+        try:
+            self._release_sensors()
+        except Exception as err:  # noqa: BLE001 - they close by themselves later
+            logger.debug("Could not release the sensors: %s", err)
 
     def _pump(self, streams: dict[str, Any]) -> None:
-        last_sent = {camera: 0.0 for camera in streams}
+        """Send each camera's cloud once per PERIOD_S, reading it only when one is due.
+
+        Every frame read is decoded here (image, points, depth), and reading keeps the
+        sensor server computing clouds, so between clouds the streams are left alone.
+        """
+        last_sent = {camera: float("-inf") for camera in streams}
         while not self._halt.is_set():
-            idle = True
-            for camera, stream in streams.items():
-                frame = stream.poll()
+            now = time.monotonic()
+            due = [c for c in streams if now - last_sent[c] >= PERIOD_S]
+            if not due:
+                wait = min(PERIOD_S - (now - last) for last in last_sent.values())
+                self._halt.wait(max(wait, 0.0))
+                continue
+            for camera in due:
+                frame = streams[camera].poll()
                 if frame is None:
-                    continue
-                idle = False
-                now = time.monotonic()
-                if now - last_sent[camera] < PERIOD_S:
                     continue
                 messages = cloud_messages(camera, frame.data)
                 if messages:
-                    last_sent[camera] = now
+                    last_sent[camera] = time.monotonic()
                 for message in messages:
                     self._emit(message, True)
-            if idle:
-                self._halt.wait(0.02)
+            # Waiting for a due camera's frame.
+            self._halt.wait(0.02)
 
 
 def _sensor_client() -> Any:
     from stretch4_body.subsystem.sensors import SensorClient  # noqa: PLC0415
 
     return SensorClient()
+
+
+def _release_unused_sensors() -> None:
+    """Ask the sensor server to close the devices no program uses, now.
+
+    Devices another stream uses, like the head cameras the overhead video reads, stay
+    open. Older stretch4_body has no release; the devices then close after
+    `robot.server.sensor_idle_close_s`.
+    """
+    try:
+        from stretch4_body.subsystem.sensors.server_connection import (  # noqa: PLC0415
+            SensorStatusQuery,
+        )
+    except ImportError:
+        return
+    if not hasattr(SensorStatusQuery, "release"):
+        return
+    query = SensorStatusQuery()
+    try:
+        result = query.release(timeout_s=RELEASE_TIMEOUT_S)
+        if result and result.get("released"):
+            logger.info(
+                "3D view closed; released %s", ", ".join(result["released"])
+            )
+    finally:
+        query.close()

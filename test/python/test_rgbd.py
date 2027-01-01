@@ -217,7 +217,9 @@ def test_streamer_sends_both_cameras_lossy_and_throttled(monkeypatch):
         with lock:
             sent.append((message, lossy))
 
-    streamer = RgbdStreamer(emit, open_client=lambda: client)
+    streamer = RgbdStreamer(
+        emit, open_client=lambda: client, release_sensors=lambda: None
+    )
     streamer.handle({"type": "setRgbdStream", "enabled": True})
     wait_for(lambda: {m["camera"] for m, _ in sent} == {"left", "right"})
     time.sleep(0.5)
@@ -226,9 +228,44 @@ def test_streamer_sends_both_cameras_lossy_and_throttled(monkeypatch):
 
     assert all(lossy for _, lossy in sent)
     left = [m for m, _ in sent if m["camera"] == "left" and m["part"] == 0]
-    # Polled hundreds of times; throttled to a few clouds.
     assert 2 <= len(left) <= 5
+    # Read only when a cloud is due, since every frame read is decoded.
+    assert all(stream.frames <= 5 for stream in client.streams)
     assert client.stopped and all(stream.closed for stream in client.streams)
+
+
+def test_streamer_releases_the_sensors_when_the_last_view_closes(monkeypatch):
+    monkeypatch.setattr(rgbd, "RELEASE_DELAY_S", 0.05)
+    released = []
+    streamer = RgbdStreamer(
+        lambda m, lossy: None,
+        open_client=FakeClient,
+        release_sensors=lambda: released.append(1),
+    )
+    streamer.start()
+    time.sleep(0.1)
+    streamer.stop()
+    wait_for(lambda: released)
+    assert released == [1]
+
+
+def test_streamer_keeps_the_sensors_when_a_view_opens_again(monkeypatch):
+    monkeypatch.setattr(rgbd, "RELEASE_DELAY_S", 0.2)
+    released = []
+    streamer = RgbdStreamer(
+        lambda m, lossy: None,
+        open_client=FakeClient,
+        release_sensors=lambda: released.append(1),
+    )
+    streamer.start()
+    time.sleep(0.1)
+    streamer.stop()
+    wait_for(lambda: not streamer.running)
+    streamer.start()
+    time.sleep(0.4)
+    assert released == []
+    streamer.stop()
+    wait_for(lambda: released)
 
 
 def test_streamer_retries_when_the_sensors_are_down(monkeypatch):
@@ -239,7 +276,9 @@ def test_streamer_retries_when_the_sensors_are_down(monkeypatch):
         attempts.append(1)
         raise ConnectionError("no body server")
 
-    streamer = RgbdStreamer(lambda m, lossy: None, open_client=broken)
+    streamer = RgbdStreamer(
+        lambda m, lossy: None, open_client=broken, release_sensors=lambda: None
+    )
     streamer.start()
     wait_for(lambda: len(attempts) >= 3)
     streamer.stop()

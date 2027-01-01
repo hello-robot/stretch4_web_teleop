@@ -144,6 +144,9 @@ const AutoNav: React.FC<AutoNavProps> = ({
     const mapReady = mapStatus === "ready";
     // Skip a second paint while this map stays ready (scene switches do not reset it).
     const mapInitializedRef = useRef(false);
+    const canvasRef = useRef<Canvas>();
+    const autoNavShown = swipeableViewsIdx === 1;
+    const autoNavShownRef = useRef(autoNavShown);
 
     // Subscribe to goal position updates from the OccupancyGrid
     useEffect(() => {
@@ -394,11 +397,21 @@ const AutoNav: React.FC<AutoNavProps> = ({
         // Stage scale is applied above; refresh so markers use the real scale.
         grid.refreshMarkerScales();
         occupancyGridSet(grid);
+        canvasRef.current = canvas;
+        canvas.setLive(autoNavShownRef.current);
         return () => {
             mapInitializedRef.current = false;
             grid.dispose();
+            canvas.dispose();
+            canvasRef.current = undefined;
         };
     }, [mapReady]);
+
+    // Redraw the map only while AutoNav is the scene on screen.
+    useEffect(() => {
+        autoNavShownRef.current = autoNavShown;
+        canvasRef.current?.setLive(autoNavShown);
+    }, [autoNavShown]);
 
     // Robot-pose mode: taps place where the robot is.
     // Entering it cancels any goal in progress.

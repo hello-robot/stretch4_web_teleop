@@ -75,9 +75,11 @@ export const CameraStage = ({
     const [selected, setSelected] = React.useState<StageView>("overhead");
     // Classic's expand button: larger picture-in-pictures.
     const [insetsLarge, setInsetsLarge] = React.useState(false);
+    // A view the layout shows elsewhere is not also shown here: two 3D views would
+    // each render the robot and its clouds.
     const main: StageView = isFlyingGripper
         ? "gripper"
-        : selected === "3d" && !show3D
+        : (selected === "3d" && !show3D) || excludeInsets.includes(selected)
           ? "overhead"
           : selected;
     const insets = (["overhead", "gripper", "3d"] as StageView[]).filter(
