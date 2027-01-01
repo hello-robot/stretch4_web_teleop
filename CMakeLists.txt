@@ -58,4 +58,20 @@ install(FILES pyproject.toml
   DESTINATION share/${PROJECT_NAME}
 )
 
+## The stretch_web_teleop command, which runs the launch scripts in this checkout.
+## Built with the installed setuptools, so that building needs no network.
+## A failure only costs the shortcut, so it warns and does not fail the build.
+install(CODE "
+  execute_process(
+    COMMAND \"${Python3_EXECUTABLE}\" -m pip install --quiet --no-deps --no-build-isolation
+      --break-system-packages --disable-pip-version-check
+      -e \"${CMAKE_CURRENT_SOURCE_DIR}\"
+    RESULT_VARIABLE pip_result
+  )
+  if(NOT pip_result EQUAL 0)
+    message(WARNING \"The stretch_web_teleop command was not installed. \"
+      \"Run 'pip install -e .' in ${CMAKE_CURRENT_SOURCE_DIR}\")
+  endif()
+")
+
 ament_package()
