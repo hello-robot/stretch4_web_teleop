@@ -1,4 +1,24 @@
-# Python dependency declarations for stretch4_web_teleop.
+# The stretch_web_teleop command, and Python dependency declarations for
+# stretch4_web_teleop.
+#
+# `colcon build` installs the command with `pip install -e .` (CMakeLists.txt).
+# The ROS packages are installed by ament, so only the command is packaged here.
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stretch4_web_teleop"
+version = "0.1.0"
+description = "Command line launcher for Stretch web teleop"
+requires-python = ">=3.12"
+
+[project.scripts]
+stretch_web_teleop = "stretch4_web_teleop_cli.main:main"
+
+[tool.setuptools]
+packages = ["stretch4_web_teleop_cli"]
 
 [dependency-groups]
 

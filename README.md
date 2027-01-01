@@ -10,17 +10,15 @@ The interface is compatible with the Stretch 4. It currently only supports Ubunt
 
 ## Launching the Interface
 
-First, navigate to the folder containing the codebase using:
+Launch the interface from any directory:
 
 ```
-colcon_cd stretch4_web_teleop
+stretch_web_teleop --launch
 ```
 
-Next, launch the interface:
+To load a map, add `--map /path/to/map.yaml`. Every other option of `launch_interface.sh`, such as `--firebase` or `--dry-run`, works here too; run `stretch_web_teleop --launch --help` to list them.
 
-```
-./launch_interface.sh
-```
+`colcon build` installs this command. If it is not found, run `pip install -e . --break-system-packages` in the folder containing the codebase (`colcon_cd stretch4_web_teleop`). You can also run `./launch_interface.sh` and `./stop_interface.sh` from that folder directly.
 
 In the terminal, you will see output similar to:
 
@@ -35,7 +33,7 @@ Look for a URL like `https://<ip_address>/local/operator/`. Visit this URL in a 
 Once you're done with the interface, close the browser and run:
 
 ```
-./stop_interface.sh
+stretch_web_teleop --stop
 ```
 
 **Note:** Only one browser can be connected to the interface at a time.

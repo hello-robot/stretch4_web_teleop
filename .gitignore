@@ -45,6 +45,7 @@ outcomes/*
 # Compiled Python (any depth)
 __pycache__/
 *.py[cod]
+*.egg-info/
 
 # Specialized URDFs
 urdf/*.urdf

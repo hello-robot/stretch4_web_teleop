@@ -81,6 +81,8 @@ Passing `--dry-run` runs every check up through `print_launch_manifest` and exit
 
 Flags are parsed before the installation is validated, so `--help` and a misspelled flag are answered without an `npm list` on a checkout that may not have one. Everything after that waits for validation to pass, because a checkout that cannot build has nothing to say about which door should open.
 
+`stretch_web_teleop --launch` is the same launch from any directory: the command (`stretch4_web_teleop_cli/main.py`) replaces itself with `launch_interface.sh`. `colcon build` installs it with `pip install -e .`.
+
 **From your dashboard**, `stretch_firebase_daemon.js` receives a command over the Realtime Database and spawns **the same script with the same flag**: `./launch_interface.sh -f`, with `WEB_TELEOP_LOG_DIR` in the child environment so the run lands in a directory the daemon is already tailing. On daemon startup (`initDaemon`) and before each dashboard launch (`handleLaunchCommand`), the daemon also runs `git describe --tags --always --dirty --match "v*"` (`scripts/releaseTag.js`) and writes `robots/<fleetId>/build` (`{ describe, rail? }`) and `robots/<fleetId>/branch` so the hosted lobby routes the robot's card to `/r/<tag>/operator/` (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)). The daemon does not watch `.git/` while idle in `standby`, so switching tags on an idle robot requires `./firebase_console_config.sh --refresh` to update its card immediately.
 
 That means the daemon re-runs a Firebase probe its claim has already proved. The database rules gate `robots/$fleetId` on exactly the predicate `checkFirebaseRobotAccess.js` asserts — `assignments/<uid>/role === 'robot'`, `name === $fleetId`, `robots/$fleetId/uid === auth.uid` — so a daemon that received a claim and is reporting status has satisfied it. The probe costs one redundant sign-in, typically a second or two.
@@ -153,6 +155,10 @@ The same rule applies later, if the build itself fails rather than the preflight
 
 | Script | Flag | Argument | Meaning |
 | --- | --- | --- | --- |
+| `stretch_web_teleop` | `--launch` | — | Run `launch_interface.sh`, forwarding every option not listed here. |
+| | `--stop`, `--kill` | — | Run `stop_interface.sh`. Takes no other options. |
+| | `-m`, `--map` | path to `.yaml` | Passed to `launch_interface.sh` as `-m`, with a relative path resolved against the current directory. |
+| | `-h`, `--help` | — | Show usage. After `--launch`, show that of `launch_interface.sh`. |
 | `launch_interface.sh` | `--hosting` | `[local\|firebase]` | Set `HOSTING_MODE` explicitly. Defaults to `local` when omitted or passed without a value. |
 | | `-f`, `--firebase` | — | Shorthand for `--hosting firebase`. Opens the cloud door in addition to the LAN door. |
 | | `--local` | — | Shorthand for `--hosting local`. Overrides a standing `HOSTING_MODE=firebase` in `.env` or the environment. |
