@@ -20,7 +20,9 @@ import {
 } from "./bindings";
 import { AxisValues, teleopInputMixer } from "./TeleopInputMixer";
 
-const ACTION_BY_KEY = new Map(KEY_ACTIONS.map((action) => [action.key, action.id]));
+const ACTION_BY_KEY = new Map(
+    KEY_ACTIONS.map((action) => [action.key, action.id])
+);
 
 /**
  * Drive the robot from the keyboard while enabled.
@@ -31,7 +33,7 @@ const ACTION_BY_KEY = new Map(KEY_ACTIONS.map((action) => [action.key, action.id
  */
 export function useKeyboardTeleop(
     enabled: boolean,
-    onAction: (action: KeyActionId) => void,
+    onAction: (action: KeyActionId) => void
 ) {
     const onActionRef = React.useRef(onAction);
     onActionRef.current = onAction;
@@ -78,8 +80,20 @@ const POLL_MS = 20;
 
 /** Standard Gamepad API button indices. */
 const B = {
-    A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9,
-    UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15,
+    A: 0,
+    B: 1,
+    X: 2,
+    Y: 3,
+    LB: 4,
+    RB: 5,
+    LT: 6,
+    RT: 7,
+    BACK: 8,
+    START: 9,
+    UP: 12,
+    DOWN: 13,
+    LEFT: 14,
+    RIGHT: 15,
 } as const;
 
 export interface GamepadBinding {
@@ -90,14 +104,26 @@ export interface GamepadBinding {
 
 /** The gamepad legend, in the order the controls are read below. */
 export const GAMEPAD_BINDINGS: GamepadBinding[] = [
-    { group: "Base", control: "Left stick", label: "Drive and strafe, any direction" },
+    {
+        group: "Base",
+        control: "Left stick",
+        label: "Drive and strafe, any direction",
+    },
     { group: "Base", control: "LB / RB", label: "Turn left / right" },
     { group: "Arm", control: "D-pad ↑ / ↓", label: "Lift up / down" },
     { group: "Arm", control: "D-pad ← / →", label: "Arm in / out" },
-    { group: "Wrist", control: "Right stick", label: "Wrist left / right, up / down" },
+    {
+        group: "Wrist",
+        control: "Right stick",
+        label: "Wrist left / right, up / down",
+    },
     { group: "Wrist", control: "RT + LB / RB", label: "Roll left / right" },
     { group: "Gripper", control: "B / A", label: "Open / close" },
-    { group: "Speed", control: "LT (hold)", label: "Precision: slow everything down" },
+    {
+        group: "Speed",
+        control: "LT (hold)",
+        label: "Precision: slow everything down",
+    },
     { group: "Speed", control: "X / Y", label: "Slower / faster speed" },
     { group: "Safety", control: "Back", label: "Stop all motion" },
 ];
@@ -109,10 +135,15 @@ export const GAMEPAD_BINDINGS: GamepadBinding[] = [
  *     value: Raw axis value, -1 to 1.
  *     deadzone: Fraction around the centre treated as 0.
  */
-export function deadzoned(value: number, deadzone: number = STICK_DEADZONE): number {
+export function deadzoned(
+    value: number,
+    deadzone: number = STICK_DEADZONE
+): number {
     const magnitude = Math.abs(value);
     if (!Number.isFinite(value) || magnitude <= deadzone) return 0;
-    return Math.sign(value) * Math.min(1, (magnitude - deadzone) / (1 - deadzone));
+    return (
+        Math.sign(value) * Math.min(1, (magnitude - deadzone) / (1 - deadzone))
+    );
 }
 
 /**
@@ -141,7 +172,8 @@ export function gamepadAxes(pad: Gamepad): AxisValues {
         arm: (pressed(B.RIGHT) ? 1 : 0) - (pressed(B.LEFT) ? 1 : 0),
         gripper: (pressed(B.B) ? 1 : 0) - (pressed(B.A) ? 1 : 0),
     };
-    for (const key of Object.keys(values)) values[key] = (values[key] ?? 0) * precision;
+    for (const key of Object.keys(values))
+        values[key] = (values[key] ?? 0) * precision;
     return values;
 }
 
@@ -162,13 +194,18 @@ const GAMEPAD_ACTIONS: [number, GamepadAction][] = [
  */
 export function useGamepadTeleop(
     enabled: boolean,
-    onAction: (action: GamepadAction) => void,
+    onAction: (action: GamepadAction) => void
 ) {
     const onActionRef = React.useRef(onAction);
     onActionRef.current = onAction;
 
     React.useEffect(() => {
-        if (!enabled || typeof navigator === "undefined" || !navigator.getGamepads) return;
+        if (
+            !enabled ||
+            typeof navigator === "undefined" ||
+            !navigator.getGamepads
+        )
+            return;
         let index: number | undefined;
         const previous = new Map<number, boolean>();
 
@@ -194,7 +231,8 @@ export function useGamepadTeleop(
 
         const timer = window.setInterval(() => {
             const pad =
-                (index !== undefined ? navigator.getGamepads()[index] : null) ?? find();
+                (index !== undefined ? navigator.getGamepads()[index] : null) ??
+                find();
             if (!pad || !pad.connected) {
                 teleopInputMixer.setGamepad(undefined);
                 return;

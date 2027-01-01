@@ -24,7 +24,13 @@ export type HarnessFeedItem =
           status: "running" | "ok" | "error";
           elapsedS?: number;
       }
-    | { kind: "image"; key: string; taskId: string; camera: string; src?: string }
+    | {
+          kind: "image";
+          key: string;
+          taskId: string;
+          camera: string;
+          src?: string;
+      }
     | {
           kind: "answer";
           key: string;
@@ -86,7 +92,7 @@ function loadFeed(): HarnessFeedItem[] {
             ? feed.map((item) =>
                   item.kind === "tool" && item.status === "running"
                       ? { ...item, status: "error" as const }
-                      : item,
+                      : item
               )
             : [];
     } catch {
@@ -97,7 +103,7 @@ function loadFeed(): HarnessFeedItem[] {
 function saveFeed(feed: HarnessFeedItem[]) {
     try {
         const text = feed.map((item) =>
-            item.kind === "image" ? { ...item, src: undefined } : item,
+            item.kind === "image" ? { ...item, src: undefined } : item
         );
         window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(text));
     } catch {
@@ -113,14 +119,16 @@ function set(next: Partial<HarnessSnapshot>) {
 
 function append(...items: HarnessFeedItem[]): HarnessFeedItem[] {
     let feed = [...snapshot.feed, ...items];
-    if (feed.length > MAX_FEED_ITEMS) feed = feed.slice(feed.length - MAX_FEED_ITEMS);
+    if (feed.length > MAX_FEED_ITEMS)
+        feed = feed.slice(feed.length - MAX_FEED_ITEMS);
     // Keep only the latest thumbnails in memory.
     let images = 0;
     for (let i = feed.length - 1; i >= 0; i--) {
         const item = feed[i];
         if (item.kind === "image" && item.src) {
             images += 1;
-            if (images > MAX_IMAGES_WITH_DATA) feed[i] = { ...item, src: undefined };
+            if (images > MAX_IMAGES_WITH_DATA)
+                feed[i] = { ...item, src: undefined };
         }
     }
     return feed;
@@ -138,7 +146,11 @@ export function getHarnessSnapshot(): HarnessSnapshot {
 }
 
 export function useHarness(): HarnessSnapshot {
-    return React.useSyncExternalStore(subscribeHarness, getHarnessSnapshot, getHarnessSnapshot);
+    return React.useSyncExternalStore(
+        subscribeHarness,
+        getHarnessSnapshot,
+        getHarnessSnapshot
+    );
 }
 
 /** True when the robot reported a usable harness. */
@@ -156,12 +168,17 @@ export function configureHarnessSender(next: HarnessSender | null) {
 export function handleHarnessCapability(message: HarnessCapabilityMessage) {
     const next: Partial<HarnessSnapshot> = { capability: message };
     // The robot is the authority on whether a task is running, e.g. after a reload.
-    if (message.state !== "running" && snapshot.runningTaskId && snapshot.phase !== "starting") {
+    if (
+        message.state !== "running" &&
+        snapshot.runningTaskId &&
+        snapshot.phase !== "starting"
+    ) {
         next.runningTaskId = undefined;
         next.phase = "idle";
         next.activeTool = undefined;
     }
-    if (message.state === "starting" && snapshot.runningTaskId) next.phase = "starting";
+    if (message.state === "starting" && snapshot.runningTaskId)
+        next.phase = "starting";
     set(next);
 }
 
@@ -176,7 +193,14 @@ export function handleHarnessEvent(message: HarnessEventMessage) {
             return;
         case "reasoning":
             if (!message.text) return;
-            set({ feed: append({ kind: "reasoning", key: nextKey(), taskId, text: message.text }) });
+            set({
+                feed: append({
+                    kind: "reasoning",
+                    key: nextKey(),
+                    taskId,
+                    text: message.text,
+                }),
+            });
             return;
         case "tool_call": {
             const tool = message.tool ?? "tool";
@@ -226,7 +250,9 @@ export function handleHarnessEvent(message: HarnessEventMessage) {
                     key: nextKey(),
                     taskId,
                     camera: message.camera ?? "",
-                    src: message.jpeg ? `data:image/jpeg;base64,${message.jpeg}` : undefined,
+                    src: message.jpeg
+                        ? `data:image/jpeg;base64,${message.jpeg}`
+                        : undefined,
                 }),
             });
             return;
@@ -234,12 +260,17 @@ export function handleHarnessEvent(message: HarnessEventMessage) {
             const stopped = Boolean(message.stopped);
             const text =
                 message.answer ||
-                (stopped ? "Stopped." : message.error || (message.ok ? "Done." : "The task failed."));
+                (stopped
+                    ? "Stopped."
+                    : message.error ||
+                      (message.ok ? "Done." : "The task failed."));
             // Tools that never reported back did not finish.
             const feed = snapshot.feed.map((item) =>
-                item.kind === "tool" && item.status === "running" && item.taskId === taskId
+                item.kind === "tool" &&
+                item.status === "running" &&
+                item.taskId === taskId
                     ? { ...item, status: "error" as const }
-                    : item,
+                    : item
             );
             snapshot = { ...snapshot, feed };
             set({
@@ -303,7 +334,13 @@ export function sendHarnessTask(text: string): boolean {
     set({
         runningTaskId: taskId,
         phase: snapshot.capability?.state === "ready" ? "thinking" : "starting",
-        feed: append({ kind: "user", key: nextKey(), taskId, text: trimmed, at: Date.now() }),
+        feed: append({
+            kind: "user",
+            key: nextKey(),
+            taskId,
+            text: trimmed,
+            at: Date.now(),
+        }),
     });
     sender.run(taskId, trimmed);
     return true;
@@ -318,13 +355,20 @@ export function stopHarnessTask() {
 export function resetHarnessConversation() {
     if (snapshot.runningTaskId) sender?.stop();
     sender?.reset();
-    set({ feed: [], runningTaskId: undefined, phase: "idle", activeTool: undefined });
+    set({
+        feed: [],
+        runningTaskId: undefined,
+        phase: "idle",
+        activeTool: undefined,
+    });
 }
 
 // ---------------------------------------------------------------- presentation
 
 function num(value: unknown, digits = 2): string | undefined {
-    return typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : undefined;
+    return typeof value === "number" && Number.isFinite(value)
+        ? value.toFixed(digits)
+        : undefined;
 }
 
 const CAMERA_NAMES: Record<string, string> = {
@@ -347,28 +391,42 @@ export function cameraName(camera: string): string {
  *     tool: The MCP tool, without its mcp__robot__ prefix.
  *     args: Its arguments.
  */
-export function describeTool(tool: string, args: Record<string, unknown>): string {
+export function describeTool(
+    tool: string,
+    args: Record<string, unknown>
+): string {
     switch (tool) {
         case "status":
             return "Check the robot's status";
         case "look": {
             const camera = cameraName(String(args.camera ?? "head"));
-            return args.x !== undefined ? `Look at a point in the ${camera} camera` : `Look through the ${camera} camera`;
+            return args.x !== undefined
+                ? `Look at a point in the ${camera} camera`
+                : `Look through the ${camera} camera`;
         }
         case "drive": {
             const m = num(args.metres ?? args.meters ?? args.distance);
-            return m ? `Drive ${Number(m) < 0 ? "back" : "forward"} ${Math.abs(Number(m)).toFixed(2)} m` : "Drive";
+            return m
+                ? `Drive ${Number(m) < 0 ? "back" : "forward"} ${Math.abs(Number(m)).toFixed(2)} m`
+                : "Drive";
         }
         case "strafe": {
             const m = num(args.metres ?? args.meters ?? args.distance);
-            return m ? `Strafe ${Number(m) < 0 ? "right" : "left"} ${Math.abs(Number(m)).toFixed(2)} m` : "Strafe";
+            return m
+                ? `Strafe ${Number(m) < 0 ? "right" : "left"} ${Math.abs(Number(m)).toFixed(2)} m`
+                : "Strafe";
         }
         case "turn": {
             const d = num(args.degrees, 0);
-            return d ? `Turn ${Number(d) < 0 ? "right" : "left"} ${Math.abs(Number(d))}°` : "Turn";
+            return d
+                ? `Turn ${Number(d) < 0 ? "right" : "left"} ${Math.abs(Number(d))}°`
+                : "Turn";
         }
         case "move_joints": {
-            const joints = args.joints && typeof args.joints === "object" ? Object.keys(args.joints as object) : [];
+            const joints =
+                args.joints && typeof args.joints === "object"
+                    ? Object.keys(args.joints as object)
+                    : [];
             return joints.length
                 ? `Move ${joints.map((j) => j.replace(/_/g, " ")).join(", ")}`
                 : "Move joints";
@@ -399,7 +457,9 @@ export function describeTool(tool: string, args: Record<string, unknown>): strin
         case "measure_pixel":
             return "Measure a distance in the camera";
         case "skill":
-            return args.name ? `Read the “${String(args.name)}” skill` : "Read a skill";
+            return args.name
+                ? `Read the “${String(args.name)}” skill`
+                : "Read a skill";
         case "remember":
             return "Save a note to memory";
         default:

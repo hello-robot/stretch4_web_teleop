@@ -28,7 +28,11 @@ const Toggle = ({
     onChange: (checked: boolean) => void;
 }) => (
     <label className="ov-toggle">
-        <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+        <input
+            type="checkbox"
+            checked={checked}
+            onChange={(event) => onChange(event.target.checked)}
+        />
         <span className="ov-toggle__track" aria-hidden="true" />
         <span className="ov-toggle__text">
             <span>{label}</span>
@@ -63,7 +67,12 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
             >
                 <header className="ov-sheet__head">
                     <h2 id="ov-settings-title">Customize</h2>
-                    <button ref={closeRef} type="button" className="ov-btn" onClick={onClose}>
+                    <button
+                        ref={closeRef}
+                        type="button"
+                        className="ov-btn"
+                        onClick={onClose}
+                    >
                         Done
                     </button>
                 </header>
@@ -81,7 +90,10 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
                             onChange={(controls) =>
                                 updateViewSettings({
                                     controls,
-                                    showKeyHints: controls !== "buttons" ? true : settings.showKeyHints,
+                                    showKeyHints:
+                                        controls !== "buttons"
+                                            ? true
+                                            : settings.showKeyHints,
                                 })
                             }
                         />
@@ -93,7 +105,9 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
                                 { value: "l", label: "Large" },
                                 { value: "xl", label: "Extra large" },
                             ]}
-                            onChange={(buttonSize) => updateViewSettings({ buttonSize })}
+                            onChange={(buttonSize) =>
+                                updateViewSettings({ buttonSize })
+                            }
                         />
                         <Segmented
                             label="Controls side"
@@ -102,18 +116,32 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
                                 { value: "left", label: "Left" },
                                 { value: "right", label: "Right" },
                             ]}
-                            onChange={(controlsSide) => updateViewSettings({ controlsSide })}
+                            onChange={(controlsSide) =>
+                                updateViewSettings({ controlsSide })
+                            }
+                        />
+                        <Toggle
+                            label="Show button names"
+                            hint="Voice Control can say a button's name even when it is hidden"
+                            checked={settings.showLabels}
+                            onChange={(showLabels) =>
+                                updateViewSettings({ showLabels })
+                            }
                         />
                         <Toggle
                             label="Show keys on buttons"
                             checked={settings.showKeyHints}
-                            onChange={(showKeyHints) => updateViewSettings({ showKeyHints })}
+                            onChange={(showKeyHints) =>
+                                updateViewSettings({ showKeyHints })
+                            }
                         />
                         <Toggle
                             label="Show the second camera"
                             hint="The small camera you can swap with the large one"
                             checked={settings.showInsetCamera}
-                            onChange={(showInsetCamera) => updateViewSettings({ showInsetCamera })}
+                            onChange={(showInsetCamera) =>
+                                updateViewSettings({ showInsetCamera })
+                            }
                         />
                     </section>
                     <section>
@@ -127,7 +155,10 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
                         {settings.dwell && (
                             <label className="ov-range">
                                 <span>
-                                    Dwell time <strong>{(settings.dwellMs / 1000).toFixed(1)} s</strong>
+                                    Dwell time{" "}
+                                    <strong>
+                                        {(settings.dwellMs / 1000).toFixed(1)} s
+                                    </strong>
                                 </span>
                                 <input
                                     type="range"
@@ -135,40 +166,58 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
                                     max={2500}
                                     step={100}
                                     value={settings.dwellMs}
-                                    onChange={(event) => updateViewSettings({ dwellMs: Number(event.target.value) })}
+                                    onChange={(event) =>
+                                        updateViewSettings({
+                                            dwellMs: Number(event.target.value),
+                                        })
+                                    }
                                 />
                             </label>
                         )}
                     </section>
                     <section>
                         <h3>Joints shown</h3>
-                        {(Object.keys(GROUP_LABELS) as MotionGroup[]).map((group) => (
-                            <Toggle
-                                key={group}
-                                label={GROUP_LABELS[group]}
-                                checked={settings.groups[group]}
-                                onChange={(checked) => {
-                                    const groups = { ...settings.groups, [group]: checked };
-                                    // Keep at least one group, so Stop stays on screen.
-                                    if (Object.values(groups).some(Boolean)) updateViewSettings({ groups });
-                                }}
-                            />
-                        ))}
+                        {(Object.keys(GROUP_LABELS) as MotionGroup[]).map(
+                            (group) => (
+                                <Toggle
+                                    key={group}
+                                    label={GROUP_LABELS[group]}
+                                    checked={settings.groups[group]}
+                                    onChange={(checked) => {
+                                        const groups = {
+                                            ...settings.groups,
+                                            [group]: checked,
+                                        };
+                                        // Keep at least one group, so Stop stays on screen.
+                                        if (Object.values(groups).some(Boolean))
+                                            updateViewSettings({ groups });
+                                    }}
+                                />
+                            )
+                        )}
                     </section>
                     <section>
                         <h3>Keyboard and gamepad</h3>
                         <Toggle
                             label="Keyboard drives the robot"
                             checked={settings.keyboardEnabled}
-                            onChange={(keyboardEnabled) => updateViewSettings({ keyboardEnabled })}
+                            onChange={(keyboardEnabled) =>
+                                updateViewSettings({ keyboardEnabled })
+                            }
                         />
                         <Toggle
                             label="Gamepad drives the robot"
                             checked={settings.gamepadEnabled}
-                            onChange={(gamepadEnabled) => updateViewSettings({ gamepadEnabled })}
+                            onChange={(gamepadEnabled) =>
+                                updateViewSettings({ gamepadEnabled })
+                            }
                         />
                     </section>
-                    <button type="button" className="ov-btn ov-btn--ghost" onClick={resetViewSettings}>
+                    <button
+                        type="button"
+                        className="ov-btn ov-btn--ghost"
+                        onClick={resetViewSettings}
+                    >
                         Reset to defaults
                     </button>
                 </div>

@@ -36,7 +36,10 @@ export interface MixerSnapshot {
 }
 
 const TICK_MS = 25;
-const JOINT_SEND_EVERY = Math.max(1, Math.round(JOINT_VELOCITY_HEARTBEAT_MS / TICK_MS));
+const JOINT_SEND_EVERY = Math.max(
+    1,
+    Math.round(JOINT_VELOCITY_HEARTBEAT_MS / TICK_MS)
+);
 const EPSILON = 1e-3;
 
 /** Joints the Classic pads disable until the robot is homed; the mixer disables all. */
@@ -60,7 +63,10 @@ export class TeleopInputMixer extends FunctionProvider {
     private movingJoints = new Set<ValidJoints>();
     private stoppingOthers = false;
     private listeners = new Set<() => void>();
-    private snapshot: MixerSnapshot = { active: new Set(), heldKeys: new Set() };
+    private snapshot: MixerSnapshot = {
+        active: new Set(),
+        heldKeys: new Set(),
+    };
     private gates: MixerGates = {
         isRunStopped: () => false,
         isHomed: () => true,
@@ -81,13 +87,16 @@ export class TeleopInputMixer extends FunctionProvider {
      *     values: Deflection per axis id.
      */
     public setSource(source: string, values: AxisValues) {
-        const neutral = Object.values(values).every((v) => !v || Math.abs(v) < EPSILON);
+        const neutral = Object.values(values).every(
+            (v) => !v || Math.abs(v) < EPSILON
+        );
         if (this.suppressed.has(source)) {
             if (!neutral) return;
             this.suppressed.delete(source);
         }
         const previous = this.sources.get(source);
-        if (neutral ? previous === undefined : sameValues(previous, values)) return;
+        if (neutral ? previous === undefined : sameValues(previous, values))
+            return;
         if (neutral) this.sources.delete(source);
         else this.sources.set(source, values);
         this.kick();
@@ -112,7 +121,7 @@ export class TeleopInputMixer extends FunctionProvider {
         this.setSource(source, values);
         this.pulses.set(
             source,
-            setTimeout(() => this.clearSource(source), durationMs),
+            setTimeout(() => this.clearSource(source), durationMs)
         );
     }
 
@@ -138,7 +147,8 @@ export class TeleopInputMixer extends FunctionProvider {
         const values: AxisValues = {};
         this.heldKeys.forEach((key) => {
             const hit = axisForKey(key);
-            if (hit) values[hit.axis.id] = (values[hit.axis.id] ?? 0) + hit.sign;
+            if (hit)
+                values[hit.axis.id] = (values[hit.axis.id] ?? 0) + hit.sign;
         });
         if (this.heldKeys.size === 0) this.suppressed.delete("keyboard");
         this.setSource("keyboard", values);
@@ -146,7 +156,11 @@ export class TeleopInputMixer extends FunctionProvider {
     }
 
     public setGamepad(gamepad?: { id: string; index: number }) {
-        if (gamepad?.id === this.snapshot.gamepad?.id && gamepad?.index === this.snapshot.gamepad?.index) return;
+        if (
+            gamepad?.id === this.snapshot.gamepad?.id &&
+            gamepad?.index === this.snapshot.gamepad?.index
+        )
+            return;
         this.snapshot = { ...this.snapshot, gamepad };
         this.listeners.forEach((listener) => listener());
     }
@@ -193,10 +207,16 @@ export class TeleopInputMixer extends FunctionProvider {
 
     private isBlocked(axis: AxisBinding, button: ButtonPadButton): boolean {
         const state = buttonFunctionProvider.getButtonState(button);
-        if (state === ButtonState.Collision || state === ButtonState.Limit) return true;
+        if (state === ButtonState.Collision || state === ButtonState.Limit)
+            return true;
         if (axis.target.kind === "joint") {
-            if (NEEDS_HOMING(axis.target.joint) && !this.gates.isHomed()) return true;
-            if (axis.target.joint === "gripper_joint" && !this.gates.gripperActuated()) return true;
+            if (NEEDS_HOMING(axis.target.joint) && !this.gates.isHomed())
+                return true;
+            if (
+                axis.target.joint === "gripper_joint" &&
+                !this.gates.gripperActuated()
+            )
+                return true;
         }
         return false;
     }
@@ -211,7 +231,9 @@ export class TeleopInputMixer extends FunctionProvider {
         let yaw = 0;
         mixed.forEach((value, axis) => {
             if (axis.target.kind !== "base") return;
-            const sign = buttonVelocitySign(value > 0 ? axis.posButton : axis.negButton);
+            const sign = buttonVelocitySign(
+                value > 0 ? axis.posButton : axis.negButton
+            );
             const magnitude = Math.abs(value) * sign;
             if (axis.target.axis === "x") x = magnitude;
             else if (axis.target.axis === "y") y = magnitude;
@@ -219,12 +241,18 @@ export class TeleopInputMixer extends FunctionProvider {
         });
         const baseActive = x !== 0 || y !== 0 || yaw !== 0;
         if (baseActive && robot) {
-            const linear = FunctionProvider.jointVelocity("translate_mobile_base") ?? 0;
-            const angular = FunctionProvider.jointVelocity("rotate_mobile_base") ?? 0;
+            const linear =
+                FunctionProvider.jointVelocity("translate_mobile_base") ?? 0;
+            const angular =
+                FunctionProvider.jointVelocity("rotate_mobile_base") ?? 0;
             // A diagonal goes no faster than a straight line at the same deflection.
             const norm = Math.hypot(x, y);
             const scale = norm > 1 ? 1 / norm : 1;
-            robot.driveBase(x * scale * linear, y * scale * linear, yaw * angular);
+            robot.driveBase(
+                x * scale * linear,
+                y * scale * linear,
+                yaw * angular
+            );
         } else if (this.baseMoving && robot) {
             robot.driveBase(0, 0, 0);
         }
@@ -238,8 +266,13 @@ export class TeleopInputMixer extends FunctionProvider {
             const joint = axis.target.joint;
             nowMoving.add(joint);
             if (!sendJoints && this.movingJoints.has(joint)) return;
-            const sign = buttonVelocitySign(value > 0 ? axis.posButton : axis.negButton);
-            const velocity = (FunctionProvider.jointVelocity(joint) ?? 0) * Math.abs(value) * sign;
+            const sign = buttonVelocitySign(
+                value > 0 ? axis.posButton : axis.negButton
+            );
+            const velocity =
+                (FunctionProvider.jointVelocity(joint) ?? 0) *
+                Math.abs(value) *
+                sign;
             robot?.setJointVelocity(joint, velocity);
         });
         this.movingJoints.forEach((joint) => {
@@ -275,7 +308,9 @@ export class TeleopInputMixer extends FunctionProvider {
         const robot = FunctionProvider.remoteRobot;
         if (wasMoving && sendStopCommand && robot) {
             if (this.baseMoving) robot.driveBase(0, 0, 0);
-            this.movingJoints.forEach((joint) => robot.setJointVelocity(joint, 0));
+            this.movingJoints.forEach((joint) =>
+                robot.setJointVelocity(joint, 0)
+            );
         }
         this.baseMoving = false;
         this.movingJoints.clear();
@@ -284,20 +319,30 @@ export class TeleopInputMixer extends FunctionProvider {
     }
 
     public isMotionActive(): boolean {
-        return this.baseMoving || this.movingJoints.size > 0 || super.isMotionActive();
+        return (
+            this.baseMoving ||
+            this.movingJoints.size > 0 ||
+            super.isMotionActive()
+        );
     }
 
     // ------------------------------------------------------------- state
 
     private publish(mixed?: Map<AxisBinding, number>) {
         const active = new Set<string>();
-        (mixed ?? new Map()).forEach((value, axis) => active.add(`${axis.id}:${value > 0 ? "+" : "-"}`));
+        (mixed ?? new Map()).forEach((value, axis) =>
+            active.add(`${axis.id}:${value > 0 ? "+" : "-"}`)
+        );
         const next: MixerSnapshot = {
             active: mixed ? active : this.snapshot.active,
             heldKeys: new Set(this.heldKeys),
             gamepad: this.snapshot.gamepad,
         };
-        if (sameSet(next.active, this.snapshot.active) && sameSet(next.heldKeys, this.snapshot.heldKeys)) return;
+        if (
+            sameSet(next.active, this.snapshot.active) &&
+            sameSet(next.heldKeys, this.snapshot.heldKeys)
+        )
+            return;
         this.snapshot = next;
         this.listeners.forEach((listener) => listener());
     }
@@ -334,6 +379,6 @@ export function useMixerSnapshot(): MixerSnapshot {
     return React.useSyncExternalStore(
         teleopInputMixer.subscribe,
         teleopInputMixer.getSnapshot,
-        teleopInputMixer.getSnapshot,
+        teleopInputMixer.getSnapshot
     );
 }

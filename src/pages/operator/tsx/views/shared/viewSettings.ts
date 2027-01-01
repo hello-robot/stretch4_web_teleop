@@ -7,7 +7,10 @@
 import React from "react";
 import { FunctionProvider } from "../../function_providers/FunctionProvider";
 import { StorageHandler } from "../../storage_handler/StorageHandler";
-import { ActionModeType, LayoutDefinition } from "../../utils/component_definitions";
+import {
+    ActionModeType,
+    LayoutDefinition,
+} from "../../utils/component_definitions";
 import type { MotionGroup } from "./MotionPad";
 
 export type ControlDisplay = "buttons" | "keyboard" | "both";
@@ -17,6 +20,8 @@ export interface ViewSettings {
     /** Big buttons, the keyboard panel, or both. */
     controls: ControlDisplay;
     buttonSize: ButtonSize;
+    /** Names under the icons. Voice Control reads them either way. */
+    showLabels: boolean;
     showKeyHints: boolean;
     /** Dwell to press, for head pointers and eye trackers. */
     dwell: boolean;
@@ -33,11 +38,13 @@ export interface ViewSettings {
 const STORAGE_KEY = "stretch4.views.settings.v1";
 
 const finePointer = () =>
-    typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches;
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(pointer: fine)").matches;
 
 export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
     controls: "buttons",
     buttonSize: "l",
+    showLabels: true,
     showKeyHints: finePointer(),
     dwell: false,
     dwellMs: 900,
@@ -50,11 +57,16 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
 
 function load(): ViewSettings {
     try {
-        const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+        const saved = JSON.parse(
+            window.localStorage.getItem(STORAGE_KEY) ?? "{}"
+        );
         return {
             ...DEFAULT_VIEW_SETTINGS,
             ...saved,
-            groups: { ...DEFAULT_VIEW_SETTINGS.groups, ...(saved?.groups ?? {}) },
+            groups: {
+                ...DEFAULT_VIEW_SETTINGS.groups,
+                ...(saved?.groups ?? {}),
+            },
         };
     } catch {
         return DEFAULT_VIEW_SETTINGS;
@@ -87,7 +99,7 @@ export function useViewSettings(): ViewSettings {
             };
         },
         () => settings,
-        () => settings,
+        () => settings
     );
 }
 
@@ -95,10 +107,18 @@ export function useViewSettings(): ViewSettings {
  * Speed and action mode, shared with Classic: FunctionProvider holds them, and the
  * action mode is saved in the layout as Classic saves it.
  */
-export function useDriveSettings(layout: LayoutDefinition, storageHandler: StorageHandler) {
-    const [speed, setSpeedState] = React.useState(() => FunctionProvider.velocityScale);
+export function useDriveSettings(
+    layout: LayoutDefinition,
+    storageHandler: StorageHandler
+) {
+    const [speed, setSpeedState] = React.useState(
+        () => FunctionProvider.velocityScale
+    );
     const [actionMode, setActionModeState] = React.useState<ActionModeType>(
-        () => FunctionProvider.actionMode ?? layout.actionMode ?? ActionModeType.PressAndHold,
+        () =>
+            FunctionProvider.actionMode ??
+            layout.actionMode ??
+            ActionModeType.PressAndHold
     );
     const setSpeed = React.useCallback((scale: number) => {
         FunctionProvider.velocityScale = scale;
@@ -112,7 +132,7 @@ export function useDriveSettings(layout: LayoutDefinition, storageHandler: Stora
             setActionModeState(mode);
             storageHandler.saveCurrentLayout(layout);
         },
-        [layout, storageHandler],
+        [layout, storageHandler]
     );
     return { speed, setSpeed, actionMode, setActionMode };
 }
@@ -120,7 +140,9 @@ export function useDriveSettings(layout: LayoutDefinition, storageHandler: Stora
 /** True below the width where everything fits side by side. */
 export function useNarrow(breakpoint = 900): boolean {
     const query = `(max-width: ${breakpoint - 1}px)`;
-    const [narrow, setNarrow] = React.useState(() => window.matchMedia(query).matches);
+    const [narrow, setNarrow] = React.useState(
+        () => window.matchMedia(query).matches
+    );
     React.useEffect(() => {
         const media = window.matchMedia(query);
         const onChange = () => setNarrow(media.matches);

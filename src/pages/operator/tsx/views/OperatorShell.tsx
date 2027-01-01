@@ -31,9 +31,11 @@ const VIEWS: OperatorViewId[] = ["classic", "buttons", "ai"];
 
 function initialView(): OperatorViewId {
     const fromUrl = new URL(window.location.href).searchParams.get("view");
-    if (fromUrl && (VIEWS as string[]).includes(fromUrl)) return fromUrl as OperatorViewId;
+    if (fromUrl && (VIEWS as string[]).includes(fromUrl))
+        return fromUrl as OperatorViewId;
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved && (VIEWS as string[]).includes(saved)) return saved as OperatorViewId;
+    if (saved && (VIEWS as string[]).includes(saved))
+        return saved as OperatorViewId;
     return "classic";
 }
 
@@ -46,16 +48,53 @@ const TAB_LABELS: Record<OperatorViewId, string> = {
 const TAB_ICONS: Record<OperatorViewId, React.ReactNode> = {
     classic: (
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <rect x="7" y="2.5" width="10" height="19" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-            <path d="M10.5 18.5h3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            <rect
+                x="7"
+                y="2.5"
+                width="10"
+                height="19"
+                rx="2.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+            />
+            <path
+                d="M10.5 18.5h3"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+            />
         </svg>
     ),
     buttons: (
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" />
-            <rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor" opacity="0.6" />
-            <rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor" opacity="0.6" />
-            <rect x="13" y="13" width="8" height="8" rx="2" fill="currentColor" />
+            <rect
+                x="13"
+                y="3"
+                width="8"
+                height="8"
+                rx="2"
+                fill="currentColor"
+                opacity="0.6"
+            />
+            <rect
+                x="3"
+                y="13"
+                width="8"
+                height="8"
+                rx="2"
+                fill="currentColor"
+                opacity="0.6"
+            />
+            <rect
+                x="13"
+                y="13"
+                width="8"
+                height="8"
+                rx="2"
+                fill="currentColor"
+            />
         </svg>
     ),
     ai: (
@@ -79,8 +118,11 @@ export const OperatorShell = (props: {
     const aiAvailable = Boolean(capability?.available);
     // Until the robot answers, an AI view chosen earlier waits rather than falling back.
     const aiKnownMissing = capability !== undefined && !capability.available;
-    const shown: OperatorViewId = view === "ai" && aiKnownMissing ? "classic" : view;
-    const tabs = VIEWS.filter((id) => id !== "ai" || aiAvailable || view === "ai");
+    const shown: OperatorViewId =
+        view === "ai" && aiKnownMissing ? "classic" : view;
+    const tabs = VIEWS.filter(
+        (id) => id !== "ai" || aiAvailable || view === "ai"
+    );
 
     const switchTo = React.useCallback(
         (next: OperatorViewId, intent?: ClassicIntent) => {
@@ -93,9 +135,12 @@ export const OperatorShell = (props: {
                 // Not remembered in private mode.
             }
         },
-        [],
+        []
     );
-    const openClassic = React.useCallback((intent?: ClassicIntent) => switchTo("classic", intent), [switchTo]);
+    const openClassic = React.useCallback(
+        (intent?: ClassicIntent) => switchTo("classic", intent),
+        [switchTo]
+    );
 
     // The Classic layout sizes its scene from the viewport; tell it about the tab bar.
     React.useEffect(() => {
@@ -108,36 +153,52 @@ export const OperatorShell = (props: {
     const onTabKeyDown = (event: React.KeyboardEvent, index: number) => {
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
         event.preventDefault();
-        const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+        const next =
+            tabs[
+                (index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) %
+                    tabs.length
+            ];
         switchTo(next);
         document.getElementById(`ov-tab-${next}`)?.focus();
     };
 
     return (
         <div className="ov-shell">
-            <nav className="ov-tabs" role="tablist" aria-label="Operator views">
-                {tabs.map((id, index) => (
-                    <button
-                        key={id}
-                        id={`ov-tab-${id}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={shown === id}
-                        aria-controls="ov-panel"
-                        tabIndex={shown === id ? 0 : -1}
-                        className={`ov-tab ${shown === id ? "is-on" : ""}`}
-                        onClick={() => switchTo(id)}
-                        onKeyDown={(event) => onTabKeyDown(event, index)}
-                    >
-                        {TAB_ICONS[id]}
-                        <span>{TAB_LABELS[id]}</span>
-                        {id === "ai" && capability?.state === "running" && shown !== "ai" && (
-                            <span className="ov-tab__badge" aria-label="working" />
-                        )}
-                    </button>
-                ))}
+            <nav className="ov-tabs" aria-label="Operator views">
+                <div className="ov-tabs__track" role="tablist">
+                    {tabs.map((id, index) => (
+                        <button
+                            key={id}
+                            id={`ov-tab-${id}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={shown === id}
+                            aria-controls="ov-panel"
+                            tabIndex={shown === id ? 0 : -1}
+                            className={`ov-tab ${shown === id ? "is-on" : ""}`}
+                            onClick={() => switchTo(id)}
+                            onKeyDown={(event) => onTabKeyDown(event, index)}
+                        >
+                            {TAB_ICONS[id]}
+                            <span>{TAB_LABELS[id]}</span>
+                            {id === "ai" &&
+                                capability?.state === "running" &&
+                                shown !== "ai" && (
+                                    <span
+                                        className="ov-tab__badge"
+                                        aria-label="working"
+                                    />
+                                )}
+                        </button>
+                    ))}
+                </div>
             </nav>
-            <div id="ov-panel" role="tabpanel" aria-labelledby={`ov-tab-${shown}`} className="ov-panel">
+            <div
+                id="ov-panel"
+                role="tabpanel"
+                aria-labelledby={`ov-tab-${shown}`}
+                className="ov-panel"
+            >
                 {shown === "classic" && (
                     <MobileOperator
                         remoteStreams={props.remoteStreams}

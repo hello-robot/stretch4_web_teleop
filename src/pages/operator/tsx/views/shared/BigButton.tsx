@@ -37,6 +37,9 @@ export interface BigButtonProps {
     /** Dwell to press, in ms; 0 or undefined disables it. */
     dwellMs?: number;
     pressed?: boolean;
+    style?: React.CSSProperties;
+    /** Show the label; hidden it stays the accessible name. */
+    showLabel?: boolean;
 }
 
 /** Longest gap between a pointer press and its click for them to be the same gesture. */
@@ -58,6 +61,8 @@ export const BigButton = ({
     onAccessibleTap,
     dwellMs,
     pressed,
+    style,
+    showLabel = true,
 }: BigButtonProps) => {
     const holding = React.useRef(false);
     const lastPointerDown = React.useRef(0);
@@ -84,10 +89,13 @@ export const BigButton = ({
             release();
         }
     }, [disabled, cancelDwell, release]);
-    React.useEffect(() => () => {
-        clearTimeout(dwellTimer.current);
-        if (holding.current) onRelease?.();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    React.useEffect(
+        () => () => {
+            clearTimeout(dwellTimer.current);
+            if (holding.current) onRelease?.();
+        },
+        []
+    ); // eslint-disable-line react-hooks/exhaustive-deps
 
     const press = () => {
         if (disabled) return;
@@ -106,7 +114,11 @@ export const BigButton = ({
         .filter(Boolean)
         .join(" ");
 
-    const title = [label, keyHint && `(${keyHint.toUpperCase()})`, disabled && disabledReason]
+    const title = [
+        label,
+        keyHint && `(${keyHint.toUpperCase()})`,
+        disabled && disabledReason,
+    ]
         .filter(Boolean)
         .join(" ");
 
@@ -118,7 +130,14 @@ export const BigButton = ({
             aria-pressed={pressed}
             aria-disabled={disabled || undefined}
             title={title}
-            style={dwellMs ? ({ "--ov-dwell-ms": `${dwellMs}ms` } as React.CSSProperties) : undefined}
+            style={
+                dwellMs
+                    ? ({
+                          ...style,
+                          "--ov-dwell-ms": `${dwellMs}ms`,
+                      } as React.CSSProperties)
+                    : style
+            }
             onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 lastPointerDown.current = Date.now();
@@ -134,7 +153,8 @@ export const BigButton = ({
                 release();
             }}
             onPointerEnter={(event) => {
-                if (!dwellMs || disabled || event.pointerType === "touch") return;
+                if (!dwellMs || disabled || event.pointerType === "touch")
+                    return;
                 cancelDwell();
                 setDwelling(true);
                 dwellTimer.current = setTimeout(() => {
@@ -146,18 +166,24 @@ export const BigButton = ({
             }}
             onClick={() => {
                 if (disabled) return;
-                if (Date.now() - lastPointerDown.current < POINTER_CLICK_WINDOW_MS) return;
+                if (
+                    Date.now() - lastPointerDown.current <
+                    POINTER_CLICK_WINDOW_MS
+                )
+                    return;
                 (onAccessibleTap ?? onPress)?.();
             }}
             onContextMenu={(event) => event.preventDefault()}
         >
-            {dwellMs ? <span className="ov-bigbtn__dwell" aria-hidden="true" /> : null}
+            {dwellMs ? (
+                <span className="ov-bigbtn__dwell" aria-hidden="true" />
+            ) : null}
             {icon ? (
                 <span className="ov-bigbtn__icon" aria-hidden="true">
                     {icon}
                 </span>
             ) : null}
-            <span className="ov-bigbtn__label">{label}</span>
+            {showLabel && <span className="ov-bigbtn__label">{label}</span>}
             {showKeyHint && keyHint ? (
                 <kbd className="ov-bigbtn__key" aria-hidden="true">
                     {keyHint.length === 1 ? keyHint.toUpperCase() : keyHint}

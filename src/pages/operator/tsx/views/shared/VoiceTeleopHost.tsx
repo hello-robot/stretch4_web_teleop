@@ -16,7 +16,7 @@ import { ActionModeType } from "../../utils/component_definitions";
 import type { ClassicIntent } from "../OperatorShell";
 
 const VoiceCommandAssistant = React.lazy(
-    () => import("../../static_components/VoiceCommandAssistant"),
+    () => import("../../static_components/VoiceCommandAssistant")
 );
 
 const unavailable = (what: string) => ({
@@ -37,7 +37,10 @@ export const VoiceTeleopHost = ({
 }) => {
     const { toasts, toastsSet, addToast } = useToasts();
     if (addToastRef) addToastRef.current = addToast;
-    const voiceSvc = useSyncExternalStore(subscribeOperatorVoiceSvc, isVoiceControlEnabled);
+    const voiceSvc = useSyncExternalStore(
+        subscribeOperatorVoiceSvc,
+        isVoiceControlEnabled
+    );
 
     return (
         <>
@@ -51,27 +54,51 @@ export const VoiceTeleopHost = ({
                             FunctionProvider.stopAllActions(true);
                             if (scene === "autonav") openClassic("autonav");
                         }}
-                        onSetSavedLocationsModal={() => unavailable("Saved Locations")}
+                        onSetSavedLocationsModal={() =>
+                            unavailable("Saved Locations")
+                        }
                         onSetSavedPosesModal={(action) => {
                             if (action === "open") openClassic("saved-poses");
-                            return { ok: action === "open", detail: action === "open" ? "Opened Saved Poses in Classic." : "Saved Poses is not open." };
+                            return {
+                                ok: action === "open",
+                                detail:
+                                    action === "open"
+                                        ? "Opened Saved Poses in Classic."
+                                        : "Saved Poses is not open.",
+                            };
                         }}
                         onSetMainMenu={() => unavailable("The Main Menu")}
-                        onSetFlyingGripperMode={() => unavailable("Flying Gripper")}
+                        onSetFlyingGripperMode={() =>
+                            unavailable("Flying Gripper")
+                        }
                         isFlyingGripperActive={false}
                         onSetDrinkLock={(action) => {
                             if (!FunctionProvider.robotIsConnected()) {
-                                return { ok: false, detail: "Robot is disconnected; cannot change DrinkLock." };
+                                return {
+                                    ok: false,
+                                    detail: "Robot is disconnected; cannot change DrinkLock.",
+                                };
                             }
                             const enabled = action === "on";
                             drinkLockFunctionProvider.setDrinkLock(enabled);
-                            return { ok: true, enabled, detail: enabled ? "DrinkLock enabled" : "DrinkLock unlocked" };
+                            return {
+                                ok: true,
+                                enabled,
+                                detail: enabled
+                                    ? "DrinkLock enabled"
+                                    : "DrinkLock unlocked",
+                            };
                         }}
                         onControlAutoNav={() => unavailable("AutoNav")}
-                        onCancelAutoNavOnStop={() => ({ ok: false, detail: "AutoNav is not running." })}
+                        onCancelAutoNavOnStop={() => ({
+                            ok: false,
+                            detail: "AutoNav is not running.",
+                        })}
                         onGetAutoNavSavedPoseNames={() => null}
                         onLoadAutoNavLocation={() => unavailable("AutoNav")}
-                        onSaveSelectedGoal={() => unavailable("Saving a location")}
+                        onSaveSelectedGoal={() =>
+                            unavailable("Saving a location")
+                        }
                     />
                 </React.Suspense>
             ) : null}

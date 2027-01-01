@@ -75,7 +75,12 @@ type MotionSpec = ButtonSpec | DiagonalSpec;
 
 const img = (src: string) => <img src={src} alt="" draggable={false} />;
 const arrow = (deg: number) => (
-    <svg viewBox="0 0 24 24" width="100%" height="100%" style={{ transform: `rotate(${deg}deg)` }}>
+    <svg
+        viewBox="0 0 24 24"
+        width="100%"
+        height="100%"
+        style={{ transform: `rotate(${deg}deg)` }}
+    >
         <path d="M12 4 L19 12 H14.5 V20 H9.5 V12 H5 Z" fill="currentColor" />
     </svg>
 );
@@ -92,14 +97,25 @@ for (const axis of AXES) {
 }
 
 const B = ButtonPadButton;
-const single = (button: ButtonPadButton, label: string, icon: React.ReactNode): ButtonSpec => ({
+const single = (
+    button: ButtonPadButton,
+    label: string,
+    icon: React.ReactNode
+): ButtonSpec => ({
     kind: "button",
     button,
     label,
     icon,
     keyHint: KEY_FOR_BUTTON.get(button),
 });
-const diagonal = (id: string, x: 1 | -1, y: 1 | -1, label: string, deg: number, keys: string): DiagonalSpec => ({
+const diagonal = (
+    id: string,
+    x: 1 | -1,
+    y: 1 | -1,
+    label: string,
+    deg: number,
+    keys: string
+): DiagonalSpec => ({
     kind: "diagonal",
     id,
     values: { "base-x": x, "base-y": y },
@@ -130,13 +146,23 @@ export const MOTION = {
     rollLeft: single(B.WristRollLeft, "Roll left", img(wristRollLeftIcon)),
     rollRight: single(B.WristRollRight, "Roll right", img(wristRollRightIcon)),
     openGripper: single(B.GripperOpen, "Open gripper", img(gripperOpenIcon)),
-    closeGripper: single(B.GripperClose, "Close gripper", img(gripperCloseIcon)),
+    closeGripper: single(
+        B.GripperClose,
+        "Close gripper",
+        img(gripperCloseIcon)
+    ),
 } satisfies Record<string, MotionSpec>;
 
 /** Joints the Classic pads disable until the robot is homed. */
 const NEEDS_HOMING = new Set<ButtonPadButton>([
-    B.ArmLower, B.ArmLift, B.ArmExtend, B.ArmRetract,
-    B.WristRotateIn, B.WristRotateOut, B.GripperOpen, B.GripperClose,
+    B.ArmLower,
+    B.ArmLift,
+    B.ArmExtend,
+    B.ArmRetract,
+    B.WristRotateIn,
+    B.WristRotateOut,
+    B.GripperOpen,
+    B.GripperClose,
 ]);
 
 // ------------------------------------------------------------------ dispatch
@@ -154,7 +180,8 @@ const pressedAt = new Map<string, number>();
  */
 export function motionHandlers(spec: MotionSpec, actionMode: ActionModeType) {
     if (spec.kind === "button") {
-        const functions = () => buttonFunctionProvider.provideFunctions(spec.button);
+        const functions = () =>
+            buttonFunctionProvider.provideFunctions(spec.button);
         const step = () => {
             // A click from assistive technology cannot hold: nudge, as Step mode does.
             const saved = FunctionProvider.actionMode;
@@ -174,7 +201,11 @@ export function motionHandlers(spec: MotionSpec, actionMode: ActionModeType) {
                 onRelease: () => {
                     const f = functions();
                     (f.onRelease ?? f.onLeave)?.();
-                    if (Date.now() - (pressedAt.get(spec.label) ?? 0) < QUICK_TAP_MS) step();
+                    if (
+                        Date.now() - (pressedAt.get(spec.label) ?? 0) <
+                        QUICK_TAP_MS
+                    )
+                        step();
                 },
                 onAccessibleTap: step,
             };
@@ -200,14 +231,21 @@ export function motionHandlers(spec: MotionSpec, actionMode: ActionModeType) {
             },
             onRelease: () => {
                 teleopInputMixer.clearSource("screen");
-                if (Date.now() - (pressedAt.get(spec.label) ?? 0) < QUICK_TAP_MS) pulse();
+                if (
+                    Date.now() - (pressedAt.get(spec.label) ?? 0) <
+                    QUICK_TAP_MS
+                )
+                    pulse();
             },
             onAccessibleTap: pulse,
         };
     }
     if (actionMode === ActionModeType.ClickClick) {
         const toggle = () => {
-            if (latchedDiagonal === spec.id && teleopInputMixer.hasSource("screen")) {
+            if (
+                latchedDiagonal === spec.id &&
+                teleopInputMixer.hasSource("screen")
+            ) {
                 latchedDiagonal = undefined;
                 FunctionProvider.stopAllActions(true);
                 return;
@@ -216,15 +254,26 @@ export function motionHandlers(spec: MotionSpec, actionMode: ActionModeType) {
             latchedDiagonal = spec.id;
             teleopInputMixer.setSource("screen", spec.values);
         };
-        return { onPress: toggle, onRelease: undefined, onAccessibleTap: toggle };
+        return {
+            onPress: toggle,
+            onRelease: undefined,
+            onAccessibleTap: toggle,
+        };
     }
     return { onPress: pulse, onRelease: undefined, onAccessibleTap: pulse };
 }
 
-function isActive(spec: MotionSpec, map: ButtonStateMap | undefined, mixer: MixerSnapshot): boolean {
+function isActive(
+    spec: MotionSpec,
+    map: ButtonStateMap | undefined,
+    mixer: MixerSnapshot
+): boolean {
     if (spec.kind === "button") {
         const direction = DIRECTION_FOR_BUTTON.get(spec.button);
-        return map?.get(spec.button) === ButtonState.Active || Boolean(direction && mixer.active.has(direction));
+        return (
+            map?.get(spec.button) === ButtonState.Active ||
+            Boolean(direction && mixer.active.has(direction))
+        );
     }
     const x = `base-x:${spec.values["base-x"]! > 0 ? "+" : "-"}`;
     const y = `base-y:${spec.values["base-y"]! > 0 ? "+" : "-"}`;
@@ -246,11 +295,16 @@ function feedbackOf(spec: MotionSpec, map: ButtonStateMap | undefined) {
     return undefined;
 }
 
-function disabledReason(spec: MotionSpec, status: RobotStatus): string | undefined {
+function disabledReason(
+    spec: MotionSpec,
+    status: RobotStatus
+): string | undefined {
     if (status.isRunStopped) return "Run-stop is on";
     if (spec.kind !== "button") return undefined;
-    if (!status.isHomed && NEEDS_HOMING.has(spec.button)) return "Home the robot first";
-    if (status.isDrinkLocked && DRINK_LOCK_DISABLED_BUTTONS.has(spec.button)) return "DrinkLock is on";
+    if (!status.isHomed && NEEDS_HOMING.has(spec.button))
+        return "Home the robot first";
+    if (status.isDrinkLocked && DRINK_LOCK_DISABLED_BUTTONS.has(spec.button))
+        return "DrinkLock is on";
     if (
         (spec.button === B.GripperOpen || spec.button === B.GripperClose) &&
         status.toolMetadata?.isActuated === false
@@ -262,137 +316,248 @@ function disabledReason(spec: MotionSpec, status: RobotStatus): string | undefin
 
 // ---------------------------------------------------------------- component
 
-export interface MotionPadProps {
+interface PadProps {
     status: RobotStatus;
     actionMode: ActionModeType;
-    groups?: Partial<Record<MotionGroup, boolean>>;
     showKeyHints?: boolean;
+    /** Show each button's name under its icon. Voice Control reads the name either way. */
+    showLabels?: boolean;
     dwellMs?: number;
-    /** compact: the AI view's drawer. */
-    variant?: "full" | "compact";
     /** Disable everything, e.g. while the cameras are covered. */
     disabled?: boolean;
 }
 
-export const MotionPad = ({
-    status,
-    actionMode,
-    groups = {},
-    showKeyHints,
-    dwellMs,
-    variant = "full",
-    disabled,
-}: MotionPadProps) => {
+function useRender(props: PadProps) {
     const mixer = useMixerSnapshot();
-    const show = { base: true, arm: true, wrist: true, gripper: true, ...groups };
-
-    const render = (spec: MotionSpec, area: string) => {
-        const reason = disabled ? "Unavailable right now" : disabledReason(spec, status);
-        const handlers = motionHandlers(spec, actionMode);
+    return (
+        spec: MotionSpec,
+        extra: { className?: string; style?: React.CSSProperties } = {}
+    ) => {
+        const reason = props.disabled
+            ? "Unavailable right now"
+            : disabledReason(spec, props.status);
         return (
             <BigButton
-                key={area}
-                className={`ov-area-${area}`}
+                key={spec.label}
+                className={extra.className}
+                style={extra.style}
                 label={spec.label}
+                showLabel={props.showLabels}
                 icon={spec.icon}
                 keyHint={spec.keyHint}
-                showKeyHint={showKeyHints}
-                active={isActive(spec, status.buttonStateMap, mixer)}
-                feedback={feedbackOf(spec, status.buttonStateMap)}
+                showKeyHint={props.showKeyHints}
+                active={isActive(spec, props.status.buttonStateMap, mixer)}
+                feedback={feedbackOf(spec, props.status.buttonStateMap)}
                 disabled={Boolean(reason)}
                 disabledReason={reason}
-                dwellMs={dwellMs}
-                {...handlers}
+                dwellMs={props.dwellMs}
+                {...motionHandlers(spec, props.actionMode)}
             />
         );
     };
+}
 
-    const stop = (
-        <BigButton
-            key="stop"
-            className="ov-area-stop"
-            tone="stop"
-            label="Stop"
-            keyHint="Space"
-            showKeyHint={showKeyHints}
-            icon={
-                <svg viewBox="0 0 24 24" width="100%" height="100%">
-                    <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
-                </svg>
-            }
-            dwellMs={dwellMs}
-            onPress={() => FunctionProvider.stopAllActions(true)}
-        />
+/** Unit-square point at a distance from the centre, at an angle clockwise from up. */
+const polar = (radius: number, degrees: number) => {
+    const a = (degrees * Math.PI) / 180;
+    return `${(0.5 + radius * Math.sin(a)).toFixed(4)} ${(0.5 - radius * Math.cos(a)).toFixed(4)}`;
+};
+
+const RING_OUTER = 0.5;
+const RING_INNER = 0.2;
+const LABEL_RADIUS = (RING_OUTER + RING_INNER) / 2 + 0.01;
+
+/** One eighth of the ring, centred on an angle, in objectBoundingBox units. */
+function wedgePath(center: number): string {
+    const a0 = center - 22.5;
+    const a1 = center + 22.5;
+    return [
+        `M ${polar(RING_INNER, a0)}`,
+        `L ${polar(RING_OUTER, a0)}`,
+        `A ${RING_OUTER} ${RING_OUTER} 0 0 1 ${polar(RING_OUTER, a1)}`,
+        `L ${polar(RING_INNER, a1)}`,
+        `A ${RING_INNER} ${RING_INNER} 0 0 0 ${polar(RING_INNER, a0)}`,
+        "Z",
+    ].join(" ");
+}
+
+/** The ring's eight directions, clockwise from forward. */
+const RING: { spec: MotionSpec; angle: number }[] = [
+    { spec: MOTION.forward, angle: 0 },
+    { spec: MOTION.forwardRight, angle: 45 },
+    { spec: MOTION.right, angle: 90 },
+    { spec: MOTION.backRight, angle: 135 },
+    { spec: MOTION.back, angle: 180 },
+    { spec: MOTION.backLeft, angle: 225 },
+    { spec: MOTION.left, angle: 270 },
+    { spec: MOTION.forwardLeft, angle: 315 },
+];
+
+let joystickCount = 0;
+
+/**
+ * The omnibase as the Classic pad's glass ring, with all eight directions so the
+ * robot can drive diagonally, and turning in the two halves of the centre.
+ */
+export const GlassJoystick = (props: PadProps & { className?: string }) => {
+    const render = useRender(props);
+    const id = React.useMemo(() => `ov-ring-${++joystickCount}`, []);
+    const chevron = (
+        <svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
+            <path
+                d="M6 14.5 12 8.5l6 6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
     );
-
-    const driveAreas =
-        show.base && show.arm
-            ? ['"tl fl f fr tr"', '"lu l stop r ao"', '"ld bl b br ai"']
-            : show.base
-              ? ['"tl fl f fr tr"', '". l stop r ."', '". bl b br ."']
-              : ['"lu ao"', '"ld ai"', '"stop stop"'];
-    const handAreas =
-        show.wrist && show.gripper
-            ? ['"wl wu rl go"', '"wr wd rr gc"']
-            : show.wrist
-              ? ['"wl wu rl"', '"wr wd rr"']
-              : ['"go"', '"gc"'];
-    const gridStyle = (areas: string[]): React.CSSProperties => ({
-        gridTemplateAreas: areas.join(" "),
-        gridTemplateColumns: `repeat(${areas[0].split(" ").length}, var(--ov-btn))`,
-        gridTemplateRows: `repeat(${areas.length}, var(--ov-btn-h))`,
-    });
-
     return (
-        <div className={`ov-motion ov-motion--${variant}`} role="group" aria-label="Robot controls">
-            {(show.base || show.arm) && (
-                <div className="ov-drive" style={gridStyle(driveAreas)} role="group" aria-label="Base, lift and arm">
-                    {show.base && (
-                        <>
-                            {render(MOTION.turnLeft, "tl")}
-                            {render(MOTION.forwardLeft, "fl")}
-                            {render(MOTION.forward, "f")}
-                            {render(MOTION.forwardRight, "fr")}
-                            {render(MOTION.turnRight, "tr")}
-                            {render(MOTION.left, "l")}
-                            {stop}
-                            {render(MOTION.right, "r")}
-                            {render(MOTION.backLeft, "bl")}
-                            {render(MOTION.back, "b")}
-                            {render(MOTION.backRight, "br")}
-                        </>
-                    )}
-                    {show.arm && (
-                        <>
-                            {render(MOTION.liftUp, "lu")}
-                            {render(MOTION.liftDown, "ld")}
-                            {render(MOTION.armOut, "ao")}
-                            {render(MOTION.armIn, "ai")}
-                        </>
-                    )}
-                    {!show.base && stop}
-                </div>
-            )}
-            {(show.wrist || show.gripper) && (
-                <div className="ov-hand" style={gridStyle(handAreas)} role="group" aria-label="Wrist and gripper">
-                    {show.wrist && (
-                        <>
-                            {render(MOTION.wristLeft, "wl")}
-                            {render(MOTION.wristRight, "wr")}
-                            {render(MOTION.wristUp, "wu")}
-                            {render(MOTION.wristDown, "wd")}
-                            {render(MOTION.rollLeft, "rl")}
-                            {render(MOTION.rollRight, "rr")}
-                        </>
-                    )}
-                    {show.gripper && (
-                        <>
-                            {render(MOTION.openGripper, "go")}
-                            {render(MOTION.closeGripper, "gc")}
-                        </>
-                    )}
-                </div>
-            )}
+        <div
+            className={`ov-ring ${props.className ?? ""}`}
+            role="group"
+            aria-label="Drive"
+        >
+            <svg
+                className="ov-ring__defs"
+                width="0"
+                height="0"
+                aria-hidden="true"
+                focusable="false"
+            >
+                <defs>
+                    {RING.map(({ angle }) => (
+                        <clipPath
+                            key={angle}
+                            id={`${id}-w${angle}`}
+                            clipPathUnits="objectBoundingBox"
+                        >
+                            <path d={wedgePath(angle)} />
+                        </clipPath>
+                    ))}
+                    <clipPath id={`${id}-tl`} clipPathUnits="objectBoundingBox">
+                        <path
+                            d={`M 0.5 ${0.5 - RING_INNER} A ${RING_INNER} ${RING_INNER} 0 0 0 0.5 ${0.5 + RING_INNER} Z`}
+                        />
+                    </clipPath>
+                    <clipPath id={`${id}-tr`} clipPathUnits="objectBoundingBox">
+                        <path
+                            d={`M 0.5 ${0.5 - RING_INNER} A ${RING_INNER} ${RING_INNER} 0 0 1 0.5 ${0.5 + RING_INNER} Z`}
+                        />
+                    </clipPath>
+                </defs>
+            </svg>
+            {RING.map(({ spec, angle }) => {
+                const a = (angle * Math.PI) / 180;
+                const style = {
+                    clipPath: `url(#${id}-w${angle})`,
+                    WebkitClipPath: `url(#${id}-w${angle})`,
+                    "--ov-at-x": `${(50 + LABEL_RADIUS * 100 * Math.sin(a)).toFixed(2)}%`,
+                    "--ov-at-y": `${(50 - LABEL_RADIUS * 100 * Math.cos(a)).toFixed(2)}%`,
+                    "--ov-rot": `${angle}deg`,
+                } as React.CSSProperties;
+                return render(
+                    // Chevrons, as on the Classic pad, turned to point outwards.
+                    { ...spec, icon: chevron },
+                    {
+                        className: `ov-ring__btn ${angle % 90 === 0 ? "is-cardinal" : "is-diagonal"}`,
+                        style,
+                    }
+                );
+            })}
+            {render(MOTION.turnLeft, {
+                className: "ov-ring__btn ov-ring__turn is-left",
+                style: {
+                    clipPath: `url(#${id}-tl)`,
+                    WebkitClipPath: `url(#${id}-tl)`,
+                },
+            })}
+            {render(MOTION.turnRight, {
+                className: "ov-ring__btn ov-ring__turn is-right",
+                style: {
+                    clipPath: `url(#${id}-tr)`,
+                    WebkitClipPath: `url(#${id}-tr)`,
+                },
+            })}
+            <svg
+                className="ov-ring__lines"
+                viewBox="0 0 100 100"
+                aria-hidden="true"
+            >
+                <circle cx="50" cy="50" r="49.4" />
+                <circle cx="50" cy="50" r={RING_INNER * 100} />
+                {RING.map(({ angle }) => {
+                    const a = ((angle + 22.5) * Math.PI) / 180;
+                    return (
+                        <line
+                            key={angle}
+                            x1={50 + RING_INNER * 100 * Math.sin(a)}
+                            y1={50 - RING_INNER * 100 * Math.cos(a)}
+                            x2={50 + 49.4 * Math.sin(a)}
+                            y2={50 - 49.4 * Math.cos(a)}
+                        />
+                    );
+                })}
+                <line
+                    x1="50"
+                    y1={50 - RING_INNER * 100}
+                    x2="50"
+                    y2={50 + RING_INNER * 100}
+                />
+            </svg>
         </div>
     );
 };
+
+/** The lift, arm, wrist and gripper, as glass tiles in pairs. */
+export const JointTiles = (
+    props: PadProps & {
+        groups?: Partial<Record<MotionGroup, boolean>>;
+        layout?: "rows" | "wide";
+    }
+) => {
+    const render = useRender(props);
+    const show = {
+        arm: true,
+        wrist: true,
+        gripper: true,
+        ...(props.groups ?? {}),
+    };
+    const tiles: MotionSpec[][] = [];
+    if (show.arm)
+        tiles.push(
+            [MOTION.liftUp, MOTION.liftDown],
+            [MOTION.armOut, MOTION.armIn]
+        );
+    if (show.wrist) {
+        tiles.push(
+            [MOTION.wristUp, MOTION.wristDown],
+            [MOTION.wristLeft, MOTION.wristRight],
+            [MOTION.rollLeft, MOTION.rollRight]
+        );
+    }
+    if (show.gripper) tiles.push([MOTION.openGripper, MOTION.closeGripper]);
+    if (tiles.length === 0) return null;
+    return (
+        <div
+            className={`ov-tiles ov-tiles--${props.layout ?? "rows"}`}
+            style={{ "--ov-pairs": tiles.length } as React.CSSProperties}
+            role="group"
+            aria-label="Lift, arm, wrist and gripper"
+        >
+            {tiles.map(([top, bottom]) => (
+                <div className="ov-tiles__pair" key={top.label}>
+                    {render(top, { className: "ov-tile" })}
+                    {render(bottom, { className: "ov-tile" })}
+                </div>
+            ))}
+        </div>
+    );
+};
+
+/** Stop every motion the views started. */
+export function stopAll() {
+    FunctionProvider.stopAllActions(true);
+}

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# stretch4_harness is importable only from its own venv, which runs this script.
+# pyright: reportMissingImports=false
 """Bridge between web_teleop_server and stretch4_harness, run inside the harness's venv.
 
 stretch4_harness has no server that takes a natural-language task: its agent loop is a

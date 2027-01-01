@@ -1,15 +1,16 @@
 {
     "compilerOptions": {
-        "module": "NodeNext",
-        "moduleResolution": "NodeNext",
+        "target": "ES2022",
+        "lib": ["DOM", "DOM.Iterable", "ES2022"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
         "esModuleInterop": true,
         "jsx": "react",
-        "baseUrl": ".",
         "paths": {
-            "shared/*": ["src/shared/*"],
-            "operator/*": ["src/pages/operator/*"],
-            "home/*": ["src/pages/home/*"],
-            "ai-gateway/*": ["ai-gateway/*"]
+            "shared/*": ["./src/shared/*"],
+            "operator/*": ["./src/pages/operator/*"],
+            "home/*": ["./src/pages/home/*"],
+            "ai-gateway/*": ["./ai-gateway/*"]
         }
     },
     "include": ["src/**/*"],

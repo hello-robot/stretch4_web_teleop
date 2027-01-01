@@ -1,5 +1,7 @@
 .gripper-cam-pip-wrapper {
-    --main-video-width: calc((9 * (100vh - 131px - var(--view-tabs-h, 0px))) / 16);
+    --main-video-width: calc(
+        (9 * (100vh - 131px - var(--view-tabs-h, 0px))) / 16
+    );
     --gripper-cam-pip-top: 13px;
     --gripper-cam-pip-right: 22px;
     --default-ratio: 0.35;
@@ -79,7 +81,13 @@
    shrinks with that bar so the right-aligned camera keeps its inset. */
 .pilot-mode-wrapper > .gripper-cam-pip-wrapper:not(.flying) {
     --main-video-width: calc(
-        (9 * (100vh - 131px - var(--view-tabs-h, 0px) - var(--viewport-status-offset, 0px))) / 16
+        (
+                9 *
+                    (
+                        100vh - 131px - var(--view-tabs-h, 0px) -
+                            var(--viewport-status-offset, 0px)
+                    )
+            ) / 16
     );
     margin-top: calc(10px + var(--viewport-status-offset, 0px));
 }

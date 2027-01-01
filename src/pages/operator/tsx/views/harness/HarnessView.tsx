@@ -24,19 +24,15 @@ import {
 import { StorageHandler } from "../../storage_handler/StorageHandler";
 import { LayoutDefinition } from "../../utils/component_definitions";
 import type { ClassicIntent } from "../OperatorShell";
-import { BigButton } from "../shared/BigButton";
+import { DrinkLockBanner } from "../../basic_components/DrinkLockBanner";
+import { HomingBanner } from "../../basic_components/HomingBanner";
 import { CameraStage } from "../shared/CameraStage";
 import {
-    ActionsBar,
-    ActionStatusBar,
-    BatteryChip,
-    CameraDirection,
-    ModeControl,
-    RunStopButton,
-    SpeedControl,
-    StatusChips,
-} from "../shared/controls";
-import { MotionPad } from "../shared/MotionPad";
+    CameraButton,
+    CameraStatusBars,
+    ClassicFooters,
+} from "../shared/ClassicChrome";
+import { GlassJoystick, JointTiles } from "../shared/MotionPad";
 import { useRobotActions, useRobotStatus } from "../shared/useRobotStatus";
 import { useDriveSettings, useNarrow } from "../shared/viewSettings";
 import { VoiceTeleopHost } from "../shared/VoiceTeleopHost";
@@ -56,13 +52,22 @@ export interface HarnessViewProps {
     openClassic: (intent?: ClassicIntent) => void;
 }
 
-export const HarnessView = ({ remoteStreams, layout, storageHandler, openClassic }: HarnessViewProps) => {
+export const HarnessView = ({
+    remoteStreams,
+    layout,
+    storageHandler,
+    openClassic,
+}: HarnessViewProps) => {
     const status = useRobotStatus();
     const harness = useHarness();
     const narrow = useNarrow();
-    const { speed, setSpeed, actionMode, setActionMode } = useDriveSettings(layout, storageHandler);
+    const { speed, setSpeed, actionMode, setActionMode } = useDriveSettings(
+        layout,
+        storageHandler
+    );
+    const [isCameraVeilVisible, setCameraVeil] = React.useState(false);
     const [manualOpen, setManualOpen] = React.useState(false);
-    const actions = useRobotActions(status.isCharging, status.isRunStopped);
+    const actions = useRobotActions(status.isRunStopped || isCameraVeilVisible);
     const [draft, setDraft] = React.useState("");
     const running = Boolean(harness.runningTaskId);
     const capability = harness.capability;
@@ -86,6 +91,9 @@ export const HarnessView = ({ remoteStreams, layout, storageHandler, openClassic
         if (harness.runningTaskId) stopHarnessTask();
     }, [harness.runningTaskId]);
 
+    React.useEffect(() => {
+        if (isCameraVeilVisible) FunctionProvider.stopAllActions(true);
+    }, [isCameraVeilVisible]);
     React.useEffect(() => () => FunctionProvider.stopAllActions(true), []);
 
     if (capability && !capability.available) {
@@ -94,7 +102,11 @@ export const HarnessView = ({ remoteStreams, layout, storageHandler, openClassic
                 <div className="ov-empty">
                     <h2>AI Assist is not available on this robot</h2>
                     <p>{capability.reason}</p>
-                    <button type="button" className="ov-btn" onClick={() => openClassic()}>
+                    <button
+                        type="button"
+                        className="ov-btn"
+                        onClick={() => openClassic()}
+                    >
                         Open Classic
                     </button>
                 </div>
@@ -102,129 +114,207 @@ export const HarnessView = ({ remoteStreams, layout, storageHandler, openClassic
         );
     }
 
-    return (
-        <div className={`ov-view ov-ai ${narrow ? "is-narrow" : "is-wide"} ${manualOpen ? "manual-open" : ""}`}>
-            <VoiceTeleopHost setActionMode={setActionMode} openClassic={openClassic} />
-            <header className="ov-topbar">
-                <div className="ov-topbar__status">
-                    <BatteryChip percent={status.batteryPercent} isCharging={status.isCharging} />
-                    <HarnessPill />
-                </div>
-                <div className="ov-topbar__end">
-                    <RunStopButton isRunStopped={status.isRunStopped} compact={narrow} />
-                </div>
-            </header>
-            <StatusChips status={status} />
+    const padsHidden = isCameraVeilVisible || actions.isPicking;
+    const padProps = {
+        status,
+        actionMode,
+        showLabels: true,
+        disabled: padsHidden,
+    };
 
-            <div className="ov-ai__body">
-                <div className="ov-ai__robot">
+    const chat = (
+        <section
+            className="ov-chat"
+            aria-label="Conversation with the robot's AI"
+        >
+            <header className="ov-chat__head">
+                <HarnessPill />
+            </header>
+            <Feed items={harness.feed} onSuggestion={send} />
+            <TaskStatus />
+            <form
+                className="ov-composer"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    send(draft);
+                }}
+            >
+                <label className="ov-visually-hidden" htmlFor="ov-task">
+                    Task for the robot
+                </label>
+                <textarea
+                    id="ov-task"
+                    rows={1}
+                    value={
+                        dictation.listening && dictation.interim
+                            ? dictation.interim
+                            : draft
+                    }
+                    placeholder={
+                        dictation.listening
+                            ? "Listening…"
+                            : "Tell Stretch what to do…"
+                    }
+                    onChange={(event) => setDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.shiftKey) {
+                            event.preventDefault();
+                            send(draft);
+                        }
+                    }}
+                    enterKeyHint="send"
+                />
+                <button
+                    type="button"
+                    className={`ov-mic ${dictation.listening ? "is-listening" : ""}`}
+                    aria-label={
+                        dictation.listening ? "Stop listening" : "Speak a task"
+                    }
+                    aria-pressed={dictation.listening}
+                    disabled={!dictation.supported}
+                    title={
+                        dictation.supported
+                            ? dictation.listening
+                                ? "Stop listening"
+                                : "Speak a task; it sends when you finish"
+                            : "Voice input is not supported in this browser"
+                    }
+                    onClick={() =>
+                        dictation.listening
+                            ? dictation.stop()
+                            : dictation.start()
+                    }
+                >
+                    <MicGlyph />
+                </button>
+                {running ? (
+                    <button
+                        type="button"
+                        className="ov-send ov-send--stop"
+                        onClick={stopHarnessTask}
+                    >
+                        Stop
+                    </button>
+                ) : (
+                    <button
+                        type="submit"
+                        className="ov-send"
+                        disabled={!draft.trim() || status.isRunStopped}
+                        title={
+                            status.isRunStopped
+                                ? "Release run-stop first"
+                                : "Send"
+                        }
+                    >
+                        Send
+                    </button>
+                )}
+            </form>
+            {dictation.error && (
+                <p className="ov-composer__error" role="alert">
+                    {dictation.error}
+                </p>
+            )}
+        </section>
+    );
+
+    const classes = [
+        "ov-view",
+        "ov-ai",
+        narrow ? "is-narrow" : "is-wide",
+        manualOpen ? "manual-open" : "",
+    ].join(" ");
+
+    return (
+        <div className={classes}>
+            <VoiceTeleopHost
+                setActionMode={setActionMode}
+                openClassic={openClassic}
+            />
+            <div className="ov-column">
+                <div className="ov-column__stage">
+                    <HomingBanner
+                        robotIsHomed={status.isHomed}
+                        isRunStopped={status.isRunStopped}
+                        isDrinkLocked={status.isDrinkLocked}
+                    />
+                    <DrinkLockBanner isDrinkLocked={status.isDrinkLocked} />
                     <CameraStage
-                        className="ov-ai__camera"
                         remoteStreams={remoteStreams}
                         isPicking={actions.isPicking}
                         pregraspPick={actions.pregraspPick}
-                        topLeft={<CameraDirection narrow={narrow} />}
-                        bottom={<ActionStatusBar status={actions.status} />}
+                        isVeiled={isCameraVeilVisible}
+                        buttons={
+                            <>
+                                <CameraButton
+                                    label={
+                                        manualOpen
+                                            ? "Hide manual controls"
+                                            : "Manual controls"
+                                    }
+                                    pressed={manualOpen}
+                                    onClick={() =>
+                                        setManualOpen((open) => !open)
+                                    }
+                                >
+                                    <JoystickGlyph />
+                                </CameraButton>
+                                <CameraButton
+                                    label="New chat"
+                                    onClick={resetHarnessConversation}
+                                >
+                                    <PlusGlyph />
+                                </CameraButton>
+                            </>
+                        }
+                        overlay={
+                            manualOpen && !padsHidden ? (
+                                <div
+                                    onPointerDownCapture={takeOver}
+                                    onClickCapture={takeOver}
+                                >
+                                    <GlassJoystick {...padProps} />
+                                </div>
+                            ) : undefined
+                        }
+                        bottom={
+                            <CameraStatusBars
+                                isPicking={actions.isPicking}
+                                pregraspPick={actions.pregraspPick}
+                                action={actions.status}
+                            />
+                        }
                     />
-                    <ActionsBar status={status} actions={actions} onOpenClassic={openClassic}>
-                        <BigButton
-                            label={manualOpen ? "Hide controls" : "Manual controls"}
-                            icon={<JoystickGlyph />}
-                            pressed={manualOpen}
-                            active={manualOpen}
-                            onPress={() => setManualOpen((open) => !open)}
-                        />
-                        <BigButton
-                            label="New chat"
-                            icon={<span className="ov-emoji">＋</span>}
-                            disabled={harness.feed.length === 0 && !running}
-                            onPress={resetHarnessConversation}
-                        />
-                    </ActionsBar>
-                    {manualOpen && (
-                        <div className="ov-ai__manual">
-                            <div className="ov-ai__manual-settings">
-                                <SpeedControl scale={speed} onChange={setSpeed} />
-                                <ModeControl mode={actionMode} onChange={setActionMode} />
-                            </div>
-                            <div onPointerDownCapture={takeOver} onClickCapture={takeOver}>
-                                <MotionPad status={status} actionMode={actionMode} variant="compact" />
-                            </div>
-                        </div>
-                    )}
                 </div>
-
-                <section className="ov-ai__chat" aria-label="Conversation with the robot's AI">
-                    <Feed items={harness.feed} onSuggestion={send} />
-                    <TaskStatus />
-                    <form
-                        className="ov-composer"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            send(draft);
-                        }}
+                {manualOpen && (
+                    <div
+                        className="ov-column__tiles"
+                        onPointerDownCapture={takeOver}
+                        onClickCapture={takeOver}
                     >
-                        <label className="ov-visually-hidden" htmlFor="ov-task">
-                            Task for the robot
-                        </label>
-                        <textarea
-                            id="ov-task"
-                            rows={1}
-                            value={dictation.listening && dictation.interim ? dictation.interim : draft}
-                            placeholder={dictation.listening ? "Listening…" : "Tell Stretch what to do…"}
-                            onChange={(event) => setDraft(event.target.value)}
-                            onKeyDown={(event) => {
-                                if (event.key === "Enter" && !event.shiftKey) {
-                                    event.preventDefault();
-                                    send(draft);
-                                }
-                            }}
-                            enterKeyHint="send"
-                        />
-                        <button
-                            type="button"
-                            className={`ov-mic ${dictation.listening ? "is-listening" : ""}`}
-                            aria-label={dictation.listening ? "Stop listening" : "Speak a task"}
-                            aria-pressed={dictation.listening}
-                            disabled={!dictation.supported}
-                            title={
-                                dictation.supported
-                                    ? dictation.listening
-                                        ? "Stop listening"
-                                        : "Speak a task; it sends when you finish"
-                                    : "Voice input is not supported in this browser"
-                            }
-                            onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
-                        >
-                            <MicGlyph />
-                        </button>
-                        {running ? (
-                            <button type="button" className="ov-send ov-send--stop" onClick={stopHarnessTask}>
-                                Stop
-                            </button>
-                        ) : (
-                            <button
-                                type="submit"
-                                className="ov-send"
-                                disabled={!draft.trim() || status.isRunStopped}
-                                title={status.isRunStopped ? "Release run-stop first" : "Send"}
-                            >
-                                Send
-                            </button>
-                        )}
-                    </form>
-                    {dictation.error && (
-                        <p className="ov-composer__error" role="alert">
-                            {dictation.error}
-                        </p>
-                    )}
-                </section>
+                        <JointTiles {...padProps} layout="rows" />
+                    </div>
+                )}
+                {narrow && chat}
+                <ClassicFooters
+                    status={status}
+                    speed={speed}
+                    setSpeed={setSpeed}
+                    actionMode={actionMode}
+                    setActionMode={setActionMode}
+                    isCameraVeilVisible={isCameraVeilVisible}
+                    setCameraVeil={setCameraVeil}
+                    isPicking={actions.isPicking}
+                    togglePicking={actions.togglePicking}
+                    openClassic={openClassic}
+                />
             </div>
+            {!narrow && chat}
         </div>
     );
 };
 
-/** What the harness is doing, in the top bar. */
+/** What the harness is doing, above the conversation. */
 const HarnessPill = () => {
     const { capability, phase } = useHarness();
     if (!capability) return <span className="ov-chip">AI connecting…</span>;
@@ -239,11 +329,18 @@ const HarnessPill = () => {
                 ? "AI stopping"
                 : "AI working";
     return (
-        <span className={`ov-chip ov-aipill ov-aipill--${phase}`} title={capability.model ? `Model: ${capability.model}` : undefined}>
+        <span
+            className={`ov-chip ov-aipill ov-aipill--${phase}`}
+            title={capability.model ? `Model: ${capability.model}` : undefined}
+        >
             <span className="ov-dot is-live" aria-hidden="true" />
             {label}
-            {!capability.go && <strong className="ov-aipill__dry">look only</strong>}
-            {capability.backend === "mock" && <strong className="ov-aipill__dry">simulated robot</strong>}
+            {!capability.go && (
+                <strong className="ov-aipill__dry">look only</strong>
+            )}
+            {capability.backend === "mock" && (
+                <strong className="ov-aipill__dry">simulated robot</strong>
+            )}
         </span>
     );
 };
@@ -256,18 +353,33 @@ const TaskStatus = () => {
     if (phase === "starting") text = "Starting the robot's AI…";
     if (phase === "stopping") text = "Stopping…";
     if (phase === "acting") {
-        const tool = [...feed].reverse().find((item) => item.kind === "tool" && item.status === "running");
-        text = tool && tool.kind === "tool" ? `${tool.summary}…` : `Running ${activeTool ?? "a tool"}…`;
+        const tool = [...feed]
+            .reverse()
+            .find((item) => item.kind === "tool" && item.status === "running");
+        text =
+            tool && tool.kind === "tool"
+                ? `${tool.summary}…`
+                : `Running ${activeTool ?? "a tool"}…`;
     }
     return (
-        <div className={`ov-taskstatus ov-taskstatus--${phase}`} role="status" aria-live="polite">
+        <div
+            className={`ov-taskstatus ov-taskstatus--${phase}`}
+            role="status"
+            aria-live="polite"
+        >
             <span className="ov-spinner" aria-hidden="true" />
             {text}
         </div>
     );
 };
 
-const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion: (text: string) => void }) => {
+const Feed = ({
+    items,
+    onSuggestion,
+}: {
+    items: HarnessFeedItem[];
+    onSuggestion: (text: string) => void;
+}) => {
     const end = React.useRef<HTMLDivElement>(null);
     const [zoomed, setZoomed] = React.useState<string>();
     React.useEffect(() => {
@@ -277,10 +389,17 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
     if (items.length === 0) {
         return (
             <div className="ov-feed ov-feed--empty">
-                <p>Tell Stretch what to do in plain words. It will show you each step.</p>
+                <p>
+                    Tell Stretch what to do in plain words. It will show you
+                    each step.
+                </p>
                 <div className="ov-suggestions">
                     {SUGGESTIONS.map((text) => (
-                        <button key={text} type="button" onClick={() => onSuggestion(text)}>
+                        <button
+                            key={text}
+                            type="button"
+                            onClick={() => onSuggestion(text)}
+                        >
                             {text}
                         </button>
                     ))}
@@ -290,7 +409,12 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
     }
 
     return (
-        <div className="ov-feed" role="log" aria-live="polite" aria-relevant="additions">
+        <div
+            className="ov-feed"
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+        >
             {items.map((item) => {
                 switch (item.kind) {
                     case "user":
@@ -301,22 +425,45 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
                         );
                     case "reasoning":
                         return (
-                            <div key={item.key} className="ov-msg ov-msg--thought">
+                            <div
+                                key={item.key}
+                                className="ov-msg ov-msg--thought"
+                            >
                                 {item.text}
                             </div>
                         );
                     case "tool":
                         return (
-                            <div key={item.key} className={`ov-tool ov-tool--${item.status}`}>
-                                <span className="ov-tool__mark" aria-hidden="true">
-                                    {item.status === "running" ? <span className="ov-spinner" /> : item.status === "ok" ? "✓" : "✕"}
+                            <div
+                                key={item.key}
+                                className={`ov-tool ov-tool--${item.status}`}
+                            >
+                                <span
+                                    className="ov-tool__mark"
+                                    aria-hidden="true"
+                                >
+                                    {item.status === "running" ? (
+                                        <span className="ov-spinner" />
+                                    ) : item.status === "ok" ? (
+                                        "✓"
+                                    ) : (
+                                        "✕"
+                                    )}
                                 </span>
-                                <span className="ov-tool__text">{item.summary}</span>
+                                <span className="ov-tool__text">
+                                    {item.summary}
+                                </span>
                                 {item.elapsedS !== undefined && (
-                                    <span className="ov-tool__time">{item.elapsedS.toFixed(1)} s</span>
+                                    <span className="ov-tool__time">
+                                        {item.elapsedS.toFixed(1)} s
+                                    </span>
                                 )}
                                 <span className="ov-visually-hidden">
-                                    {item.status === "running" ? "running" : item.status === "ok" ? "done" : "failed"}
+                                    {item.status === "running"
+                                        ? "running"
+                                        : item.status === "ok"
+                                          ? "done"
+                                          : "failed"}
                                 </span>
                             </div>
                         );
@@ -333,7 +480,10 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
                                         <img src={item.src} alt="" />
                                     </button>
                                 ) : null}
-                                <figcaption>Looked through the {cameraName(item.camera)} camera</figcaption>
+                                <figcaption>
+                                    Looked through the {cameraName(item.camera)}{" "}
+                                    camera
+                                </figcaption>
                             </figure>
                         );
                     case "answer":
@@ -344,13 +494,21 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
                             >
                                 {item.text}
                                 {item.costUsd !== undefined && (
-                                    <span className="ov-msg__meta">${item.costUsd.toFixed(3)}</span>
+                                    <span className="ov-msg__meta">
+                                        ${item.costUsd.toFixed(3)}
+                                    </span>
                                 )}
                             </div>
                         );
                     case "notice":
                         return (
-                            <div key={item.key} className={`ov-notice ov-notice--${item.tone}`} role={item.tone === "error" ? "alert" : undefined}>
+                            <div
+                                key={item.key}
+                                className={`ov-notice ov-notice--${item.tone}`}
+                                role={
+                                    item.tone === "error" ? "alert" : undefined
+                                }
+                            >
                                 {item.text}
                             </div>
                         );
@@ -358,8 +516,15 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
             })}
             <div ref={end} />
             {zoomed && (
-                <div className="ov-sheet-backdrop" onClick={() => setZoomed(undefined)}>
-                    <img className="ov-zoom" src={zoomed} alt="What the robot saw" />
+                <div
+                    className="ov-sheet-backdrop"
+                    onClick={() => setZoomed(undefined)}
+                >
+                    <img
+                        className="ov-zoom"
+                        src={zoomed}
+                        alt="What the robot saw"
+                    />
                 </div>
             )}
         </div>
@@ -369,13 +534,43 @@ const Feed = ({ items, onSuggestion }: { items: HarnessFeedItem[]; onSuggestion:
 const MicGlyph = () => (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
-        <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <path
+            d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+        />
+    </svg>
+);
+
+const PlusGlyph = () => (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path
+            d="M12 5v14M5 12h14"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+        />
     </svg>
 );
 
 const JoystickGlyph = () => (
-    <svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
-        <circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M12 11.5V16M5 16h14v4H5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <circle
+            cx="12"
+            cy="8"
+            r="3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+        />
+        <path
+            d="M12 11.5V16M5 16h14v4H5z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+        />
     </svg>
 );

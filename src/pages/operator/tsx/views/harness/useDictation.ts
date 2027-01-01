@@ -5,7 +5,10 @@
  */
 
 import React from "react";
-import { getVoiceStatusSnapshot, setVoiceStatus } from "../../voice/voiceStatusStore";
+import {
+    getVoiceStatusSnapshot,
+    setVoiceStatus,
+} from "../../voice/voiceStatusStore";
 
 type Recognition = {
     lang: string;
@@ -85,7 +88,11 @@ export function useDictation(onFinal: (text: string) => void): Dictation {
         r.onerror = (event: any) => {
             const code = String(event?.error ?? "error");
             if (code !== "no-speech" && code !== "aborted") {
-                setError(code === "not-allowed" ? "Microphone permission was denied." : `Voice input failed (${code}).`);
+                setError(
+                    code === "not-allowed"
+                        ? "Microphone permission was denied."
+                        : `Voice input failed (${code}).`
+                );
             }
         };
         r.onend = finish;
