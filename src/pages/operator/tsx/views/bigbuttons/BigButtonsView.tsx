@@ -168,6 +168,21 @@ export const BigButtonsView = ({
         </>
     );
 
+    const footers = (
+        <ClassicFooters
+            status={status}
+            speed={speed}
+            setSpeed={setSpeed}
+            actionMode={actionMode}
+            setActionMode={setActionMode}
+            isCameraVeilVisible={isCameraVeilVisible}
+            setCameraVeil={setCameraVeil}
+            isPicking={actions.isPicking}
+            togglePicking={actions.togglePicking}
+            openClassic={openClassic}
+        />
+    );
+
     const classes = [
         "ov-view",
         "ov-bb",
@@ -212,41 +227,36 @@ export const BigButtonsView = ({
                     />
                 </div>
                 {narrow && <div className="ov-column__tiles">{tiles}</div>}
-                <ClassicFooters
-                    status={status}
-                    speed={speed}
-                    setSpeed={setSpeed}
-                    actionMode={actionMode}
-                    setActionMode={setActionMode}
-                    isCameraVeilVisible={isCameraVeilVisible}
-                    setCameraVeil={setCameraVeil}
-                    isPicking={actions.isPicking}
-                    togglePicking={actions.togglePicking}
-                    openClassic={openClassic}
-                />
+                {narrow && footers}
             </div>
 
             {!narrow && (
                 <section className="ov-bb__controls" aria-label="Controls">
-                    {ring}
-                    {tiles}
-                    {showKeys && (
-                        <div className="ov-keys">
-                            <KeyCluster
-                                onHelp={() => setLegendOpen((open) => !open)}
-                                helpOpen={legendOpen}
-                            />
-                            <InputStatus
-                                keyboard={keyboardOn}
-                                gamepadEnabled={settings.gamepadEnabled}
-                            />
-                        </div>
-                    )}
-                    {(legendOpen || settings.controls === "keyboard") && (
-                        <div className="ov-keys ov-keys--legend">
-                            <CommandsLegend />
-                        </div>
-                    )}
+                    <div className="ov-bb__pad">
+                        {ring}
+                        {tiles}
+                        {showKeys && (
+                            <div className="ov-keys">
+                                <KeyCluster
+                                    onHelp={() =>
+                                        setLegendOpen((open) => !open)
+                                    }
+                                    helpOpen={legendOpen}
+                                />
+                                <InputStatus
+                                    keyboard={keyboardOn}
+                                    gamepadEnabled={settings.gamepadEnabled}
+                                />
+                            </div>
+                        )}
+                        {(legendOpen || settings.controls === "keyboard") && (
+                            <div className="ov-keys ov-keys--legend">
+                                <CommandsLegend />
+                            </div>
+                        )}
+                    </div>
+                    {/* On wide screens the camera takes the column's full height. */}
+                    {footers}
                 </section>
             )}
 

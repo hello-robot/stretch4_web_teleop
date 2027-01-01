@@ -89,13 +89,16 @@ export const BigButton = ({
             release();
         }
     }, [disabled, cancelDwell, release]);
+    // On unmount, release with the latest handler, so a held press never outlives the button.
+    const onReleaseRef = React.useRef(onRelease);
+    onReleaseRef.current = onRelease;
     React.useEffect(
         () => () => {
             clearTimeout(dwellTimer.current);
-            if (holding.current) onRelease?.();
+            if (holding.current) onReleaseRef.current?.();
         },
         []
-    ); // eslint-disable-line react-hooks/exhaustive-deps
+    );
 
     const press = () => {
         if (disabled) return;

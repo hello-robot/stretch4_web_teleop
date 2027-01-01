@@ -2316,3 +2316,111 @@
     background: rgba(18, 40, 55, 0.15);
     color: var(--brand-navy);
 }
+
+/* =====================================================================
+ * Big Buttons, wide: the camera fills the column's height, and the ring
+ * and tiles grow to fill the rest. The size setting sets how much of it.
+ * ===================================================================== */
+
+.ov-bb.is-wide .ov-column {
+    width: min(calc((100dvh - 44px - 20px) * 9 / 16 + 20px), 46vw);
+}
+
+.ov-bb.is-wide .ov-column__stage {
+    padding-bottom: 10px;
+}
+
+.ov-bb.is-wide .ov-bb__controls {
+    justify-content: stretch;
+    gap: 0;
+    padding: 10px 16px 0;
+    overflow: hidden;
+}
+
+.ov-bb__pad {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3cqh;
+    container-type: size;
+    overflow-y: auto;
+}
+
+.ov-bb.is-wide .ov-footers {
+    flex: none;
+    width: 100%;
+    max-width: 560px;
+    align-self: center;
+}
+
+/* Share of the pad's height each part takes, by size setting. */
+.ov-bb.is-wide.ov-size-m {
+    --ov-ring-h: 46cqh;
+    --ov-tile-h-share: 13cqh;
+}
+
+.ov-bb.is-wide.ov-size-l {
+    --ov-ring-h: 53cqh;
+    --ov-tile-h-share: 16cqh;
+}
+
+.ov-bb.is-wide.ov-size-xl {
+    --ov-ring-h: 58cqh;
+    --ov-tile-h-share: 18cqh;
+}
+
+.ov-bb.is-wide .ov-bb__pad > .ov-ring {
+    --ov-ring: min(var(--ov-ring-h), 92cqw);
+}
+
+.ov-bb.is-wide .ov-bb__pad > .ov-tiles {
+    width: min(100cqw, calc(var(--ov-tile-h-share) * 7.6));
+    grid-template-columns: repeat(var(--ov-pairs, 6), minmax(0, 1fr));
+    gap: max(8px, 1.4cqh);
+    --ov-icon: clamp(26px, 5cqh, 52px);
+    --ov-label: clamp(13px, 2.1cqh, 19px);
+}
+
+.ov-bb.is-wide .ov-bb__pad > .ov-tiles .ov-tiles__pair {
+    grid-template-rows: repeat(2, var(--ov-tile-h-share));
+}
+
+.ov-bb.is-wide .ov-bb__pad .ov-tile.ov-bigbtn {
+    border-radius: clamp(18px, 3cqh, 28px);
+    gap: max(4px, 0.8cqh);
+}
+
+/* With the keyboard panel open, leave it room. */
+.ov-bb.is-wide .ov-bb__pad:has(.ov-keys) > .ov-ring {
+    --ov-ring: min(calc(var(--ov-ring-h) * 0.72), 92cqw);
+}
+
+.ov-bb.is-wide .ov-bb__pad:has(.ov-keys) .ov-tiles__pair {
+    grid-template-rows: repeat(2, calc(var(--ov-tile-h-share) * 0.75));
+}
+
+/* Phones: a bit more camera, and taller tiles. */
+.ov-bb.is-narrow .ov-column__tiles {
+    padding-top: 8px;
+}
+
+.ov-bb.is-narrow .ov-tiles--rows .ov-tiles__pair {
+    grid-template-rows: repeat(2, clamp(56px, 8dvh, 76px));
+}
+
+.ov-bb.is-narrow .ov-column__stage {
+    padding: 8px 8px 0;
+}
+
+.ov-bb.is-narrow .ov-cam {
+    width: 100%;
+    aspect-ratio: auto;
+}
+
+.ov-bb.is-narrow .ov-cam__overlay .ov-ring {
+    --ov-ring: min(88cqw, 70cqh, 340px);
+}

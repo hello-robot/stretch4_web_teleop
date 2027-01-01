@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # stretch4_harness is an optional install, absent where the AI view is not offered.
 # pyright: reportMissingImports=false
 """Bridge between web_teleop_server and stretch4_harness, run in its own process.
@@ -156,7 +155,6 @@ class Bridge:
 
     def __init__(self, args: argparse.Namespace) -> None:
         import uvicorn
-
         from stretch4_harness.app import create_app
         from stretch4_harness.core.backend import MockRobotBackend
         from stretch4_harness.core.context import HarnessContext
@@ -188,14 +186,18 @@ class Bridge:
                 break
             time.sleep(0.05)
         if not self.server.started:
-            raise RuntimeError(f"The harness gateway did not start on port {args.port}.")
+            raise RuntimeError(
+                f"The harness gateway did not start on port {args.port}."
+            )
 
         self.runner = ClaudeCliRunner(
             gateway_url=f"http://127.0.0.1:{args.port}",
             token=self.ctx.auth.token,
             # Without its shipped skills the harness still runs: point it at a directory
             # that does not exist rather than at "skills" in the working directory.
-            skills_dir=Path(args.skills_dir) if args.skills_dir else log_root / "no_skills",
+            skills_dir=Path(args.skills_dir)
+            if args.skills_dir
+            else log_root / "no_skills",
             state_dir=log_root / "memory",
             log_dir=self.logger.run_dir,
             model=args.model or None,
@@ -245,7 +247,9 @@ class Bridge:
         result: Any = None
         failure = ""
         try:
-            result = self.runner.run(text, SYSTEM_PROMPT, go=self.args.go, on_event=on_event)
+            result = self.runner.run(
+                text, SYSTEM_PROMPT, go=self.args.go, on_event=on_event
+            )
         except Exception as err:  # noqa: BLE001 - reported to the operator
             failure = f"{type(err).__name__}: {err}"
         finally:
@@ -254,8 +258,17 @@ class Bridge:
             watcher.join(timeout=2.0)
         stopped = self._stopping
         if result is None:
-            emit("done", id=task_id, ok=False, answer="", error=failure, turns=0,
-                 tools_used=[], cost_usd=None, stopped=stopped)
+            emit(
+                "done",
+                id=task_id,
+                ok=False,
+                answer="",
+                error=failure,
+                turns=0,
+                tools_used=[],
+                cost_usd=None,
+                stopped=stopped,
+            )
             return
         emit(
             "done",
@@ -299,8 +312,9 @@ class Bridge:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--skills-dir", default="",
-                        help="the harness's shipped skills; none if empty")
+    parser.add_argument(
+        "--skills-dir", default="", help="the harness's shipped skills; none if empty"
+    )
     parser.add_argument("--log-dir", required=True)
     parser.add_argument("--port", type=int, default=8089)
     parser.add_argument("--backend", choices=["live", "mock"], default="live")
@@ -327,7 +341,9 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             op = request.get("op")
             if op == "run":
-                bridge.start(str(request.get("id") or ""), str(request.get("text") or ""))
+                bridge.start(
+                    str(request.get("id") or ""), str(request.get("text") or "")
+                )
             elif op == "stop":
                 bridge.stop()
             elif op == "reset":

@@ -247,5 +247,7 @@ def _harness_backend(value: str) -> str:
     """
     value = (value or "live").strip().lower()
     if value not in ("live", "mock"):
-        raise ValueError(f"WEB_TELEOP_HARNESS_BACKEND must be live or mock, not {value!r}.")
+        raise ValueError(
+            f"WEB_TELEOP_HARNESS_BACKEND must be live or mock, not {value!r}."
+        )
     return value

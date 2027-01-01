@@ -10,6 +10,16 @@ import {
     setVoiceStatus,
 } from "../../voice/voiceStatusStore";
 
+/** The parts of the Web Speech API's result event this hook reads. */
+interface RecognitionResultEvent {
+    resultIndex: number;
+    results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
+}
+
+interface RecognitionErrorEvent {
+    error?: string;
+}
+
 type Recognition = {
     lang: string;
     continuous: boolean;
@@ -17,13 +27,19 @@ type Recognition = {
     start: () => void;
     stop: () => void;
     abort: () => void;
-    onresult: ((event: any) => void) | null;
-    onerror: ((event: any) => void) | null;
+    onresult: ((event: RecognitionResultEvent) => void) | null;
+    onerror: ((event: RecognitionErrorEvent) => void) | null;
     onend: (() => void) | null;
 };
 
-function recognitionClass(): (new () => Recognition) | undefined {
-    const w = window as any;
+type RecognitionConstructor = new () => Recognition;
+
+function recognitionClass(): RecognitionConstructor | undefined {
+    // Not in TypeScript's DOM types yet; Safari and Chrome prefix it.
+    const w = window as Window & {
+        SpeechRecognition?: RecognitionConstructor;
+        webkitSpeechRecognition?: RecognitionConstructor;
+    };
     return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
@@ -72,7 +88,7 @@ export function useDictation(onFinal: (text: string) => void): Dictation {
         r.lang = navigator.language || "en-US";
         r.continuous = false;
         r.interimResults = true;
-        r.onresult = (event: any) => {
+        r.onresult = (event) => {
             let heard = "";
             for (let i = event.resultIndex; i < event.results.length; i++) {
                 const result = event.results[i];
@@ -85,7 +101,7 @@ export function useDictation(onFinal: (text: string) => void): Dictation {
             }
             setInterim(heard);
         };
-        r.onerror = (event: any) => {
+        r.onerror = (event) => {
             const code = String(event?.error ?? "error");
             if (code !== "no-speech" && code !== "aborted") {
                 setError(

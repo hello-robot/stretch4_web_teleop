@@ -132,14 +132,18 @@ def detect_harness(
         spec = None
     if spec is None:
         return HarnessAvailability(
-            False, f"The {HARNESS_MODULE} Python module is not installed for {sys.executable}"
+            False,
+            f"The {HARNESS_MODULE} Python module is not installed for {sys.executable}",
         )
     claude_bin = find_claude(which)
     if claude_bin is None:
         return HarnessAvailability(
-            False, "The claude CLI, which the harness runs its model with, is not installed"
+            False,
+            "The claude CLI, which the harness runs its model with, is not installed",
         )
-    return HarnessAvailability(True, "", Path(sys.executable), claude_bin, find_skills(spec))
+    return HarnessAvailability(
+        True, "", Path(sys.executable), claude_bin, find_skills(spec)
+    )
 
 
 def bridge_command(
@@ -190,8 +194,19 @@ def operator_event(event: dict) -> dict | None:
     if name not in BRIDGE_EVENTS or name == "image":
         return None
     message: dict[str, Any] = {"type": "harnessEvent", "event": name}
-    for key in ("id", "turn", "tool", "elapsed_s", "is_error", "ok", "turns", "stopped",
-                "go", "backend", "model"):
+    for key in (
+        "id",
+        "turn",
+        "tool",
+        "elapsed_s",
+        "is_error",
+        "ok",
+        "turns",
+        "stopped",
+        "go",
+        "backend",
+        "model",
+    ):
         if key in event:
             message[key] = event[key]
     if "text" in event:
@@ -231,7 +246,9 @@ def jpeg_thumbnail(path: Path) -> bytes | None:
     scale = min(1.0, THUMBNAIL_MAX_DIM / max(height, width))
     if scale < 1.0:
         image = cv2.resize(
-            image, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA
+            image,
+            (int(width * scale), int(height * scale)),
+            interpolation=cv2.INTER_AREA,
         )
     for quality in (72, 60, 45, 30):
         ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, quality])
@@ -322,7 +339,9 @@ class HarnessManager:
         if kind == "getHarnessCapability":
             self._emit(self.capability())
         elif kind == "harnessRun":
-            self._run(str(message.get("id") or ""), clip(message.get("text"), MAX_TEXT_CHARS))
+            self._run(
+                str(message.get("id") or ""), clip(message.get("text"), MAX_TEXT_CHARS)
+            )
         elif kind == "harnessStop":
             self.stop()
         elif kind == "harnessReset":
@@ -348,8 +367,15 @@ class HarnessManager:
         if self._proc is None:
             self._pending = [r for r in self._pending if r.get("op") != "run"]
             if self._running_id is not None:
-                self._emit_event("done", id=self._running_id, ok=False, answer="",
-                                 error="Stopped.", turns=0, stopped=True)
+                self._emit_event(
+                    "done",
+                    id=self._running_id,
+                    ok=False,
+                    answer="",
+                    error="Stopped.",
+                    turns=0,
+                    stopped=True,
+                )
                 self._running_id = None
             return
         self._send({"op": "stop"})
@@ -459,7 +485,9 @@ class HarnessManager:
                 self._write(request)
         elif name == "done" and event.get("id") == self._running_id:
             self._running_id = None
-        elif name == "error" and event.get("id") and event.get("id") == self._running_id:
+        elif (
+            name == "error" and event.get("id") and event.get("id") == self._running_id
+        ):
             self._running_id = None
         if name == "image":
             await self._relay_image(event)
@@ -472,7 +500,9 @@ class HarnessManager:
 
     async def _relay_image(self, event: dict) -> None:
         path = Path(str(event.get("path") or ""))
-        jpeg = await asyncio.get_running_loop().run_in_executor(None, jpeg_thumbnail, path)
+        jpeg = await asyncio.get_running_loop().run_in_executor(
+            None, jpeg_thumbnail, path
+        )
         message: dict[str, Any] = {
             "type": "harnessEvent",
             "event": "image",

@@ -329,10 +329,10 @@ interface PadProps {
 
 function useRender(props: PadProps) {
     const mixer = useMixerSnapshot();
-    return (
+    return function renderMotionButton(
         spec: MotionSpec,
         extra: { className?: string; style?: React.CSSProperties } = {}
-    ) => {
+    ) {
         const reason = props.disabled
             ? "Unavailable right now"
             : disabledReason(spec, props.status);

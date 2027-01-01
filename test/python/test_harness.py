@@ -89,7 +89,9 @@ def test_detect_needs_the_claude_cli(tmp_path, monkeypatch):
     reason = detect_harness(which=lambda _: None, find_spec=module_at(origin)).reason
     assert "claude CLI" in reason
 
-    found = detect_harness(which=lambda _: "/opt/bin/claude", find_spec=module_at(origin))
+    found = detect_harness(
+        which=lambda _: "/opt/bin/claude", find_spec=module_at(origin)
+    )
     assert found.available
     assert found.claude_bin == "/opt/bin/claude"
 
@@ -233,7 +235,8 @@ async def wait_for(predicate, timeout=10.0):
 
 def events(emitted, name=None):
     return [
-        m for m in emitted
+        m
+        for m in emitted
         if m["type"] == "harnessEvent" and (name is None or m["event"] == name)
     ]
 
@@ -253,7 +256,13 @@ def test_manager_runs_a_task_and_relays_its_events(tmp_path, monkeypatch):
         await wait_for(lambda: events(emitted, "done"))
 
         assert [m["event"] for m in events(emitted)] == [
-            "ready", "started", "reasoning", "tool_call", "tool_result", "image", "done",
+            "ready",
+            "started",
+            "reasoning",
+            "tool_call",
+            "tool_result",
+            "image",
+            "done",
         ]
         assert events(emitted, "tool_call")[0]["args"] == {"metres": 0.3}
         image = events(emitted, "image")[0]
@@ -343,7 +352,9 @@ def test_a_crashed_bridge_is_reported_and_restarted(tmp_path, monkeypatch):
     async def scenario():
         manager = fake_manager(tmp_path, monkeypatch, emitted, started)
         monkeypatch.setattr(
-            harness_module, "bridge_command", lambda *a, **k: [sys.executable, str(crash)]
+            harness_module,
+            "bridge_command",
+            lambda *a, **k: [sys.executable, str(crash)],
         )
         manager.handle({"type": "harnessRun", "id": "t1", "text": "hello"})
         await wait_for(lambda: events(emitted, "error"))
@@ -392,7 +403,9 @@ def read_until(proc, name, timeout=60.0):
     while time.monotonic() < deadline:
         line = proc.stdout.readline()
         if not line:
-            raise AssertionError(f"bridge exited; saw {seen}; stderr: {proc.stderr.read()}")
+            raise AssertionError(
+                f"bridge exited; saw {seen}; stderr: {proc.stderr.read()}"
+            )
         event = json.loads(line)
         seen.append(event)
         if event["event"] == name:
@@ -401,7 +414,8 @@ def read_until(proc, name, timeout=60.0):
 
 
 @pytest.mark.skipif(
-    not HAS_HARNESS, reason="needs the stretch4_harness module installed for this Python"
+    not HAS_HARNESS,
+    reason="needs the stretch4_harness module installed for this Python",
 )
 def test_bridge_against_the_real_harness(tmp_path):
     bin_dir = tmp_path / "bin"
@@ -414,9 +428,12 @@ def test_bridge_against_the_real_harness(tmp_path):
         [
             sys.executable,
             str(BRIDGE_SCRIPT),
-            "--log-dir", str(tmp_path / "logs"),
-            "--port", "18089",
-            "--backend", "mock",
+            "--log-dir",
+            str(tmp_path / "logs"),
+            "--port",
+            "18089",
+            "--backend",
+            "mock",
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
