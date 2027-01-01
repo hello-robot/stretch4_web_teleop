@@ -83,6 +83,9 @@ MESSAGES_CHANNEL = "messages"
 MAX_TELEMETRY_BUFFER = 256 * 1024
 """Telemetry beyond this many unsent bytes is dropped rather than queued: it is
 superseded by the next message anyway."""
+MAX_BULK_TELEMETRY_BUFFER = 128 * 1024
+"""Bulk telemetry, like the 3D view's clouds, is dropped sooner, so it never leaves
+joint states without room."""
 
 
 class MediaPeer:
@@ -168,8 +171,13 @@ class MediaPeer:
             if set_paused is not None:
                 set_paused(name in paused)
 
-    def send_telemetry(self, text: str) -> bool:
+    def send_telemetry(self, text: str, bulk: bool = False) -> bool:
         """Send on the lossy channel.
+
+        Args:
+            text: The message.
+            bulk: Large and frequent, like a cloud part: dropped at a lower
+                MAX_BULK_TELEMETRY_BUFFER.
 
         Returns:
             False when the channel is not open yet, so the caller can fall back to the
@@ -178,7 +186,8 @@ class MediaPeer:
         channel = self.telemetry
         if channel is None or channel.readyState != "open":
             return False
-        if channel.bufferedAmount > MAX_TELEMETRY_BUFFER:
+        limit = MAX_BULK_TELEMETRY_BUFFER if bulk else MAX_TELEMETRY_BUFFER
+        if channel.bufferedAmount > limit:
             return True
         try:
             channel.send(text)

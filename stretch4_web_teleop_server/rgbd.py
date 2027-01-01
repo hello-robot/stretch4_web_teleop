@@ -54,6 +54,11 @@ MAX_RANGE_M = 8.0
 PERIOD_S = 1.0
 """Shortest time between two clouds of one camera. With PARTS full parts from both
 cameras this is about 0.5 MB/s."""
+SEND_INTERVAL_S = 0.9 * PERIOD_S / (PARTS * len(CAMERAS))
+"""Time between two messages. A camera's whole cloud is about 240 KB; sent at once,
+both cameras' would overflow the telemetry channel's buffer and the second camera's
+would be dropped every time. Paced and taking turns, the parts of both cameras go out
+within PERIOD_S, and on a slow link drops fall evenly on both."""
 RETRY_S = 2.0
 RELEASE_DELAY_S = 0.5
 """After the streams close, time for their lease to reach the sensor server before
@@ -380,29 +385,38 @@ class RgbdStreamer:
             logger.debug("Could not release the sensors: %s", err)
 
     def _pump(self, streams: dict[str, Any]) -> None:
-        """Send each camera's cloud once per PERIOD_S, reading it only when one is due.
+        """Send each camera's cloud once per PERIOD_S, a part at a time, taking turns.
 
-        Every frame read is decoded here (image, points, depth), and reading keeps the
-        sensor server computing clouds, so between clouds the streams are left alone.
+        A camera is read only when its next cloud is due: every frame read is decoded
+        here (image, points, depth), and reading keeps the sensor server computing
+        clouds, so between clouds the streams are left alone. A new cloud replaces
+        what is left unsent of the camera's last one.
         """
-        last_sent = {camera: float("-inf") for camera in streams}
+        last_read = {camera: float("-inf") for camera in streams}
+        unsent: dict[str, list[dict]] = {camera: [] for camera in streams}
+        turns = list(streams)
+        next_send = 0.0
         while not self._halt.is_set():
             now = time.monotonic()
-            due = [c for c in streams if now - last_sent[c] >= PERIOD_S]
-            if not due:
-                wait = min(PERIOD_S - (now - last) for last in last_sent.values())
-                self._halt.wait(max(wait, 0.0))
-                continue
-            for camera in due:
-                frame = streams[camera].poll()
+            for camera, stream in streams.items():
+                if now - last_read[camera] < PERIOD_S:
+                    continue
+                frame = stream.poll()
                 if frame is None:
                     continue
                 messages = cloud_messages(camera, frame.data)
                 if messages:
-                    last_sent[camera] = time.monotonic()
-                for message in messages:
-                    self._emit(message, True)
-            # Waiting for a due camera's frame.
+                    last_read[camera] = now
+                    unsent[camera] = messages
+            # Reading a frame takes a while; pace from now, not the loop's start.
+            if time.monotonic() >= next_send:
+                for _ in turns:
+                    camera = turns.pop(0)
+                    turns.append(camera)
+                    if unsent[camera]:
+                        self._emit(unsent[camera].pop(0), True)
+                        next_send = time.monotonic() + SEND_INTERVAL_S
+                        break
             self._halt.wait(0.02)
 
 

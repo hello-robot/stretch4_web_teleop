@@ -234,6 +234,28 @@ def test_streamer_sends_both_cameras_lossy_and_throttled(monkeypatch):
     assert client.stopped and all(stream.closed for stream in client.streams)
 
 
+def test_streamer_paces_parts_taking_turns_between_cameras(monkeypatch):
+    # Both clouds at once would overflow the telemetry buffer and drop the second.
+    monkeypatch.setattr(rgbd, "PERIOD_S", 0.5)
+    monkeypatch.setattr(rgbd, "SEND_INTERVAL_S", 0.04)
+    sent = []
+    streamer = RgbdStreamer(
+        lambda m, lossy: sent.append((time.monotonic(), m["camera"], m["part"])),
+        open_client=FakeClient,
+        release_sensors=lambda: None,
+    )
+    streamer.start()
+    wait_for(lambda: len(sent) >= 10)
+    streamer.stop()
+    wait_for(lambda: not streamer.running)
+
+    first = sent[:10]
+    assert [camera for _, camera, _ in first] == ["left", "right"] * 5
+    assert [part for _, _, part in first] == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
+    gaps = [b[0] - a[0] for a, b in zip(first, first[1:])]
+    assert min(gaps) >= 0.03
+
+
 def test_streamer_releases_the_sensors_when_the_last_view_closes(monkeypatch):
     monkeypatch.setattr(rgbd, "RELEASE_DELAY_S", 0.05)
     released = []

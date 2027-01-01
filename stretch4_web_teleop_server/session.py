@@ -66,6 +66,8 @@ OPERATOR_TIMEOUT_S = 6.0
 stops, and waits for them to ask for a new one. The session itself ends when a LAN
 operator's websocket closes or a cloud operator's seat is released."""
 LOSSY_TYPES = frozenset({"validJointState", "odom", "amclPose"})
+BULK_TYPES = frozenset({"rgbdCloud"})
+"""Lossy messages that are large: dropped before they crowd out the others."""
 
 
 # ------------------------------------------------------------------ serialisation
@@ -233,7 +235,10 @@ class TeleopServer:
             # Nobody to tell. The operator asks for the state it needs on connecting.
             return
         if lossy and isinstance(message, dict):
-            if session.peer is not None and session.peer.send_telemetry(dumps(message)):
+            bulk = message.get("type") in BULK_TYPES
+            if session.peer is not None and session.peer.send_telemetry(
+                dumps(message), bulk=bulk
+            ):
                 return
             key = message.get("type", "")
             if "camera" in message:
