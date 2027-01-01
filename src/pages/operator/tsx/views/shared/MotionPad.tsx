@@ -73,7 +73,26 @@ interface DiagonalSpec {
 
 type MotionSpec = ButtonSpec | DiagonalSpec;
 
-const img = (src: string) => <img src={src} alt="" draggable={false} />;
+/**
+ * An icon, moved so its drawing sits in the middle of the button.
+ *
+ * Args:
+ *     src: The icon.
+ *     dx, dy: How far its drawing is off-centre within the file, as a fraction of its
+ *         size (measured from the painted pixels); the icon is shifted back by as much.
+ */
+const img = (src: string, dx = 0, dy = 0) => (
+    <img
+        src={src}
+        alt=""
+        draggable={false}
+        style={
+            dx || dy
+                ? { transform: `translate(${-dx * 100}%, ${-dy * 100}%)` }
+                : undefined
+        }
+    />
+);
 const arrow = (deg: number) => (
     <svg
         viewBox="0 0 24 24"
@@ -125,8 +144,16 @@ const diagonal = (
 });
 
 export const MOTION = {
-    turnLeft: single(B.BaseRotateLeft, "Turn left", img(rotateLeftIcon)),
-    turnRight: single(B.BaseRotateRight, "Turn right", img(rotateRightIcon)),
+    turnLeft: single(
+        B.BaseRotateLeft,
+        "Turn left",
+        img(rotateLeftIcon, -0.021, -0.012)
+    ),
+    turnRight: single(
+        B.BaseRotateRight,
+        "Turn right",
+        img(rotateRightIcon, -0.037, -0.012)
+    ),
     forward: single(B.OmniForward, "Forward", arrow(0)),
     back: single(B.OmniBackward, "Back", arrow(180)),
     left: single(B.StrafeLeft, "Left", arrow(-90)),
@@ -139,13 +166,33 @@ export const MOTION = {
     liftDown: single(B.ArmLower, "Lift down", img(armDownIcon)),
     armOut: single(B.ArmExtend, "Arm out", img(armExtendIcon)),
     armIn: single(B.ArmRetract, "Arm in", img(armRetractIcon)),
-    wristLeft: single(B.WristRotateIn, "Wrist left", img(wristYawLeftIcon)),
-    wristRight: single(B.WristRotateOut, "Wrist right", img(wristYawRightIcon)),
-    wristUp: single(B.WristPitchUp, "Wrist up", img(wristPitchUpIcon)),
-    wristDown: single(B.WristPitchDown, "Wrist down", img(wristPitchDownIcon)),
+    wristLeft: single(
+        B.WristRotateIn,
+        "Wrist left",
+        img(wristYawLeftIcon, -0.061, 0)
+    ),
+    wristRight: single(
+        B.WristRotateOut,
+        "Wrist right",
+        img(wristYawRightIcon, 0.031, 0)
+    ),
+    wristUp: single(
+        B.WristPitchUp,
+        "Wrist up",
+        img(wristPitchUpIcon, 0.045, -0.127)
+    ),
+    wristDown: single(
+        B.WristPitchDown,
+        "Wrist down",
+        img(wristPitchDownIcon, 0.061, 0.119)
+    ),
     rollLeft: single(B.WristRollLeft, "Roll left", img(wristRollLeftIcon)),
     rollRight: single(B.WristRollRight, "Roll right", img(wristRollRightIcon)),
-    openGripper: single(B.GripperOpen, "Open gripper", img(gripperOpenIcon)),
+    openGripper: single(
+        B.GripperOpen,
+        "Open gripper",
+        img(gripperOpenIcon, 0, -0.016)
+    ),
     closeGripper: single(
         B.GripperClose,
         "Close gripper",
@@ -405,7 +452,7 @@ export const GlassJoystick = (props: PadProps & { className?: string }) => {
     const chevron = (
         <svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
             <path
-                d="M6 14.5 12 8.5l6 6"
+                d="M6 15 12 9l6 6"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.8"

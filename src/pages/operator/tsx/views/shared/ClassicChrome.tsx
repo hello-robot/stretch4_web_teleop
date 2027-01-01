@@ -11,7 +11,7 @@
  */
 
 import React from "react";
-import { ActionState } from "shared/util";
+import { ActionState, RemoteStream } from "shared/util";
 import {
     PlaybackStatusbar,
     StatusbarType,
@@ -23,6 +23,8 @@ import FooterPilotMode from "../../layout_components/FooterPilotMode";
 import { PregraspPick } from "../../react_hooks/usePregraspPick";
 import { useExclusiveModal } from "../../react_hooks/useExclusiveModal";
 import { ButtonCancelPlayback } from "../../static_components/ButtonCancelPlayback";
+import FlyingGripperPad from "../../static_components/FlyingGripperPad";
+import type { SharedState } from "../../layout_components/CustomizableComponent";
 import {
     ActionModeType,
     CameraViewId,
@@ -214,3 +216,60 @@ export const CubeGlyph = () => (
         />
     </svg>
 );
+
+/**
+ * Flying Gripper as Classic runs it: entering or leaving stops all motion, and
+ * DrinkLock both blocks it and ends it.
+ */
+export function useFlyingGripper(isDrinkLocked: boolean) {
+    const [isFlying, setFlyingState] = React.useState(false);
+    const setFlying = React.useCallback((next: boolean) => {
+        // Never carry an in-flight press across a pad swap.
+        FunctionProvider.stopAllActions(true);
+        setFlyingState(next);
+    }, []);
+    React.useEffect(() => {
+        if (isDrinkLocked && isFlying) setFlying(false);
+    }, [isDrinkLocked, isFlying, setFlying]);
+    return {
+        isFlying,
+        enter: React.useCallback(() => setFlying(true), [setFlying]),
+        exit: React.useCallback(() => setFlying(false), [setFlying]),
+    };
+}
+
+/**
+ * Classic's flying gripper pad, sized to fill its container the way Classic sizes it
+ * to the camera.
+ */
+export const FlyingPad = ({
+    status,
+    remoteStreams,
+    onClose,
+    variant = "camera",
+}: {
+    status: RobotStatus;
+    remoteStreams: Map<string, RemoteStream>;
+    onClose: () => void;
+    /** camera: over a camera view. panel: in a controls area of its own. */
+    variant?: "camera" | "panel";
+}) => {
+    const sharedState: SharedState = {
+        customizing: false,
+        onSelect: () => undefined,
+        remoteStreams,
+        buttonStateMap: status.buttonStateMap,
+        toolMetadata: status.toolMetadata,
+        robotIsHomed: status.isHomed,
+        isRunStopped: status.isRunStopped,
+        isDrinkLocked: status.isDrinkLocked,
+        // The pad does not play back recordings; Classic's movement recorder does.
+        idxFixedRecordingPlaying: -1,
+        idxFixedRecordingPlayingSet: () => undefined,
+    };
+    return (
+        <div className={`ov-flypad ov-flypad--${variant}`}>
+            <FlyingGripperPad onClose={onClose} sharedState={sharedState} />
+        </div>
+    );
+};

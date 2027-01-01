@@ -2987,3 +2987,167 @@
 .ov-ai .ov-cam__overlay .ov-ring {
     --ov-ring: min(64cqw, 44cqh, 260px);
 }
+
+/* =====================================================================
+ * Classic's buttons beside the picture-in-pictures: expand, Flying Gripper.
+ * ===================================================================== */
+
+.ov-cam__pipdock {
+    position: absolute;
+    z-index: 3;
+    top: 14px;
+    right: 14px;
+    width: 44%;
+    max-width: 300px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.ov-cam__pipdock .ov-cam__pips {
+    position: static;
+    flex: 1;
+    width: auto;
+    max-width: none;
+}
+
+.ov-cam__pipbtns {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ov-cam__pipbtns .ov-cambtn img {
+    width: 20px;
+    height: 20px;
+    filter: brightness(0) invert(1);
+}
+
+.ov-cam__pipbtns .ov-cambtn[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.ov-cam.insets-large .ov-cam__pipdock {
+    width: 64%;
+    max-width: 440px;
+}
+
+.ov-ai.is-narrow .ov-cam__pipdock {
+    width: 42%;
+    top: 12px;
+    right: 12px;
+}
+
+.ov-ai.is-narrow .ov-cam.insets-large .ov-cam__pipdock {
+    width: 62%;
+}
+
+/* =====================================================================
+ * Classic's flying gripper pad: it lays itself out over a scene area of
+ * --scene-area-width by --scene-area-height, so give it the container's.
+ * ===================================================================== */
+
+.ov-cam__overlay:has(.ov-flypad),
+.ov-cam__overlay:has(.ov-takeover) {
+    inset: 0;
+    bottom: 0;
+    top: 0;
+}
+
+.ov-takeover {
+    position: absolute;
+    inset: 0;
+}
+
+.ov-flypad {
+    position: absolute;
+    inset: 0;
+    container-type: size;
+    pointer-events: none;
+}
+
+.ov-flypad .fgpad {
+    --scene-area-width: min(100cqw, calc(100cqh * 9 / 16));
+    --scene-area-height: 100cqh;
+    --w: var(--scene-area-width);
+    height: 100cqh;
+}
+
+.ov-flypad .fgpad button {
+    pointer-events: auto;
+}
+
+/* In a controls area of its own (Big Buttons, wide): as large as it fits. */
+.ov-bb__pad > .ov-flypad--panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+}
+
+.ov-flypad--panel .fgpad {
+    --scene-area-width: min(100cqw, calc(100cqh * 0.75));
+}
+
+/* =====================================================================
+ * AI Assist chat: nearly clear, no blur, so the views show through.
+ * ===================================================================== */
+
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.12);
+    --ov-float-blur: none;
+}
+
+.ov-ai .ov-chat {
+    background: var(--ov-float);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
+}
+
+.ov-ai .ov-chat__head,
+.ov-ai .ov-taskstatus {
+    box-shadow: none;
+}
+
+.ov-ai .ov-chat,
+.ov-ai .ov-chat * {
+    text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.85),
+        0 0 10px rgba(0, 0, 0, 0.5);
+}
+
+.ov-ai .ov-msg--user,
+.ov-ai .ov-msg--user *,
+.ov-ai .ov-send,
+.ov-ai .ov-send * {
+    text-shadow: none;
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.22);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.16);
+}
+
+.ov-ai .ov-msg--user {
+    background: rgba(3, 3, 171, 0.75);
+}
+
+.ov-ai__tiles {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(12, 28, 39, 0.12);
+}
+
+/* The turn halves' keys sit above their taller icon-and-name block. */
+.ov-ring__turn .ov-bigbtn__key {
+    transform: translate(-50%, calc(-50% - var(--ov-ring) * 0.13));
+}

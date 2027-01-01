@@ -34,14 +34,20 @@ const HOME_DIRECTION = new THREE.Vector3(-1.0, 0.62, 0.55).normalize();
 /** Height of scene to fit in view: the robot is about 1.6 m tall. */
 const FIT_HEIGHT_M = 2.8;
 const FOV_DEG = 45;
+/** Cloud points drawn as squares this wide, in metres. */
+const POINT_SIZE_M = 0.025;
 
 /**
  * Put the camera where the whole robot fits the view, at any aspect ratio.
  */
-function fitCamera(camera: THREE.PerspectiveCamera, target: THREE.Vector3) {
+function fitCamera(
+    camera: THREE.PerspectiveCamera,
+    target: THREE.Vector3,
+    visibleAspect: number = camera.aspect
+) {
     const halfFov = THREE.MathUtils.degToRad(FOV_DEG / 2);
     // Narrow views fit width instead of height, so the robot does not get cut off.
-    const fit = FIT_HEIGHT_M / Math.min(1, camera.aspect);
+    const fit = FIT_HEIGHT_M / Math.min(1, visibleAspect);
     const distance = fit / 2 / Math.tan(halfFov);
     camera.position.copy(target).addScaledVector(HOME_DIRECTION, distance);
     camera.lookAt(target);
@@ -173,7 +179,7 @@ const RgbdView = ({
     }>();
     const [failed, setFailed] = React.useState(false);
     const interactiveAtStart = React.useRef(interactive);
-    const pointSize = React.useRef(2.5);
+    const refitRef = React.useRef<() => void>();
     const insetRightRef = React.useRef(insetRight);
     insetRightRef.current = insetRight;
     const resizeRef = React.useRef<() => void>();
@@ -240,7 +246,9 @@ const RgbdView = ({
             const { width, height } = element.getBoundingClientRect();
             if (!width || !height) return;
             renderer.setSize(width, height, false);
-            // Center the projection in the part no floating panel covers.
+            // Center the projection in the part no floating panel covers. With a view
+            // offset, three.js wants the aspect of the whole virtual frame; using the
+            // visible part's aspect instead stretches everything sideways.
             const inset = Math.min(insetRightRef.current, width * 0.6);
             if (inset > 0) {
                 camera.setViewOffset(
@@ -254,23 +262,20 @@ const RgbdView = ({
             } else {
                 camera.clearViewOffset();
             }
-            camera.aspect = (width - inset) / height;
+            camera.aspect = (width + inset) / height;
             camera.updateProjectionMatrix();
             if (!moved) {
-                fitCamera(camera, controls.target);
+                fitCamera(camera, controls.target, (width - inset) / height);
                 controls.update();
             }
-            // Smaller points in small views, so the cloud reads as a surface.
-            const size = Math.max(1.5, Math.min(3, height / 260));
-            clouds.children.forEach((points) => {
-                (
-                    (points as THREE.Points).material as THREE.PointsMaterial
-                ).size = size;
-            });
-            pointSize.current = size;
             render();
         };
         resizeRef.current = resize;
+        refitRef.current = () => {
+            moved = false;
+            controls.target.copy(HOME_TARGET);
+            resize();
+        };
         const observer = new ResizeObserver(resize);
         observer.observe(element);
         resize();
@@ -314,8 +319,10 @@ const RgbdView = ({
                 points = new THREE.Points(
                     new THREE.BufferGeometry(),
                     new THREE.PointsMaterial({
-                        size: pointSize.current,
-                        sizeAttenuation: false,
+                        // World-sized splats that scale with distance, so the
+                        // lidar's sparse returns read as surfaces, not dots.
+                        size: POINT_SIZE_M,
+                        sizeAttenuation: true,
                         vertexColors: true,
                     })
                 );
@@ -381,13 +388,7 @@ const RgbdView = ({
                     className="ov-3d__home"
                     aria-label="Reset 3D view"
                     title="Reset the 3D view"
-                    onClick={() => {
-                        const current = engine.current;
-                        if (!current) return;
-                        current.controls.target.copy(HOME_TARGET);
-                        fitCamera(current.camera, HOME_TARGET);
-                        current.controls.update();
-                    }}
+                    onClick={() => refitRef.current?.()}
                 >
                     <svg
                         viewBox="0 0 24 24"

@@ -33,6 +33,8 @@ import {
     CameraStatusBars,
     ClassicFooters,
     CubeGlyph,
+    FlyingPad,
+    useFlyingGripper,
 } from "../shared/ClassicChrome";
 import { GlassJoystick, JointTiles } from "../shared/MotionPad";
 import { useRobotActions, useRobotStatus } from "../shared/useRobotStatus";
@@ -140,6 +142,7 @@ export const HarnessView = ({
     const [chatOpen, setChatOpen] = React.useState(true);
     const settings = useViewSettings();
     const actions = useRobotActions(status.isRunStopped || isCameraVeilVisible);
+    const flying = useFlyingGripper(status.isDrinkLocked);
     const [draft, setDraft] = React.useState("");
     const running = Boolean(harness.runningTaskId);
     const capability = harness.capability;
@@ -336,7 +339,7 @@ export const HarnessView = ({
         </div>
     );
 
-    const tiles = manualOpen && (
+    const tiles = manualOpen && !flying.isFlying && (
         <div
             className="ov-ai__tiles"
             onPointerDownCapture={takeOver}
@@ -377,6 +380,9 @@ export const HarnessView = ({
                     isVeiled={isCameraVeilVisible}
                     show3D={settings.show3D}
                     excludeInsets={narrow ? [] : [panelView]}
+                    isFlyingGripper={flying.isFlying}
+                    onEnterFlyingGripper={flying.enter}
+                    flyingGripperBlocked={status.isDrinkLocked}
                     buttons={
                         <>
                             <CameraButton
@@ -414,7 +420,19 @@ export const HarnessView = ({
                         </>
                     }
                     overlay={
-                        manualOpen && !padsHidden ? (
+                        flying.isFlying && !padsHidden ? (
+                            <div
+                                className="ov-takeover"
+                                onPointerDownCapture={takeOver}
+                                onClickCapture={takeOver}
+                            >
+                                <FlyingPad
+                                    status={status}
+                                    remoteStreams={remoteStreams}
+                                    onClose={flying.exit}
+                                />
+                            </div>
+                        ) : manualOpen && !padsHidden ? (
                             <div
                                 onPointerDownCapture={takeOver}
                                 onClickCapture={takeOver}

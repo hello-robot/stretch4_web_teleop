@@ -42,11 +42,15 @@ CAMERAS = ("left", "right")
 MAX_POINTS = 4000
 """Points per camera per message. 4000 points is about 48 KB of JSON: one data
 channel message, which browsers only promise up to 64 KiB."""
-PARTS = 3
-"""Messages per camera per cloud."""
+PARTS = 5
+"""Messages per camera per cloud: up to PARTS * MAX_POINTS points."""
+VOXEL_M = 0.015
+"""The cloud is thinned to one point per cube this wide, so it stays evenly dense
+rather than losing whole rows of the camera image."""
 MAX_RANGE_M = 8.0
-PERIOD_S = 0.5
-"""Shortest time between two clouds of one camera."""
+PERIOD_S = 1.0
+"""Shortest time between two clouds of one camera. With PARTS full parts from both
+cameras this is about 0.5 MB/s."""
 RETRY_S = 2.0
 MM_LIMIT = 32767
 
@@ -89,6 +93,31 @@ def pack_cloud(
     )
 
 
+def voxel_thin(
+    points: np.ndarray, colors: np.ndarray, size: float = VOXEL_M
+) -> tuple[np.ndarray, np.ndarray]:
+    """Keep one point per cube of the given size, in the cloud's original order.
+
+    Args:
+        points: (N, 3) metres.
+        colors: (N, 3), one per point.
+        size: Cube width, metres.
+    """
+    n = min(len(points), len(colors))
+    points, colors = points[:n], colors[:n]
+    finite = np.isfinite(points).all(axis=1)
+    points, colors = points[finite], colors[finite]
+    if len(points) == 0:
+        return points, colors
+    cells = np.floor(points / size).astype(np.int64)
+    # Pack the three cell indices into one key: 21 bits each covers +-15 km at 1.5 cm.
+    cells -= cells.min(axis=0)
+    keys = (cells[:, 0] << 42) | (cells[:, 1] << 21) | cells[:, 2]
+    _, first = np.unique(keys, return_index=True)
+    first.sort()
+    return points[first], colors[first]
+
+
 def cloud_messages(camera: str, frame: Any, parts: int = PARTS) -> list[dict]:
     """The rgbdCloud messages for an RGBDFrame; none if it has no base-frame cloud.
 
@@ -102,6 +131,7 @@ def cloud_messages(camera: str, frame: Any, parts: int = PARTS) -> list[dict]:
         return []
     points = np.asarray(points, dtype=np.float32).reshape(-1, 3)
     colors = np.asarray(colors, dtype=np.uint8).reshape(-1, 3)
+    points, colors = voxel_thin(points, colors)
     total = parts * MAX_POINTS
     if len(points) > total:
         index = np.linspace(0, len(points) - 1, total).astype(np.int64)

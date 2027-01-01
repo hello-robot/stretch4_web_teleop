@@ -12,6 +12,9 @@ import { RemoteStream } from "shared/util";
 import { SimpleCameraView } from "../../layout_components/SimpleCameraView";
 import { PregraspPick } from "../../react_hooks/usePregraspPick";
 import { CameraViewId } from "../../utils/component_definitions";
+import IconCollapse from "operator/icons/IconCollapse.svg";
+import IconExpand from "operator/icons/IconExpand.svg";
+import IconFlyingGripper from "operator/icons/IconFlyingGripper.svg";
 
 const RgbdView = React.lazy(() => import("../../rgbd/RgbdView"));
 
@@ -41,6 +44,15 @@ export interface CameraStageProps {
     show3D?: boolean;
     /** Views to leave out of the picture-in-pictures, because the layout shows them elsewhere. */
     excludeInsets?: StageView[];
+    /**
+     * Flying Gripper, as in Classic: the gripper camera becomes the main view and the
+     * picture-in-pictures step aside. The caller puts the flying gripper pad in `overlay`.
+     */
+    isFlyingGripper?: boolean;
+    /** Show Classic's Flying Gripper button beside the picture-in-pictures. */
+    onEnterFlyingGripper?: () => void;
+    /** Flying Gripper cannot start now (DrinkLock); disables its button. */
+    flyingGripperBlocked?: boolean;
     className?: string;
 }
 
@@ -55,11 +67,19 @@ export const CameraStage = ({
     showInset = true,
     show3D = false,
     excludeInsets = [],
+    isFlyingGripper = false,
+    onEnterFlyingGripper,
+    flyingGripperBlocked = false,
     className,
 }: CameraStageProps) => {
     const [selected, setSelected] = React.useState<StageView>("overhead");
-    const main: StageView =
-        selected === "3d" && !show3D ? "overhead" : selected;
+    // Classic's expand button: larger picture-in-pictures.
+    const [insetsLarge, setInsetsLarge] = React.useState(false);
+    const main: StageView = isFlyingGripper
+        ? "gripper"
+        : selected === "3d" && !show3D
+          ? "overhead"
+          : selected;
     const insets = (["overhead", "gripper", "3d"] as StageView[]).filter(
         (view) =>
             view !== main &&
@@ -100,29 +120,75 @@ export const CameraStage = ({
         `ov-cam--main-${main}`,
         isPicking ? "is-picking" : "",
         isVeiled ? "is-veiled" : "",
+        insetsLarge ? "insets-large" : "",
+        isFlyingGripper ? "is-flying" : "",
         className ?? "",
     ].join(" ");
 
     return (
         <div className={classes}>
             <div className="ov-cam__main">{render(main, true)}</div>
-            {showInset && insets.length > 0 && (
-                <div className="ov-cam__pips">
-                    {insets.map((view) => (
-                        <div
-                            key={view}
-                            className={`ov-cam__pip ov-cam__pip--${view}`}
+            {showInset && insets.length > 0 && !isFlyingGripper && (
+                <div className="ov-cam__pipdock">
+                    {/* Classic's buttons beside the gripper camera's picture-in-picture. */}
+                    <div className="ov-cam__pipbtns">
+                        <button
+                            type="button"
+                            className="ov-cambtn"
+                            aria-label={
+                                insetsLarge
+                                    ? "Make the small views smaller"
+                                    : "Make the small views larger"
+                            }
+                            title={insetsLarge ? "Smaller" : "Larger"}
+                            aria-pressed={insetsLarge}
+                            onClick={() => setInsetsLarge((large) => !large)}
                         >
-                            {render(view, false)}
+                            <img
+                                src={insetsLarge ? IconCollapse : IconExpand}
+                                alt=""
+                            />
+                        </button>
+                        {onEnterFlyingGripper && (
                             <button
                                 type="button"
-                                className="ov-cam__pipbtn"
-                                aria-label={`Show the ${VIEW_NAMES[view]} large`}
-                                title={`Show the ${VIEW_NAMES[view]} large`}
-                                onClick={() => setSelected(view)}
-                            />
-                        </div>
-                    ))}
+                                className="ov-cambtn"
+                                aria-label="Open flying gripper"
+                                title={
+                                    flyingGripperBlocked
+                                        ? "Flying Gripper is unavailable while DrinkLock is on"
+                                        : "Flying Gripper"
+                                }
+                                aria-disabled={
+                                    flyingGripperBlocked || undefined
+                                }
+                                onClick={() => {
+                                    if (!flyingGripperBlocked) {
+                                        onEnterFlyingGripper();
+                                    }
+                                }}
+                            >
+                                <img src={IconFlyingGripper} alt="" />
+                            </button>
+                        )}
+                    </div>
+                    <div className="ov-cam__pips">
+                        {insets.map((view) => (
+                            <div
+                                key={view}
+                                className={`ov-cam__pip ov-cam__pip--${view}`}
+                            >
+                                {render(view, false)}
+                                <button
+                                    type="button"
+                                    className="ov-cam__pipbtn"
+                                    aria-label={`Show the ${VIEW_NAMES[view]} large`}
+                                    title={`Show the ${VIEW_NAMES[view]} large`}
+                                    onClick={() => setSelected(view)}
+                                />
+                            </div>
+                        ))}
+                    </div>
                 </div>
             )}
             {buttons && <div className="ov-cam__buttons">{buttons}</div>}

@@ -31,6 +31,8 @@ import {
     CameraStatusBars,
     ClassicFooters,
     CubeGlyph,
+    FlyingPad,
+    useFlyingGripper,
 } from "../shared/ClassicChrome";
 import { stepSpeed } from "../shared/controls";
 import { GlassJoystick, JointTiles } from "../shared/MotionPad";
@@ -71,6 +73,7 @@ export const BigButtonsView = ({
     const actions = useRobotActions(
         status.isRunStopped || isCameraVeilVisible || settingsOpen
     );
+    const flying = useFlyingGripper(status.isDrinkLocked);
 
     const keyboardOn =
         settings.keyboardEnabled && !settingsOpen && !isCameraVeilVisible;
@@ -226,7 +229,22 @@ export const BigButtonsView = ({
                         showInset={settings.showInsetCamera}
                         show3D={settings.show3D}
                         buttons={cameraButtons}
-                        overlay={narrow && !padsHidden ? ring : undefined}
+                        isFlyingGripper={flying.isFlying}
+                        onEnterFlyingGripper={flying.enter}
+                        flyingGripperBlocked={status.isDrinkLocked}
+                        overlay={
+                            padsHidden ? undefined : flying.isFlying ? (
+                                narrow ? (
+                                    <FlyingPad
+                                        status={status}
+                                        remoteStreams={remoteStreams}
+                                        onClose={flying.exit}
+                                    />
+                                ) : undefined
+                            ) : narrow ? (
+                                ring
+                            ) : undefined
+                        }
                         bottom={
                             <CameraStatusBars
                                 isPicking={actions.isPicking}
@@ -236,15 +254,28 @@ export const BigButtonsView = ({
                         }
                     />
                 </div>
-                {narrow && <div className="ov-column__tiles">{tiles}</div>}
+                {narrow && !flying.isFlying && (
+                    <div className="ov-column__tiles">{tiles}</div>
+                )}
                 {narrow && footers}
             </div>
 
             {!narrow && (
                 <section className="ov-bb__controls" aria-label="Controls">
                     <div className="ov-bb__pad">
-                        {ring}
-                        {tiles}
+                        {flying.isFlying ? (
+                            <FlyingPad
+                                status={status}
+                                remoteStreams={remoteStreams}
+                                onClose={flying.exit}
+                                variant="panel"
+                            />
+                        ) : (
+                            <>
+                                {ring}
+                                {tiles}
+                            </>
+                        )}
                         {showKeys && (
                             <div className="ov-keys">
                                 <KeyCluster

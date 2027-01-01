@@ -59,6 +59,18 @@ def test_pack_cloud_of_nothing():
     assert pack_cloud(np.zeros((0, 3)), np.zeros((0, 3))) == (0, "", "")
 
 
+def test_voxel_thin_keeps_one_point_per_cube():
+    points = np.array(
+        [[0.001, 0.001, 0.001], [0.002, 0.002, 0.002], [0.5, 0, 0], [np.nan, 0, 0]],
+        dtype=np.float32,
+    )
+    colors = np.arange(12, dtype=np.uint8).reshape(4, 3)
+    kept, kept_colors = rgbd.voxel_thin(points, colors)
+    assert len(kept) == 2
+    # The first point of each cube, in order.
+    assert kept_colors.tolist() == [[0, 1, 2], [6, 7, 8]]
+
+
 def test_cloud_messages_need_a_base_frame_cloud():
     frame = SimpleNamespace(pointcloud_base=None, pointcloud_colors=None)
     assert cloud_messages("left", frame) == []
@@ -71,8 +83,8 @@ def test_cloud_messages_deal_interleaved_parts():
         pointcloud_base=points, pointcloud_colors=np.zeros((50000, 3), np.uint8)
     )
     messages = cloud_messages("right", frame)
-    assert [m["part"] for m in messages] == [0, 1, 2]
-    assert all(m["parts"] == 3 and m["camera"] == "right" for m in messages)
+    assert [m["part"] for m in messages] == list(range(rgbd.PARTS))
+    assert all(m["parts"] == rgbd.PARTS and m["camera"] == "right" for m in messages)
     assert all(m["count"] == rgbd.MAX_POINTS for m in messages)
     # Each part spans the scene, not one slice of it.
     for m in messages:
