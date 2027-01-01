@@ -3376,3 +3376,23 @@
 .ov-ai .ov-msg--user {
     background: rgba(3, 3, 171, 0.85);
 }
+
+/* AI Assist chat: another 20% more opaque, for legibility over busy views. */
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.42);
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.52);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.46);
+}
+
+.ov-ai .ov-msg--user {
+    background: rgba(3, 3, 171, 0.95);
+}
