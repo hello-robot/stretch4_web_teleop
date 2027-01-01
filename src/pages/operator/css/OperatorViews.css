@@ -1,0 +1,3534 @@
+/*
+ * Operator view tabs, and the Big Buttons and AI Assist views (tsx/views).
+ *
+ * The views reuse Classic's camera, footers, menus and banners, which keep their own
+ * styles. What the views add follows Classic's materials: the pad's glass (thin light
+ * lines with an inset glow), Classic's square camera buttons and its blue press glow.
+ * Surfaces use the brand colors. Classes start with ov- so nothing here reaches the
+ * Classic view.
+ */
+
+.ov-shell {
+    --brand-navy: #122837;
+    --brand-pink: #fbccdb;
+    --brand-pink-light: #fdf1f5;
+    --brand-blue: #0303ab;
+
+    /* Classic's pad material (index.css --pad-*), drawn in the light pink. */
+    --ov-line: rgba(253, 241, 245, 0.75);
+    --ov-line-soft: rgba(253, 241, 245, 0.16);
+    --ov-glow: rgba(253, 241, 245, 0.3);
+    --ov-text: var(--brand-pink-light);
+    --ov-muted: rgba(253, 241, 245, 0.68);
+    --ov-dim: rgba(253, 241, 245, 0.45);
+    --ov-press: var(--pad-active-color);
+    --ov-press-glow: var(--pad-active-glow);
+    --ov-danger: hsl(0deg 100% 60%);
+    --ov-mono: ui-monospace, Menlo, Consolas, monospace;
+
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--brand-navy);
+    color: var(--ov-text);
+}
+
+.ov-shell button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.ov-shell button:focus-visible,
+.ov-shell textarea:focus-visible {
+    outline: 2px solid var(--brand-pink);
+    outline-offset: 2px;
+}
+
+.ov-visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* -------------------------------------------------------------------- tabs */
+
+.ov-tabs {
+    flex: none;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 8px;
+    background: hsl(204deg 51% 10%);
+    border-bottom: 1px solid var(--ov-line-soft);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.ov-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ov-muted) !important;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition:
+        background-color 150ms ease-out,
+        color 150ms ease-out;
+}
+
+@media (hover: hover) {
+    .ov-tab:hover {
+        color: var(--ov-text) !important;
+        background: rgba(253, 241, 245, 0.06);
+    }
+}
+
+.ov-tab.is-on {
+    color: var(--brand-pink-light) !important;
+    background: var(--brand-blue);
+}
+
+.ov-tab__badge {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--brand-pink);
+    box-shadow: 0 0 8px var(--brand-pink);
+    animation: ov-pulse 1.2s ease-in-out infinite;
+}
+
+.ov-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ov-panel > #mobile-operator {
+    flex: 1;
+    min-height: 0;
+}
+
+/* --------------------------------------------------------------- view frame */
+
+.ov-view {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    background: var(--brand-navy);
+    touch-action: manipulation;
+}
+
+/* Classic's column: camera, then its footers. */
+.ov-column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+}
+
+.is-wide .ov-column {
+    flex: none;
+    width: min(calc((100dvh - 44px - 160px) * 9 / 16 + 24px), 48vw);
+}
+
+.ov-bb.is-wide.controls-left .ov-column {
+    order: 2;
+}
+
+.ov-column__stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    justify-content: center;
+    padding: 10px 10px 0;
+}
+
+.ov-column__tiles {
+    flex: none;
+    padding: 10px 8px 0;
+}
+
+/* Classic's footers, on the brand background. */
+.ov-footers .footer-pilot-mode .footer-row,
+.ov-footers .footer-global {
+    width: 100% !important;
+    background-color: transparent;
+}
+
+/* ------------------------------------------------------------- camera card */
+
+.ov-cam {
+    position: relative;
+    height: 100%;
+    max-width: 100%;
+    aspect-ratio: 9 / 16;
+    border-radius: 20px;
+    background: #000;
+    overflow: hidden;
+}
+
+.ov-cam.is-picking {
+    box-shadow: 0 0 0 2px var(--ov-press);
+}
+
+.ov-cam__main,
+.ov-cam__main .simple-video-container,
+.ov-cam__main .simple-realsense {
+    width: 100%;
+    height: 100%;
+}
+
+.ov-cam .simple-video-container {
+    padding: 0;
+}
+
+.ov-cam .simple-video-area {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+}
+
+.ov-cam .simple-video-canvas {
+    width: 100%;
+    height: 100%;
+    margin-top: 0 !important;
+    aspect-ratio: auto;
+    object-fit: cover;
+    border-radius: 20px;
+    transition: filter 450ms ease-out;
+}
+
+.ov-cam.is-veiled .simple-video-canvas {
+    filter: blur(8px) brightness(0.5);
+}
+
+/* The picture-in-picture, framed as Classic frames the gripper camera. */
+.ov-cam__pip {
+    position: absolute;
+    z-index: 3;
+    top: 10px;
+    right: 10px;
+    width: 36%;
+    aspect-ratio: 1;
+    padding: 6px;
+    border-radius: 20px;
+    background: hsla(204deg, 35%, 18%, 0.85);
+}
+
+.ov-cam__pip .simple-video-container,
+.ov-cam__pip .simple-realsense,
+.ov-cam__pip .simple-video-area {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+}
+
+.ov-cam__pip .simple-video-canvas {
+    border-radius: 14px;
+}
+
+.ov-cam__swap {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 9px;
+    background: hsla(204deg, 35%, 12%, 0.75);
+}
+
+/* Classic's square camera buttons, stacked at the top left. */
+.ov-cam__buttons {
+    position: absolute;
+    z-index: 3;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ov-cambtn {
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 12px;
+    background: hsla(204deg, 35%, 18%, 0.8);
+    color: #ffffff !important;
+    box-shadow: none;
+    transition: background-color 150ms ease-out;
+}
+
+@media (hover: hover) {
+    .ov-cambtn:hover {
+        background: hsla(204deg, 35%, 26%, 0.9);
+    }
+}
+
+.ov-cambtn.is-on {
+    background: var(--brand-blue);
+}
+
+.ov-cambtn__text {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+/* The drive ring sits over the lower half of the camera, as Classic's pad does. */
+.ov-cam__overlay {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    bottom: 11%;
+    display: flex;
+    justify-content: center;
+}
+
+.ov-cam__overlay .ov-ring {
+    --ov-ring: min(86cqw, 310px);
+}
+
+.ov-cam {
+    container-type: size;
+}
+
+.ov-statusbars {
+    position: absolute;
+    z-index: 4;
+    inset: 0;
+    pointer-events: none;
+}
+
+.ov-statusbars button {
+    pointer-events: auto;
+}
+
+/* ----------------------------------------------------------------- buttons */
+
+.ov-bigbtn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 4px;
+    border: none;
+    background: transparent;
+    color: var(--ov-text) !important;
+    font-size: var(--ov-label, 14px);
+    font-weight: 600;
+    line-height: 1.1;
+    text-align: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    box-shadow: none;
+    overflow: hidden;
+}
+
+.ov-bigbtn[aria-disabled="true"] {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.ov-bigbtn__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ov-icon, 28px);
+    height: var(--ov-icon, 28px);
+    flex: none;
+}
+
+.ov-bigbtn__icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: var(--pad-icon-filter-idle);
+    pointer-events: none;
+}
+
+.ov-bigbtn.is-active .ov-bigbtn__icon img {
+    filter: var(--pad-icon-filter-active);
+}
+
+.ov-bigbtn__label {
+    display: block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.ov-bigbtn__key {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    min-width: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--ov-line-soft);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    color: var(--ov-muted);
+    font-family: var(--ov-mono);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+/* Dwell: a bar fills along the bottom, then the button presses. */
+.ov-bigbtn__dwell {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 4px;
+    height: 3px;
+    border-radius: 2px;
+    pointer-events: none;
+}
+
+.ov-bigbtn__dwell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--brand-pink);
+    transform: scaleX(0);
+    transform-origin: left;
+}
+
+.ov-bigbtn.is-dwelling .ov-bigbtn__dwell::after {
+    animation: ov-dwell var(--ov-dwell-ms, 900ms) linear forwards;
+}
+
+@keyframes ov-dwell {
+    to {
+        transform: scaleX(1);
+    }
+}
+
+/* ---------------------------------------------------------- the drive ring */
+
+.ov-ring {
+    --ov-ring: 320px;
+    position: relative;
+    width: var(--ov-ring);
+    height: var(--ov-ring);
+    border-radius: 50%;
+    flex: none;
+}
+
+/* Classic's pad glow: light inside the rim, clear in the middle. */
+.ov-ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: inset 0 0 calc(var(--ov-ring) / 10) var(--ov-glow);
+    background: radial-gradient(
+        circle,
+        rgba(253, 241, 245, 0.06) 0 20%,
+        rgba(18, 40, 55, 0.08) 20.5% 100%
+    );
+    pointer-events: none;
+}
+
+.ov-ring__defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+}
+
+.ov-ring__lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    filter: drop-shadow(0 0 3px rgba(253, 241, 245, 0.45));
+}
+
+.ov-ring__lines circle,
+.ov-ring__lines line {
+    fill: none;
+    stroke: var(--ov-line);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+}
+
+.ov-ring__btn.ov-bigbtn {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+    transition: background 300ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ov-ring__btn.ov-bigbtn:hover:not([aria-disabled="true"]) {
+        background: rgba(253, 241, 245, 0.07);
+    }
+}
+
+.ov-ring__btn.ov-bigbtn:focus-visible {
+    outline: none;
+    background: rgba(251, 204, 219, 0.16);
+}
+
+.ov-ring__btn.ov-bigbtn.is-active {
+    background: radial-gradient(
+        circle,
+        transparent 20%,
+        hsla(204deg, 100%, 50%, 0.18) 45%,
+        hsla(204deg, 100%, 50%, 0.5) 100%
+    );
+}
+
+.ov-ring__turn.ov-bigbtn.is-active {
+    background: hsla(204deg, 100%, 50%, 0.4);
+}
+
+/* Classic: orange for collision, red at a joint limit. */
+.ov-ring__btn.ov-bigbtn.is-collision,
+.ov-ring__btn.ov-bigbtn.is-slowed {
+    background: hsla(30deg, 100%, 50%, 0.35);
+}
+
+.ov-ring__btn.ov-bigbtn.is-limit,
+.ov-ring__btn.ov-bigbtn.is-blocked {
+    background: hsla(0deg, 100%, 50%, 0.35);
+}
+
+.ov-ring__btn.ov-bigbtn.is-dwelling {
+    animation: ov-dwell-fill var(--ov-dwell-ms, 900ms) linear forwards;
+}
+
+@keyframes ov-dwell-fill {
+    to {
+        background: rgba(251, 204, 219, 0.28);
+    }
+}
+
+.ov-ring__btn .ov-bigbtn__dwell {
+    display: none;
+}
+
+/* Icon and name sit in the middle of each wedge. */
+.ov-ring__btn .ov-bigbtn__icon,
+.ov-ring__btn .ov-bigbtn__label,
+.ov-ring__btn .ov-bigbtn__key {
+    position: absolute;
+    left: var(--ov-at-x);
+    top: var(--ov-at-y);
+}
+
+.ov-ring__btn .ov-bigbtn__icon {
+    width: calc(var(--ov-ring) * 0.1);
+    height: calc(var(--ov-ring) * 0.1);
+    transform: translate(-50%, -78%);
+}
+
+.ov-ring__btn .ov-bigbtn__icon svg {
+    rotate: var(--ov-rot, 0deg);
+}
+
+.ov-ring__btn:not(:has(.ov-bigbtn__label)) .ov-bigbtn__icon {
+    transform: translate(-50%, -50%);
+}
+
+.ov-ring__btn .ov-bigbtn__label {
+    width: calc(var(--ov-ring) * 0.24);
+    transform: translate(-50%, 18%);
+    font-size: max(11px, calc(var(--ov-ring) * 0.038));
+}
+
+.ov-ring__btn .ov-bigbtn__key {
+    right: auto;
+    transform: translate(-50%, -260%);
+}
+
+.ov-ring__turn {
+    --ov-at-y: 50%;
+}
+
+.ov-ring__turn.is-left {
+    --ov-at-x: 41%;
+}
+
+.ov-ring__turn.is-right {
+    --ov-at-x: 59%;
+}
+
+.ov-ring__turn .ov-bigbtn__icon {
+    width: calc(var(--ov-ring) * 0.085);
+    height: calc(var(--ov-ring) * 0.085);
+}
+
+.ov-ring__turn .ov-bigbtn__label {
+    width: calc(var(--ov-ring) * 0.15);
+}
+
+/* ------------------------------------------------------------- joint tiles */
+
+.ov-tiles {
+    display: grid;
+    grid-template-columns: repeat(var(--ov-pairs, 6), var(--ov-btn, 96px));
+    gap: 10px;
+    justify-content: center;
+}
+
+.ov-tiles--rows {
+    grid-template-columns: repeat(var(--ov-pairs, 6), minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+}
+
+.ov-tiles__pair {
+    display: grid;
+    grid-template-rows: repeat(2, var(--ov-btn-h, 88px));
+    gap: inherit;
+}
+
+.ov-tiles--rows .ov-tiles__pair {
+    grid-template-rows: repeat(2, var(--ov-tile-h, 58px));
+}
+
+/* Classic's pad glass: ridge border, inner glow, blue glow while pressed. */
+.ov-tile.ov-bigbtn {
+    border: var(--pad-border-width) var(--pad-border-style) var(--ov-line);
+    border-top-width: 1px;
+    border-left-width: 1px;
+    border-radius: 16px;
+    background: rgba(253, 241, 245, 0.03);
+    box-shadow: inset 0 0 12px 0 var(--ov-glow);
+    transition:
+        border-color 300ms ease-out,
+        box-shadow 300ms ease-out,
+        background-color 300ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ov-tile.ov-bigbtn:hover:not([aria-disabled="true"]) {
+        background: rgba(253, 241, 245, 0.08);
+    }
+}
+
+.ov-tile.ov-bigbtn.is-active {
+    border: var(--pad-active-border);
+    box-shadow: var(--ov-press-glow);
+    background: hsla(204deg, 100%, 50%, 0.18);
+}
+
+.ov-tile.ov-bigbtn.is-collision,
+.ov-tile.ov-bigbtn.is-slowed {
+    border-style: double;
+    border-color: hsl(30deg 100% 50% / 50%);
+    box-shadow: inset 0 0 20px 0 hsl(30deg 100% 50%);
+}
+
+.ov-tile.ov-bigbtn.is-limit,
+.ov-tile.ov-bigbtn.is-blocked {
+    border-style: none;
+    box-shadow: inset 0 0 30px 0 hsl(0deg 100% 50% / 60%);
+}
+
+.ov-tiles--rows .ov-tile.ov-bigbtn {
+    gap: 2px;
+    padding: 3px 2px;
+    border-radius: 13px;
+    font-size: 11.5px;
+    line-height: 1.05;
+    --ov-icon: 20px;
+}
+
+/* Sizes, for the wide layout. */
+.ov-size-m {
+    --ov-ring-size: 320px;
+    --ov-btn: 84px;
+    --ov-btn-h: 80px;
+    --ov-icon: 26px;
+    --ov-label: 13px;
+}
+
+.ov-size-l {
+    --ov-ring-size: 400px;
+    --ov-btn: 100px;
+    --ov-btn-h: 94px;
+    --ov-icon: 32px;
+    --ov-label: 14px;
+}
+
+.ov-size-xl {
+    --ov-ring-size: 480px;
+    --ov-btn: 120px;
+    --ov-btn-h: 112px;
+    --ov-icon: 38px;
+    --ov-label: 16px;
+}
+
+/* ------------------------------------------------ Big Buttons, wide controls */
+
+.ov-bb__controls {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 16px 20px;
+    overflow-y: auto;
+}
+
+.ov-bb__controls > .ov-ring {
+    --ov-ring: min(var(--ov-ring-size, 400px), 52dvh);
+}
+
+.ov-bb.pads-hidden .ov-bb__controls > .ov-ring,
+.ov-bb.pads-hidden .ov-bb__controls > .ov-tiles {
+    opacity: 0.35;
+    filter: blur(2px);
+    pointer-events: none;
+    transition:
+        opacity 300ms ease-out,
+        filter 300ms ease-out;
+}
+
+/* ------------------------------------------------------ keyboard and legend */
+
+.ov-keys {
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--ov-line-soft);
+    background: rgba(0, 0, 0, 0.16);
+}
+
+.ov-keyclusters {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+}
+
+.ov-keycluster {
+    display: grid;
+    grid-template-columns: repeat(3, 52px);
+    grid-auto-rows: 52px;
+    gap: 6px;
+}
+
+.ov-keycluster--arm {
+    grid-template-columns: repeat(2, 52px) 38px;
+}
+
+.ov-keycluster--arm .ov-vkey--help {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+}
+
+.ov-vkey {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    border: 1px solid var(--ov-line-soft);
+    border-bottom-width: 3px;
+    border-radius: 9px;
+    background: rgba(253, 241, 245, 0.04);
+    touch-action: none;
+    transition:
+        background-color 100ms,
+        border-color 100ms;
+}
+
+.ov-vkey.is-held {
+    border-color: var(--brand-pink);
+    background: rgba(251, 204, 219, 0.16);
+    transform: translateY(1px);
+}
+
+.ov-vkey__cap {
+    font-family: var(--ov-mono);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.ov-vkey__glyph {
+    color: var(--ov-dim);
+    font-size: 12px;
+    line-height: 1;
+}
+
+.ov-vkey.is-held .ov-vkey__glyph {
+    color: var(--brand-pink);
+}
+
+.ov-vkey--help {
+    background: transparent;
+    color: var(--ov-muted) !important;
+}
+
+.ov-inputstatus {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--ov-muted);
+    font-size: 13px;
+}
+
+.ov-inputstatus .ov-dot + span + .ov-dot {
+    margin-left: 10px;
+}
+
+.ov-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--ov-dim);
+}
+
+.ov-dot.is-live {
+    background: var(--brand-pink);
+    box-shadow: 0 0 8px var(--brand-pink);
+}
+
+.ov-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+}
+
+.ov-legend h3 {
+    margin: 0 0 10px;
+    color: var(--ov-dim);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.ov-legend h4 {
+    margin: 0 0 4px;
+    color: var(--brand-pink);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.ov-legend__group {
+    margin-bottom: 12px;
+}
+
+.ov-legend__row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 0;
+    color: var(--ov-muted);
+    font-size: 13px;
+}
+
+.ov-legend__keys {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ov-legend__sep {
+    color: var(--ov-dim);
+}
+
+.ov-legend__note {
+    margin: 8px 0 0;
+    color: var(--ov-dim);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.ov-legend__pad {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    color: var(--ov-muted);
+    font-size: 13px;
+}
+
+.ov-legend kbd {
+    display: inline-block;
+    min-width: 22px;
+    padding: 2px 6px;
+    border: 1px solid var(--ov-line-soft);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: rgba(253, 241, 245, 0.04);
+    color: var(--ov-text);
+    font-family: var(--ov-mono);
+    font-size: 12px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.ov-legend kbd.is-held {
+    border-color: var(--brand-pink);
+    background: rgba(251, 204, 219, 0.16);
+}
+
+@media (max-width: 720px) {
+    .ov-legend {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* --------------------------------------------------------------- Customize */
+
+.ov-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: hsla(204deg, 51%, 6%, 0.7);
+    backdrop-filter: blur(6px);
+}
+
+.ov-sheet {
+    width: min(600px, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-radius: 20px;
+    border: 1px solid var(--ov-line-soft);
+    background: var(--brand-navy);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    color: var(--ov-text);
+}
+
+.ov-sheet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--ov-line-soft);
+}
+
+.ov-sheet__head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.ov-sheet__body {
+    overflow-y: auto;
+    padding: 16px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.ov-sheet__body section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ov-sheet__body h3 {
+    margin: 0;
+    color: var(--brand-pink);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.ov-btn {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--ov-line-soft);
+    background: transparent;
+    font-weight: 700;
+}
+
+@media (hover: hover) {
+    .ov-btn:hover {
+        background: rgba(253, 241, 245, 0.06);
+    }
+}
+
+.ov-btn--ghost {
+    color: var(--ov-muted) !important;
+}
+
+.ov-seg {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.ov-seg__label {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.ov-seg__options {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    border: 1px solid var(--ov-line-soft);
+}
+
+.ov-seg__options button {
+    height: 34px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ov-muted) !important;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ov-seg__options button.is-on {
+    color: var(--brand-pink-light) !important;
+    background: var(--brand-blue);
+}
+
+.ov-toggle {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.ov-toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.ov-toggle__track {
+    position: relative;
+    flex: none;
+    width: 48px;
+    height: 28px;
+    border-radius: 999px;
+    background: rgba(253, 241, 245, 0.18);
+    transition: background-color 150ms;
+}
+
+.ov-toggle__track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--brand-pink-light);
+    transition: transform 150ms;
+}
+
+.ov-toggle input:checked + .ov-toggle__track {
+    background: var(--brand-blue);
+}
+
+.ov-toggle input:checked + .ov-toggle__track::after {
+    transform: translateX(20px);
+}
+
+.ov-toggle input:focus-visible + .ov-toggle__track {
+    outline: 2px solid var(--brand-pink);
+    outline-offset: 2px;
+}
+
+.ov-toggle__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-weight: 600;
+}
+
+.ov-toggle__text small {
+    color: var(--ov-muted);
+    font-weight: 400;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.ov-range {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 62px;
+    color: var(--ov-muted);
+}
+
+.ov-range input {
+    width: 100%;
+    accent-color: var(--brand-pink);
+}
+
+/* -------------------------------------------------------------------- chat */
+
+.ov-chat {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 10px;
+    border-radius: 20px;
+    border: 1px solid var(--ov-line-soft);
+    background: rgba(0, 0, 0, 0.16);
+    overflow: hidden;
+}
+
+.ov-chat__head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ov-line-soft);
+}
+
+.ov-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ov-muted);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.ov-aipill--thinking .ov-dot,
+.ov-aipill--acting .ov-dot,
+.ov-aipill--starting .ov-dot {
+    animation: ov-pulse 1.2s ease-in-out infinite;
+}
+
+.ov-aipill__dry {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(251, 204, 219, 0.16);
+    color: var(--brand-pink);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.ov-feed {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.ov-feed > * {
+    flex-shrink: 0;
+}
+
+.ov-feed--empty {
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+    color: var(--ov-muted);
+}
+
+.ov-feed--empty p {
+    margin: 0;
+    max-width: 320px;
+    line-height: 1.45;
+}
+
+.ov-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+
+.ov-suggestions button {
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--ov-line-soft);
+    background: transparent;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ov-msg {
+    max-width: 88%;
+    padding: 10px 13px;
+    border-radius: 14px;
+    line-height: 1.42;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ov-msg--user {
+    align-self: flex-end;
+    background: var(--brand-blue);
+    color: var(--brand-pink-light);
+    font-weight: 600;
+}
+
+.ov-msg--thought {
+    align-self: flex-start;
+    padding: 2px 0 2px 12px;
+    border-radius: 0;
+    border-left: 2px solid var(--ov-line-soft);
+    color: var(--ov-muted);
+    font-size: 14px;
+}
+
+.ov-msg--answer {
+    align-self: flex-start;
+    background: var(--brand-pink-light);
+    color: var(--brand-navy);
+    font-weight: 500;
+}
+
+.ov-msg--answer.is-failed,
+.ov-msg--answer.is-stopped {
+    background: rgba(253, 241, 245, 0.08);
+    color: var(--ov-text);
+    border: 1px solid var(--ov-line-soft);
+}
+
+.ov-msg__meta {
+    display: block;
+    margin-top: 4px;
+    opacity: 0.6;
+    font-size: 11px;
+}
+
+.ov-tool {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 92%;
+    padding: 5px 12px 5px 6px;
+    border-radius: 10px;
+    border: 1px solid var(--ov-line-soft);
+    font-size: 13.5px;
+}
+
+.ov-tool__mark {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.ov-tool--ok .ov-tool__mark {
+    background: rgba(251, 204, 219, 0.16);
+    color: var(--brand-pink);
+}
+
+.ov-tool--error .ov-tool__mark {
+    background: hsla(0deg, 100%, 60%, 0.18);
+    color: var(--ov-danger);
+}
+
+.ov-tool--running {
+    border-color: var(--ov-line);
+}
+
+.ov-tool__time {
+    color: var(--ov-dim);
+    font-family: var(--ov-mono);
+    font-size: 11.5px;
+}
+
+.ov-seen {
+    align-self: flex-start;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ov-seen__img {
+    padding: 0;
+    border: none;
+    border-radius: 14px;
+    overflow: hidden;
+    line-height: 0;
+    background: #000;
+}
+
+.ov-seen__img img {
+    display: block;
+    max-width: 220px;
+    max-height: 180px;
+}
+
+.ov-seen figcaption {
+    color: var(--ov-dim);
+    font-size: 12px;
+}
+
+.ov-zoom {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 14px;
+}
+
+.ov-notice {
+    align-self: center;
+    max-width: 92%;
+    padding: 6px 12px;
+    color: var(--ov-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+.ov-notice--error {
+    border-radius: 10px;
+    background: hsla(0deg, 100%, 60%, 0.15);
+    color: var(--ov-text);
+}
+
+.ov-taskstatus {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--ov-line-soft);
+    color: var(--brand-pink);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.ov-spinner {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: ov-spin 0.8s linear infinite;
+}
+
+.ov-composer {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 10px;
+    border-top: 1px solid var(--ov-line-soft);
+}
+
+.ov-composer textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 46px;
+    max-height: 140px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--ov-line-soft);
+    background: rgba(0, 0, 0, 0.2);
+    color: var(--ov-text);
+    font-size: 16px; /* 16px keeps iOS from zooming in */
+    line-height: 1.35;
+    resize: none;
+    field-sizing: content;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.ov-composer textarea::placeholder {
+    color: var(--ov-dim);
+}
+
+.ov-mic {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: hsl(204deg 90% 5%);
+}
+
+.ov-mic:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.ov-mic.is-listening {
+    background: var(--brand-pink);
+    color: var(--brand-navy) !important;
+}
+
+.ov-mic.is-listening::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--brand-pink);
+    animation: ov-ring-pulse 1.2s ease-out infinite;
+}
+
+.ov-send {
+    height: 46px;
+    min-width: 74px;
+    padding: 0 16px;
+    flex: none;
+    border: none;
+    border-radius: 12px;
+    background: var(--brand-blue);
+    color: var(--brand-pink-light) !important;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.ov-send:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.ov-send--stop {
+    background: hsl(0deg 80% 45%);
+}
+
+.ov-composer__error {
+    margin: 0;
+    padding: 0 14px 10px;
+    color: var(--brand-pink);
+    font-size: 13px;
+}
+
+.ov-empty {
+    margin: auto;
+    max-width: 440px;
+    padding: 24px;
+    text-align: center;
+    color: var(--ov-muted);
+}
+
+.ov-empty h2 {
+    color: var(--ov-text);
+    font-size: 20px;
+}
+
+/* ------------------------------------------------------------------ phones */
+
+.ov-ai.is-narrow .ov-column__stage {
+    flex: 0 0 auto;
+    height: 34dvh;
+    min-height: 200px;
+}
+
+.ov-ai.is-narrow.manual-open .ov-column__stage {
+    height: 42dvh;
+}
+
+.ov-ai.is-narrow .ov-chat {
+    margin: 8px 8px 0;
+}
+
+@keyframes ov-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes ov-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+@keyframes ov-ring-pulse {
+    from {
+        transform: scale(0.9);
+        opacity: 1;
+    }
+    to {
+        transform: scale(1.25);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ov-shell *,
+    .ov-shell *::before,
+    .ov-shell *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    /* Dwell still needs its timer. */
+    .ov-bigbtn.is-dwelling,
+    .ov-bigbtn.is-dwelling .ov-bigbtn__dwell::after {
+        animation-duration: var(--ov-dwell-ms, 900ms) !important;
+    }
+}
+
+/* Short camera on phones in AI Assist: fill the width rather than shrink to 9:16. */
+.ov-ai.is-narrow .ov-cam {
+    width: 100%;
+    aspect-ratio: auto;
+}
+
+.ov-ai.is-narrow .ov-cam__pip {
+    width: 28%;
+}
+
+.ov-ai.is-narrow .ov-cambtn {
+    width: 44px;
+    height: 44px;
+}
+
+.ov-ring__turn .ov-bigbtn__label {
+    /* "Turn" over "left": both halves stay symmetric and clear of the centre line. */
+    width: min-content;
+    font-size: max(10.5px, calc(var(--ov-ring) * 0.034));
+}
+
+/* Classic's banners stay above the camera buttons and picture-in-picture. */
+.ov-column__stage .homing-banner-container,
+.ov-column__stage .drink-lock-banner {
+    z-index: 6;
+}
+
+/* =====================================================================
+ * Materials: frosted fills with hairline edges instead of borders, soft
+ * depth, large rounded corners, the device's own system font, and a
+ * gentle spring when pressed. Brand pink is the tint; navy the canvas.
+ * No third-party fonts, icons or images are used.
+ * ===================================================================== */
+
+.ov-shell {
+    --ov-font: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto,
+        "Helvetica Neue", sans-serif;
+    --ov-tint: var(--brand-pink);
+    --ov-fill: rgba(255, 255, 255, 0.08);
+    --ov-fill-hover: rgba(255, 255, 255, 0.12);
+    --ov-fill-pressed: rgba(255, 255, 255, 0.2);
+    --ov-fill-thick: rgba(255, 255, 255, 0.14);
+    --ov-hairline: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    --ov-edge-light: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+    --ov-depth: 0 8px 24px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.12);
+    --ov-material: blur(30px) saturate(180%);
+    --ov-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+    font-family: var(--ov-font);
+    -webkit-font-smoothing: antialiased;
+}
+
+.ov-shell button,
+.ov-shell textarea,
+.ov-shell input {
+    font-family: var(--ov-font);
+}
+
+/* Classic's global button style adds a hard drop shadow; not here. */
+.ov-tabs button,
+.ov-view button:not(.run-stop-button):not(.scene-menu-button) {
+    box-shadow: none;
+}
+
+.ov-shell button:focus-visible,
+.ov-shell textarea:focus-visible {
+    outline: 3px solid rgba(251, 204, 219, 0.55);
+    outline-offset: 2px;
+}
+
+/* -------------------------------------------- tabs: a segmented control */
+
+.ov-tabs {
+    background: rgba(12, 28, 39, 0.72);
+    border-bottom: none;
+    box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+}
+
+.ov-tabs__track {
+    display: inline-flex;
+    gap: 0;
+    padding: 2px;
+    border-radius: 10px;
+    background: rgba(118, 118, 128, 0.24);
+}
+
+.ov-tab {
+    height: 30px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.72) !important;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    transition:
+        background-color 250ms var(--ov-spring),
+        color 250ms var(--ov-spring),
+        box-shadow 250ms var(--ov-spring);
+}
+
+@media (hover: hover) {
+    .ov-tab:hover {
+        background: transparent;
+        color: #fff !important;
+    }
+}
+
+.ov-tab.is-on {
+    color: #fff !important;
+    background: rgba(99, 99, 102, 0.9);
+    box-shadow:
+        0 3px 8px rgba(0, 0, 0, 0.12),
+        0 3px 1px rgba(0, 0, 0, 0.04),
+        var(--ov-edge-light) !important;
+    font-weight: 600;
+}
+
+.ov-tab svg {
+    width: 15px;
+    height: 15px;
+    opacity: 0.9;
+}
+
+.ov-tab__badge {
+    background: var(--ov-tint);
+    box-shadow: none;
+}
+
+/* ------------------------------------------------------- camera chrome */
+
+.ov-cam {
+    border-radius: 24px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.ov-cam .simple-video-canvas {
+    border-radius: 24px;
+}
+
+/* Round frosted buttons over the video. */
+.ov-cambtn {
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.32);
+    box-shadow: var(--ov-hairline);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+    transition:
+        transform 200ms var(--ov-spring),
+        background-color 200ms var(--ov-spring);
+}
+
+.ov-cambtn svg {
+    width: 20px;
+    height: 20px;
+}
+
+@media (hover: hover) {
+    .ov-cambtn:hover {
+        background: rgba(0, 0, 0, 0.45);
+    }
+}
+
+.ov-cambtn:active {
+    transform: scale(0.92);
+}
+
+.ov-cambtn.is-on {
+    background: rgba(255, 255, 255, 0.9);
+    color: #000 !important;
+    box-shadow: var(--ov-depth);
+}
+
+.ov-cam__buttons {
+    gap: 12px;
+    top: 14px;
+    left: 14px;
+}
+
+/* Picture-in-picture: just the video, rounded, floating. */
+.ov-cam__pip {
+    top: 14px;
+    right: 14px;
+    padding: 0;
+    border: none;
+    border-radius: 18px;
+    background: #000;
+    box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+    overflow: hidden;
+    backdrop-filter: none;
+}
+
+.ov-cam__pip .simple-video-canvas {
+    border-radius: 18px;
+}
+
+.ov-cam__swap {
+    width: 28px;
+    height: 28px;
+    right: 8px;
+    bottom: 8px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.4);
+    box-shadow: var(--ov-hairline);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+}
+
+/* ------------------------------------------------------ the drive ring */
+
+/* A frosted disc over the camera, with hairline divisions. */
+.ov-ring::before {
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow:
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 18px 50px rgba(0, 0, 0, 0.28);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+}
+
+.ov-ring::after {
+    /* The centre: a slightly thicker disc. */
+    content: "";
+    position: absolute;
+    inset: 30%;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+    pointer-events: none;
+}
+
+.ov-ring__lines {
+    filter: none;
+}
+
+.ov-ring__lines circle {
+    stroke: transparent;
+}
+
+.ov-ring__lines line {
+    stroke: rgba(255, 255, 255, 0.16);
+    stroke-width: 1px;
+}
+
+.ov-ring__btn.ov-bigbtn {
+    transition: background-color 250ms var(--ov-spring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ov-ring__btn.ov-bigbtn:hover:not([aria-disabled="true"]) {
+        background: rgba(255, 255, 255, 0.06);
+    }
+}
+
+.ov-ring__btn.ov-bigbtn.is-active,
+.ov-ring__turn.ov-bigbtn.is-active {
+    background: rgba(251, 204, 219, 0.26);
+}
+
+.ov-ring__btn.ov-bigbtn.is-active .ov-bigbtn__icon {
+    filter: none;
+    color: #fff;
+}
+
+.ov-ring__btn .ov-bigbtn__label {
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.ov-ring__btn .ov-bigbtn__icon svg path {
+    stroke-width: 2.2;
+}
+
+/* --------------------------------------------------------- joint tiles */
+
+.ov-tile.ov-bigbtn {
+    border: none;
+    border-radius: 22px;
+    background: var(--ov-fill);
+    box-shadow: var(--ov-hairline), var(--ov-edge-light), var(--ov-depth);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    transition:
+        transform 220ms var(--ov-spring),
+        background-color 220ms var(--ov-spring),
+        box-shadow 220ms var(--ov-spring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ov-tile.ov-bigbtn:hover:not([aria-disabled="true"]) {
+        background: var(--ov-fill-hover);
+        border: none;
+    }
+}
+
+.ov-tile.ov-bigbtn:active:not([aria-disabled="true"]),
+.ov-tile.ov-bigbtn.is-active {
+    transform: scale(0.96);
+}
+
+.ov-tile.ov-bigbtn.is-active {
+    border: none;
+    background: rgba(251, 204, 219, 0.28);
+    box-shadow:
+        inset 0 0 0 0.5px rgba(251, 204, 219, 0.6),
+        var(--ov-edge-light),
+        0 6px 18px rgba(251, 204, 219, 0.14);
+}
+
+.ov-tile.ov-bigbtn.is-active .ov-bigbtn__icon img {
+    filter: brightness(0) invert(1);
+}
+
+.ov-tile.ov-bigbtn.is-collision,
+.ov-tile.ov-bigbtn.is-slowed {
+    border: none;
+    background: rgba(255, 159, 10, 0.26);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 159, 10, 0.7);
+}
+
+.ov-tile.ov-bigbtn.is-limit,
+.ov-tile.ov-bigbtn.is-blocked {
+    border: none;
+    background: rgba(255, 69, 58, 0.26);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 69, 58, 0.7);
+}
+
+.ov-tiles--rows .ov-tile.ov-bigbtn {
+    border-radius: 18px;
+}
+
+.ov-tiles {
+    gap: 12px;
+}
+
+.ov-tiles--rows {
+    gap: 6px;
+}
+
+/* Key hints: quiet capsules. */
+.ov-bigbtn__key {
+    border: none;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.7);
+    font-family: var(--ov-mono);
+    font-weight: 500;
+    padding: 1px 5px;
+}
+
+/* ------------------------------------------------- keyboard and legend */
+
+.ov-keys {
+    border: none;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: var(--ov-hairline);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+}
+
+.ov-vkey {
+    border: none;
+    border-radius: 12px;
+    background: var(--ov-fill);
+    box-shadow:
+        var(--ov-hairline),
+        var(--ov-edge-light),
+        0 2px 4px rgba(0, 0, 0, 0.2);
+    transition:
+        transform 160ms var(--ov-spring),
+        background-color 160ms var(--ov-spring);
+}
+
+.ov-vkey.is-held {
+    background: rgba(251, 204, 219, 0.3);
+    border: none;
+    box-shadow: inset 0 0 0 0.5px rgba(251, 204, 219, 0.6);
+    transform: scale(0.94);
+}
+
+.ov-legend kbd {
+    border: none;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.ov-legend kbd.is-held {
+    background: rgba(251, 204, 219, 0.32);
+}
+
+.ov-legend h3 {
+    color: rgba(235, 235, 245, 0.6);
+    letter-spacing: 0.02em;
+    text-transform: none;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ov-legend h4 {
+    color: var(--ov-tint);
+    font-weight: 600;
+}
+
+/* ---------------------------------------------------- Customize sheet */
+
+.ov-sheet-backdrop {
+    background: rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.ov-sheet {
+    border: none;
+    border-radius: 28px;
+    background: rgba(28, 44, 56, 0.82);
+    box-shadow:
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+        0 30px 80px rgba(0, 0, 0, 0.5);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+}
+
+.ov-sheet__head {
+    border-bottom: none;
+    padding: 18px 20px 6px;
+}
+
+.ov-sheet__head h2 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.ov-sheet__body h3 {
+    color: rgba(235, 235, 245, 0.6);
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 13px;
+    font-weight: 500;
+    padding-left: 14px;
+}
+
+/* Grouped, inset rows. */
+.ov-sheet__body section {
+    gap: 0;
+}
+
+.ov-sheet__body section > :not(h3) {
+    padding: 8px 14px;
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ov-sheet__body section > h3 + * {
+    margin-top: 8px;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+}
+
+.ov-sheet__body section > :last-child {
+    border-bottom-left-radius: 14px;
+    border-bottom-right-radius: 14px;
+    box-shadow: none;
+}
+
+.ov-btn {
+    height: 44px;
+    border: none;
+    border-radius: 14px;
+    background: var(--ov-fill);
+    box-shadow: var(--ov-hairline);
+    font-weight: 600;
+    transition: transform 200ms var(--ov-spring);
+}
+
+.ov-btn:active {
+    transform: scale(0.97);
+}
+
+.ov-sheet__head .ov-btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ov-tint) !important;
+    font-size: 17px;
+}
+
+.ov-seg__options {
+    padding: 2px;
+    border: none;
+    border-radius: 9px;
+    background: rgba(118, 118, 128, 0.24);
+    box-shadow: none;
+}
+
+.ov-seg__options button {
+    height: 28px;
+    border-radius: 7px;
+    color: #fff !important;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.ov-seg__options button.is-on {
+    background: rgba(99, 99, 102, 0.9);
+    box-shadow:
+        0 3px 8px rgba(0, 0, 0, 0.12),
+        0 3px 1px rgba(0, 0, 0, 0.04);
+    font-weight: 600;
+}
+
+/* Switches, tinted pink. */
+.ov-toggle__track {
+    width: 51px;
+    height: 31px;
+    background: rgba(120, 120, 128, 0.32);
+    box-shadow: none;
+}
+
+.ov-toggle__track::after {
+    width: 27px;
+    height: 27px;
+    top: 2px;
+    left: 2px;
+    background: #fff;
+    box-shadow:
+        0 3px 8px rgba(0, 0, 0, 0.15),
+        0 3px 1px rgba(0, 0, 0, 0.06);
+    transition: transform 250ms var(--ov-spring);
+}
+
+.ov-toggle input:checked + .ov-toggle__track {
+    background: var(--ov-tint);
+    box-shadow: none;
+}
+
+.ov-toggle input:checked + .ov-toggle__track::after {
+    transform: translateX(20px);
+}
+
+.ov-toggle__text {
+    font-weight: 400;
+    font-size: 16px;
+}
+
+.ov-range input {
+    accent-color: var(--ov-tint);
+}
+
+/* ------------------------------------------------------------------ chat */
+
+.ov-chat {
+    border: none;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow: var(--ov-hairline);
+    backdrop-filter: var(--ov-material);
+    -webkit-backdrop-filter: var(--ov-material);
+}
+
+.ov-chat__head {
+    border-bottom: none;
+    box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+    padding: 12px 16px;
+}
+
+.ov-chip {
+    font-weight: 600;
+    font-size: 13px;
+    color: rgba(235, 235, 245, 0.7);
+}
+
+.ov-dot.is-live {
+    background: #30d158;
+    box-shadow: none;
+}
+
+.ov-feed {
+    gap: 6px;
+    padding: 16px;
+}
+
+.ov-msg {
+    border-radius: 20px;
+    padding: 9px 14px;
+    font-size: 16px;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+}
+
+.ov-msg--user {
+    background: var(--brand-blue);
+    border: none;
+    box-shadow: none;
+    color: #fff;
+    font-weight: 400;
+}
+
+.ov-msg--answer {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-weight: 400;
+    box-shadow: var(--ov-hairline);
+}
+
+.ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.2);
+    box-shadow: inset 0 0 0 0.5px rgba(251, 204, 219, 0.4);
+}
+
+.ov-msg--answer.is-failed,
+.ov-msg--answer.is-stopped {
+    border: none;
+}
+
+.ov-msg--thought {
+    border-left: none;
+    padding: 0 4px;
+    color: rgba(235, 235, 245, 0.6);
+    font-size: 14px;
+}
+
+.ov-tool {
+    border: none;
+    border-radius: 999px;
+    padding: 5px 12px 5px 5px;
+    background: var(--ov-fill);
+    box-shadow: var(--ov-hairline);
+    font-size: 13px;
+}
+
+.ov-tool__mark {
+    border-radius: 50%;
+}
+
+.ov-tool--ok .ov-tool__mark {
+    background: rgba(48, 209, 88, 0.2);
+    color: #30d158;
+}
+
+.ov-tool--running {
+    box-shadow: inset 0 0 0 0.5px rgba(251, 204, 219, 0.5);
+}
+
+.ov-seen__img {
+    border-radius: 18px;
+    box-shadow: var(--ov-depth);
+}
+
+.ov-suggestions button {
+    border: none;
+    border-radius: 999px;
+    background: var(--ov-fill);
+    box-shadow: var(--ov-hairline);
+    font-weight: 500;
+}
+
+.ov-taskstatus {
+    border-top: none;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+    color: rgba(235, 235, 245, 0.75);
+    font-weight: 500;
+}
+
+/* The composer: a capsule field with round buttons beside it. */
+.ov-composer {
+    border-top: none;
+    align-items: center;
+    padding: 10px 12px 12px;
+}
+
+.ov-composer textarea {
+    min-height: 40px;
+    padding: 9px 16px;
+    border: none;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: var(--ov-hairline);
+    font-size: 16px;
+}
+
+.ov-composer textarea:focus {
+    box-shadow: inset 0 0 0 1px rgba(251, 204, 219, 0.6);
+}
+
+.ov-mic {
+    width: 40px;
+    height: 40px;
+    border: none;
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: var(--ov-hairline);
+    transition: transform 200ms var(--ov-spring);
+}
+
+.ov-mic:active {
+    transform: scale(0.92);
+}
+
+.ov-send {
+    height: 40px;
+    min-width: 0;
+    padding: 0 16px;
+    border: none;
+    border-radius: 20px;
+    background: var(--ov-tint);
+    color: var(--brand-navy) !important;
+    box-shadow: none;
+    font-size: 15px;
+    font-weight: 600;
+    transition: transform 200ms var(--ov-spring);
+}
+
+.ov-send:active {
+    transform: scale(0.95);
+}
+
+.ov-send:disabled {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.4) !important;
+    box-shadow: none;
+    opacity: 1;
+}
+
+.ov-send--stop {
+    background: #ff453a;
+    color: #fff !important;
+    box-shadow: none;
+}
+
+.ov-empty h2 {
+    letter-spacing: -0.02em;
+}
+
+/* Break "Turn left" between words only. */
+.ov-ring__turn .ov-bigbtn__label {
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+/* Pressed: a solid brand-pink fill with navy glyphs, so it reads at a glance. */
+.ov-tile.ov-bigbtn.is-active,
+.ov-ring__btn.ov-bigbtn.is-active,
+.ov-ring__turn.ov-bigbtn.is-active {
+    background: rgba(251, 204, 219, 0.92);
+    color: var(--brand-navy) !important;
+}
+
+.ov-tile.ov-bigbtn.is-active {
+    box-shadow:
+        var(--ov-edge-light),
+        0 8px 24px rgba(251, 204, 219, 0.25);
+}
+
+.ov-tile.ov-bigbtn.is-active .ov-bigbtn__icon img,
+.ov-ring__btn.ov-bigbtn.is-active .ov-bigbtn__icon img {
+    filter: brightness(0) saturate(100%) invert(12%) sepia(30%) saturate(900%)
+        hue-rotate(170deg);
+}
+
+.ov-ring__btn.ov-bigbtn.is-active .ov-bigbtn__icon {
+    color: var(--brand-navy);
+}
+
+.ov-ring__btn.ov-bigbtn.is-active .ov-bigbtn__label,
+.ov-tile.ov-bigbtn.is-active .ov-bigbtn__label {
+    text-shadow: none;
+}
+
+.ov-bigbtn.is-active .ov-bigbtn__key {
+    background: rgba(18, 40, 55, 0.15);
+    color: var(--brand-navy);
+}
+
+/* =====================================================================
+ * Big Buttons, wide: the camera fills the column's height, and the ring
+ * and tiles grow to fill the rest. The size setting sets how much of it.
+ * ===================================================================== */
+
+.ov-bb.is-wide .ov-column {
+    width: min(calc((100dvh - 44px - 20px) * 9 / 16 + 20px), 46vw);
+}
+
+.ov-bb.is-wide .ov-column__stage {
+    padding-bottom: 10px;
+}
+
+.ov-bb.is-wide .ov-bb__controls {
+    justify-content: stretch;
+    gap: 0;
+    padding: 10px 16px 0;
+    overflow: hidden;
+}
+
+.ov-bb__pad {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3cqh;
+    container-type: size;
+    overflow-y: auto;
+}
+
+.ov-bb.is-wide .ov-footers {
+    flex: none;
+    width: 100%;
+    max-width: 560px;
+    align-self: center;
+}
+
+/* Share of the pad's height each part takes, by size setting. */
+.ov-bb.is-wide.ov-size-m {
+    --ov-ring-h: 46cqh;
+    --ov-tile-h-share: 13cqh;
+}
+
+.ov-bb.is-wide.ov-size-l {
+    --ov-ring-h: 53cqh;
+    --ov-tile-h-share: 16cqh;
+}
+
+.ov-bb.is-wide.ov-size-xl {
+    --ov-ring-h: 58cqh;
+    --ov-tile-h-share: 18cqh;
+}
+
+.ov-bb.is-wide .ov-bb__pad > .ov-ring {
+    --ov-ring: min(var(--ov-ring-h), 92cqw);
+}
+
+.ov-bb.is-wide .ov-bb__pad > .ov-tiles {
+    width: min(100cqw, calc(var(--ov-tile-h-share) * 7.6));
+    grid-template-columns: repeat(var(--ov-pairs, 6), minmax(0, 1fr));
+    gap: max(8px, 1.4cqh);
+    --ov-icon: clamp(26px, 5cqh, 52px);
+    --ov-label: clamp(13px, 2.1cqh, 19px);
+}
+
+.ov-bb.is-wide .ov-bb__pad > .ov-tiles .ov-tiles__pair {
+    grid-template-rows: repeat(2, var(--ov-tile-h-share));
+}
+
+.ov-bb.is-wide .ov-bb__pad .ov-tile.ov-bigbtn {
+    border-radius: clamp(18px, 3cqh, 28px);
+    gap: max(4px, 0.8cqh);
+}
+
+/* With the keyboard panel open, leave it room. */
+.ov-bb.is-wide .ov-bb__pad:has(.ov-keys) > .ov-ring {
+    --ov-ring: min(calc(var(--ov-ring-h) * 0.72), 92cqw);
+}
+
+.ov-bb.is-wide .ov-bb__pad:has(.ov-keys) .ov-tiles__pair {
+    grid-template-rows: repeat(2, calc(var(--ov-tile-h-share) * 0.75));
+}
+
+/* Phones: a bit more camera, and taller tiles. */
+.ov-bb.is-narrow .ov-column__tiles {
+    padding-top: 8px;
+}
+
+.ov-bb.is-narrow .ov-tiles--rows .ov-tiles__pair {
+    grid-template-rows: repeat(2, clamp(56px, 8dvh, 76px));
+}
+
+.ov-bb.is-narrow .ov-column__stage {
+    padding: 8px 8px 0;
+}
+
+.ov-bb.is-narrow .ov-cam {
+    width: 100%;
+    aspect-ratio: auto;
+}
+
+.ov-bb.is-narrow .ov-cam__overlay .ov-ring {
+    --ov-ring: min(88cqw, 70cqh, 340px);
+}
+
+/* =====================================================================
+ * Pictures-in-picture: stacked at the top right; tap one to show it large.
+ * ===================================================================== */
+
+.ov-cam__pips {
+    position: absolute;
+    z-index: 3;
+    top: 14px;
+    right: 14px;
+    width: 34%;
+    max-width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ov-cam__pips .ov-cam__pip {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: 100%;
+    aspect-ratio: 1;
+}
+
+.ov-cam__pips .ov-cam__pip--overhead {
+    aspect-ratio: 9 / 16;
+    max-height: 38cqh;
+}
+
+.ov-cam__pips .ov-cam__pip--3d {
+    aspect-ratio: 4 / 3;
+}
+
+.ov-cam__pipbtn {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .ov-cam__pipbtn:hover {
+        box-shadow: inset 0 0 0 2px rgba(251, 204, 219, 0.6);
+    }
+}
+
+/* ----------------------------------------------------------- the 3D view */
+
+.ov-3d {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(
+        ellipse at 50% 35%,
+        #1d3a4e 0%,
+        #122837 60%,
+        #0b1c27 100%
+    );
+    overflow: hidden;
+}
+
+.ov-3d__canvas,
+.ov-3d__canvas canvas {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+}
+
+.ov-3d__note {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    translate: -50% 0;
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.35);
+    color: rgba(235, 235, 245, 0.75);
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.ov-cam__pip .ov-3d__note {
+    font-size: 10px;
+    bottom: 6px;
+    padding: 3px 8px;
+}
+
+.ov-3d__home {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+    color: #fff !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+}
+
+.ov-cam--main-3d .ov-cam__buttons ~ .ov-3d__home {
+    bottom: 14px;
+}
+
+/* =====================================================================
+ * The ring over the camera (phones): clear glass, so the video shows.
+ * ===================================================================== */
+
+.ov-cam__overlay .ov-ring::before {
+    background: rgba(18, 40, 55, 0.1);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+        0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.ov-cam__overlay .ov-ring::after {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.ov-cam__overlay .ov-ring__lines line {
+    stroke: rgba(255, 255, 255, 0.4);
+}
+
+.ov-cam__overlay .ov-ring__btn .ov-bigbtn__label {
+    text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.8),
+        0 0 8px rgba(0, 0, 0, 0.6);
+}
+
+.ov-cam__overlay .ov-ring__btn .ov-bigbtn__icon svg {
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+.ov-bb.is-narrow .ov-cam__overlay {
+    bottom: 3%;
+}
+
+.ov-bb.is-narrow .ov-cam__overlay .ov-ring,
+.ov-ai .ov-cam__overlay .ov-ring {
+    --ov-ring: min(72cqw, 50cqh, 290px);
+}
+
+/* =====================================================================
+ * AI Assist: the views fill the screen; the conversation and buttons float
+ * over them, translucent.
+ * ===================================================================== */
+
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.55);
+    --ov-float-blur: blur(24px) saturate(160%);
+}
+
+.ov-ai__camera {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    min-height: 0;
+}
+
+.ov-ai .ov-statusbars {
+    inset: 0 0 160px 0;
+}
+
+.ov-ai__footers {
+    z-index: 5;
+    pointer-events: auto;
+}
+
+.ov-ai__footers .ov-footers {
+    background: linear-gradient(
+        180deg,
+        rgba(12, 28, 39, 0) 0%,
+        rgba(12, 28, 39, 0.7) 30%,
+        rgba(12, 28, 39, 0.88) 100%
+    );
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding-top: 14px;
+}
+
+.ov-ai__tiles {
+    padding: 8px;
+    border-radius: 22px;
+    background: var(--ov-float);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    backdrop-filter: var(--ov-float-blur);
+    -webkit-backdrop-filter: var(--ov-float-blur);
+    pointer-events: auto;
+}
+
+.ov-ai .ov-chat {
+    margin: 0;
+    min-height: 0;
+    background: var(--ov-float);
+    box-shadow:
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+        0 18px 50px rgba(0, 0, 0, 0.35);
+    backdrop-filter: var(--ov-float-blur);
+    -webkit-backdrop-filter: var(--ov-float-blur);
+    pointer-events: auto;
+}
+
+.ov-ai .ov-chat.is-collapsed {
+    flex: none;
+}
+
+.ov-chat__head {
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ov-chat__toggle {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff !important;
+}
+
+.ov-suggestion--more {
+    background: transparent !important;
+    color: var(--brand-pink) !important;
+    box-shadow: inset 0 0 0 0.5px rgba(251, 204, 219, 0.4) !important;
+}
+
+.ov-feed--empty .ov-notice {
+    margin-bottom: 4px;
+}
+
+/* --- wide: camera column, the 3D (or gripper) panel, the chat floating right */
+
+.ov-ai.is-wide .ov-ai__camera {
+    flex: none;
+    height: 100%;
+    width: min(calc((100dvh - 44px - 20px) * 9 / 16 + 20px), 42vw);
+    padding: 10px;
+}
+
+.ov-ai.is-wide .ov-ai__footers {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    border-radius: 0 0 24px 24px;
+    overflow: hidden;
+}
+
+.ov-ai.is-wide .ov-ai__panel {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    padding: 10px 10px 10px 0;
+}
+
+.ov-ai__panel > .ov-cam {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+}
+
+.ov-ai.is-wide .ov-ai__panel .ov-ai__tiles {
+    position: absolute;
+    z-index: 4;
+    left: 24px;
+    bottom: 24px;
+    width: min(560px, calc(100% - 470px));
+}
+
+.ov-ai.is-wide .ov-ai__overlay {
+    position: absolute;
+    z-index: 6;
+    top: 24px;
+    right: 24px;
+    bottom: 24px;
+    width: min(400px, 32vw);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+}
+
+.ov-ai.is-wide .ov-chat {
+    max-height: 100%;
+}
+
+.ov-ai.is-wide.chat-open .ov-chat {
+    flex: 0 1 auto;
+    height: min(100%, 640px);
+}
+
+/* --- phones: the camera full screen, everything else floating over it */
+
+.ov-ai.is-narrow .ov-ai__camera {
+    position: absolute;
+    inset: 0;
+}
+
+.ov-ai.is-narrow .ov-cam {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.ov-ai.is-narrow .ov-cam .simple-video-canvas {
+    border-radius: 0;
+}
+
+.ov-ai.is-narrow .ov-statusbars {
+    inset: 0 0 54% 0;
+}
+
+.ov-ai.is-narrow .ov-cam__overlay {
+    bottom: auto;
+    top: 18%;
+}
+
+.ov-ai.is-narrow .ov-ai__overlay {
+    position: absolute;
+    z-index: 6;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.ov-ai.is-narrow .ov-ai__overlay > .ov-chat,
+.ov-ai.is-narrow .ov-ai__overlay > .ov-ai__tiles {
+    margin: 0 8px;
+}
+
+.ov-ai.is-narrow.chat-open .ov-chat {
+    max-height: 40dvh;
+}
+
+.ov-ai.is-narrow .ov-chat .ov-feed {
+    padding: 10px 12px;
+}
+
+.ov-ai.is-narrow .ov-footers {
+    padding-top: 10px;
+}
+
+/* =====================================================================
+ * Classic: the 3D view across from the gripper camera.
+ * ===================================================================== */
+
+.ov-classic3d {
+    --main-video-width: min(
+        100vw - 16px,
+        calc(
+            (
+                    9 *
+                        (
+                            100vh - 131px - var(--view-tabs-h, 0px) -
+                                var(--viewport-status-offset, 0px)
+                        )
+                ) / 16
+        )
+    );
+    position: absolute;
+    z-index: 3;
+    top: calc(23px + var(--viewport-status-offset, 0px));
+    left: calc(50% - var(--main-video-width) / 2 + 14px);
+    width: calc(var(--main-video-width) * 0.34);
+    aspect-ratio: 1;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+    transition:
+        width 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        aspect-ratio 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ov-classic3d.is-large {
+    z-index: 6;
+    width: calc(var(--main-video-width) - 28px);
+    aspect-ratio: 3 / 4;
+}
+
+.ov-classic3d__done {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 999px;
+    background: var(--brand-pink);
+    color: var(--brand-navy);
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.ov-classic3d .ov-3d__home {
+    left: 12px;
+    bottom: 12px;
+}
+
+/* =====================================================================
+ * Centering: a button's icon and name form one block, centered in it.
+ * ===================================================================== */
+
+.ov-bigbtn__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: inherit;
+    max-width: 100%;
+    text-align: center;
+}
+
+.ov-bigbtn__content .ov-bigbtn__label {
+    text-align: center;
+}
+
+/* On the ring, the block sits at the middle of its wedge. */
+.ov-ring__btn .ov-bigbtn__content {
+    position: absolute;
+    left: var(--ov-at-x);
+    top: var(--ov-at-y);
+    width: calc(var(--ov-ring) * 0.24);
+    transform: translate(-50%, -50%);
+    gap: calc(var(--ov-ring) * 0.008);
+}
+
+.ov-ring__btn .ov-bigbtn__content .ov-bigbtn__icon,
+.ov-ring__btn .ov-bigbtn__content .ov-bigbtn__label {
+    position: static;
+    left: auto;
+    top: auto;
+    transform: none;
+}
+
+.ov-ring__btn:not(:has(.ov-bigbtn__label)) .ov-bigbtn__icon {
+    transform: none;
+}
+
+.ov-ring__btn .ov-bigbtn__content .ov-bigbtn__label {
+    width: auto;
+    max-width: 100%;
+}
+
+.ov-ring__turn .ov-bigbtn__content {
+    width: calc(var(--ov-ring) * 0.16);
+}
+
+.ov-ring__turn .ov-bigbtn__content .ov-bigbtn__label {
+    width: min-content;
+}
+
+/* The key sits just above its wedge's block. */
+.ov-ring__btn .ov-bigbtn__key {
+    left: var(--ov-at-x);
+    top: var(--ov-at-y);
+    right: auto;
+    transform: translate(-50%, calc(-50% - var(--ov-ring) * 0.085));
+}
+
+/* =====================================================================
+ * Overlays: very light, so the views underneath stay readable.
+ * ===================================================================== */
+
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.26);
+    --ov-float-blur: blur(10px) saturate(140%);
+}
+
+.ov-ai .ov-chat,
+.ov-ai__tiles {
+    box-shadow:
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+        0 10px 30px rgba(0, 0, 0, 0.18);
+}
+
+/* Words stay legible over bright or busy video. */
+.ov-ai .ov-chat,
+.ov-ai__footers {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+.ov-ai .ov-msg--user,
+.ov-ai .ov-send {
+    text-shadow: none;
+}
+
+.ov-ai .ov-msg--answer {
+    background: rgba(12, 28, 39, 0.35);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.22);
+}
+
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion {
+    background: rgba(12, 28, 39, 0.3);
+}
+
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.35);
+}
+
+.ov-ai__footers .ov-footers {
+    background: linear-gradient(
+        180deg,
+        rgba(12, 28, 39, 0) 0%,
+        rgba(12, 28, 39, 0.3) 40%,
+        rgba(12, 28, 39, 0.5) 100%
+    );
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.ov-ai__footers .scene-menu-button {
+    background-color: rgba(2, 14, 22, 0.55) !important;
+}
+
+/* Pictures-in-picture fill their stack's width in every layout. */
+.ov-cam__pips .ov-cam__pip,
+.ov-ai.is-narrow .ov-cam__pips .ov-cam__pip {
+    width: 100%;
+}
+
+.ov-ai.is-narrow .ov-cam__pips {
+    width: 30%;
+    top: 12px;
+    right: 12px;
+}
+
+/* A smaller ring over the phone camera, so more of the video shows. */
+.ov-bb.is-narrow .ov-cam__overlay .ov-ring,
+.ov-ai .ov-cam__overlay .ov-ring {
+    --ov-ring: min(64cqw, 44cqh, 260px);
+}
+
+/* =====================================================================
+ * Classic's buttons beside the picture-in-pictures: expand, Flying Gripper.
+ * ===================================================================== */
+
+.ov-cam__pipdock {
+    position: absolute;
+    z-index: 3;
+    top: 14px;
+    right: 14px;
+    width: 44%;
+    max-width: 300px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.ov-cam__pipdock .ov-cam__pips {
+    position: static;
+    flex: 1;
+    width: auto;
+    max-width: none;
+}
+
+.ov-cam__pipbtns {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ov-cam__pipbtns .ov-cambtn img {
+    width: 20px;
+    height: 20px;
+    filter: brightness(0) invert(1);
+}
+
+.ov-cam__pipbtns .ov-cambtn[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.ov-cam.insets-large .ov-cam__pipdock {
+    width: 64%;
+    max-width: 440px;
+}
+
+.ov-ai.is-narrow .ov-cam__pipdock {
+    width: 42%;
+    top: 12px;
+    right: 12px;
+}
+
+.ov-ai.is-narrow .ov-cam.insets-large .ov-cam__pipdock {
+    width: 62%;
+}
+
+/* =====================================================================
+ * Classic's flying gripper pad: it lays itself out over a scene area of
+ * --scene-area-width by --scene-area-height, so give it the container's.
+ * ===================================================================== */
+
+.ov-cam__overlay:has(.ov-flypad),
+.ov-cam__overlay:has(.ov-takeover) {
+    inset: 0;
+    bottom: 0;
+    top: 0;
+}
+
+.ov-takeover {
+    position: absolute;
+    inset: 0;
+}
+
+.ov-flypad {
+    position: absolute;
+    inset: 0;
+    container-type: size;
+    pointer-events: none;
+}
+
+.ov-flypad .fgpad {
+    --scene-area-width: min(100cqw, calc(100cqh * 9 / 16));
+    --scene-area-height: 100cqh;
+    --w: var(--scene-area-width);
+    height: 100cqh;
+}
+
+.ov-flypad .fgpad button {
+    pointer-events: auto;
+}
+
+/* In a controls area of its own (Big Buttons, wide): as large as it fits. */
+.ov-bb__pad > .ov-flypad--panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+}
+
+.ov-flypad--panel .fgpad {
+    --scene-area-width: min(100cqw, calc(100cqh * 0.75));
+}
+
+/* =====================================================================
+ * AI Assist chat: nearly clear, no blur, so the views show through.
+ * ===================================================================== */
+
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.12);
+    --ov-float-blur: none;
+}
+
+.ov-ai .ov-chat {
+    background: var(--ov-float);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
+}
+
+.ov-ai .ov-chat__head,
+.ov-ai .ov-taskstatus {
+    box-shadow: none;
+}
+
+.ov-ai .ov-chat,
+.ov-ai .ov-chat * {
+    text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.85),
+        0 0 10px rgba(0, 0, 0, 0.5);
+}
+
+.ov-ai .ov-msg--user,
+.ov-ai .ov-msg--user *,
+.ov-ai .ov-send,
+.ov-ai .ov-send * {
+    text-shadow: none;
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.22);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.16);
+}
+
+.ov-ai .ov-msg--user {
+    background: rgba(3, 3, 171, 0.75);
+}
+
+.ov-ai__tiles {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(12, 28, 39, 0.12);
+}
+
+/* The turn halves' keys sit above their taller icon-and-name block. */
+.ov-ring__turn .ov-bigbtn__key {
+    transform: translate(-50%, calc(-50% - var(--ov-ring) * 0.13));
+}
+
+/* =====================================================================
+ * The view switcher: round badges in the style of Classic's status badge,
+ * beside the collision detection and DrinkLock badges. Every target is at
+ * least 44 px; the current view also shows its name.
+ * ===================================================================== */
+
+.ov-tabs {
+    height: 56px;
+    gap: 12px;
+    padding: 6px 10px;
+    background: var(--brand-navy);
+    border-bottom: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* The row matches the view below it. */
+.ov-shell.is-classic .ov-tabs {
+    background: #000;
+}
+
+.ov-tabs__track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    border: none;
+}
+
+.ov-tab {
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: radial-gradient(
+        circle at 50% 35%,
+        hsl(204deg 35% 22%),
+        hsl(204deg 45% 11%)
+    );
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 0 14px rgba(0, 0, 0, 0.4);
+    color: rgba(255, 255, 255, 0.82) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    transition:
+        background 200ms ease-out,
+        box-shadow 200ms ease-out,
+        color 200ms ease-out;
+}
+
+.ov-tab__icon {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+}
+
+.ov-tab__icon svg {
+    width: 20px;
+    height: 20px;
+    opacity: 1;
+    filter: none;
+}
+
+/* Names: shown for the current view, and for all of them where there is room. */
+.ov-tab__label {
+    display: none;
+    padding-right: 18px;
+    white-space: nowrap;
+}
+
+.ov-tab.is-on .ov-tab__label {
+    display: inline;
+}
+
+.ov-tab.is-on .ov-tab__icon {
+    width: 36px;
+    margin-left: 6px;
+}
+
+@media (min-width: 620px) {
+    .ov-tab .ov-tab__label {
+        display: inline;
+    }
+
+    .ov-tab .ov-tab__icon {
+        width: 36px;
+        margin-left: 6px;
+    }
+}
+
+@media (hover: hover) {
+    .ov-tab:hover {
+        color: #fff !important;
+        box-shadow:
+            inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+            0 0 14px rgba(0, 0, 0, 0.4);
+    }
+}
+
+.ov-tab.is-on {
+    color: #fff !important;
+    background: radial-gradient(
+        circle at 50% 30%,
+        rgba(251, 204, 219, 0.32),
+        rgba(251, 204, 219, 0.12)
+    );
+    box-shadow:
+        inset 0 0 0 1px rgba(251, 204, 219, 0.6),
+        0 0 16px rgba(251, 204, 219, 0.28) !important;
+    font-weight: 700;
+}
+
+.ov-tab.is-on .ov-tab__icon svg {
+    filter: drop-shadow(0 0 4px rgba(251, 204, 219, 0.7));
+}
+
+.ov-tab__badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+}
+
+/* Classic's status badges, in the same row. */
+.ov-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ov-badge {
+    display: grid;
+    place-items: center;
+    width: 0;
+    height: 44px;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateY(-12px);
+    transition:
+        width 300ms ease-out,
+        opacity 300ms ease-out,
+        transform 300ms ease-out;
+}
+
+.ov-badge.is-on {
+    width: 44px;
+    opacity: 1;
+    transform: none;
+}
+
+.ov-badge img {
+    width: 40px;
+    height: 40px;
+    max-width: none;
+}
+
+.ov-badge--drink img {
+    width: 26px;
+    height: 27px;
+}
+
+/* The badges now live in the switcher's row, so Classic needs no row of its own. */
+.ov-shell .viewport-status-bar {
+    display: none;
+}
+
+.ov-shell #mobile-operator-body.viewport-status-on {
+    --viewport-status-offset: 0px;
+}
+
+/* =====================================================================
+ * Round icon buttons: no padding, so the icon is centered in the circle.
+ * Classic's global button style pads every button 0.5em 1em, which in a
+ * 44 px circle pushes a 20 px icon off to the right.
+ * ===================================================================== */
+
+.ov-cambtn,
+.ov-cam__swap,
+.ov-cam__pipbtn,
+.ov-3d__home,
+.ov-chat__toggle,
+.ov-mic,
+.ov-vkey,
+.ov-iconbtn {
+    padding: 0;
+}
+
+.ov-cambtn > svg,
+.ov-cambtn > img,
+.ov-cambtn > span {
+    display: block;
+    margin: auto;
+}
+
+/* AI Assist chat: about 10% more opaque than before, for legibility. */
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.22);
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.32);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.26);
+}
+
+.ov-ai .ov-msg--user {
+    background: rgba(3, 3, 171, 0.85);
+}
+
+/* AI Assist chat: another 20% more opaque, for legibility over busy views. */
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.42);
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.52);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.46);
+}
+
+.ov-ai .ov-msg--user {
+    background: rgba(3, 3, 171, 0.95);
+}
+
+/* =====================================================================
+ * AI Assist chat opacity, chosen with the button in its header:
+ * --ov-chat-alpha is 0.2, 0.4 or 0.7. Bubbles stay 10 points more opaque.
+ * ===================================================================== */
+
+.ov-ai {
+    --ov-chat-alpha: 0.4;
+    --ov-float: rgba(12, 28, 39, var(--ov-chat-alpha));
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, calc(var(--ov-chat-alpha) + 0.1));
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, calc(var(--ov-chat-alpha) + 0.06));
+}
+
+.ov-chat__opacity {
+    margin-left: auto;
+    height: 32px;
+    min-width: 44px;
+    padding: 0 10px 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff !important;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ov-chat__opacity svg {
+    flex: none;
+}
+
+/* =====================================================================
+ * AI Assist, Flying Gripper: the pad gets the camera area no overlay covers,
+ * so every button on it, Exit included, can be pressed.
+ * ===================================================================== */
+
+.ov-ai.is-narrow .ov-cam.is-flying .ov-cam__overlay {
+    top: 0;
+    bottom: calc(var(--ov-ai-overlay-h, 50%) + 8px);
+    left: 0;
+    right: 0;
+}
+
+.ov-ai.is-wide .ov-cam.is-flying .ov-cam__overlay {
+    top: 0;
+    bottom: var(--ov-ai-footers-h, 150px);
+    left: 0;
+    right: 0;
+}
+
+/* =====================================================================
+ * AI Assist chat, expanded with the button in its header.
+ * ===================================================================== */
+
+.ov-chat__opacity {
+    margin-left: auto;
+}
+
+.ov-chat__expand {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.ov-chat__expand img {
+    width: 16px;
+    height: 16px;
+    filter: brightness(0) invert(1);
+}
+
+.ov-ai.is-wide.chat-expanded .ov-ai__overlay {
+    width: min(760px, 56vw);
+}
+
+.ov-ai.is-wide.chat-expanded .ov-chat {
+    height: 100%;
+}
+
+.ov-ai.is-narrow.chat-expanded .ov-chat {
+    max-height: calc(100dvh - 56px - var(--ov-ai-footers-h, 150px) - 24px);
+}
+
+/* Phones: the expanded chat stops below the camera buttons and small views,
+   so they stay pressable. */
+.ov-ai.is-narrow.chat-expanded .ov-chat {
+    max-height: calc(100dvh - 56px - var(--ov-ai-footers-h, 150px) - 200px);
+}
+
+/* =====================================================================
+ * The expanded AI Assist chat is solid, for reading; the compact one keeps
+ * the opacity chosen with its button.
+ * ===================================================================== */
+
+.ov-ai.chat-expanded .ov-chat {
+    background: var(--brand-navy);
+    box-shadow:
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+        0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+.ov-ai.chat-expanded .ov-chat,
+.ov-ai.chat-expanded .ov-chat * {
+    text-shadow: none;
+}
+
+.ov-ai.chat-expanded .ov-msg--answer,
+.ov-ai.chat-expanded .ov-tool,
+.ov-ai.chat-expanded .ov-suggestion,
+.ov-ai.chat-expanded .ov-composer textarea {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.ov-ai.chat-expanded .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.2);
+}
+
+.ov-ai.chat-expanded .ov-chat__expand {
+    margin-left: auto;
+}

@@ -63,6 +63,14 @@ const negativeButtonPadFunctions = new Set<ButtonPadButton>([
     ButtonPadButton.WristRollLeft,
 ]);
 
+/**
+ * Sign of the velocity a button sends its joint: -1 for the buttons that move their
+ * joint in the negative direction, 1 otherwise.
+ */
+export function buttonVelocitySign(button: ButtonPadButton): 1 | -1 {
+    return negativeButtonPadFunctions.has(button) ? -1 : 1;
+}
+
 /** Functions called when the user interacts with a button. */
 export type ButtonFunctions = {
     onClick: () => void;
@@ -326,6 +334,16 @@ export class ButtonFunctionProvider extends FunctionProvider {
         }
 
         this.notifyOperator();
+    }
+
+    /**
+     * The state a button is in now, without collision monitor feedback.
+     *
+     * Args:
+     *     button: The button to look up.
+     */
+    public getButtonState(button: ButtonPadButton): ButtonState {
+        return this.buttonStateMap.get(button) ?? ButtonState.Inactive;
     }
 
     /**

@@ -589,6 +589,37 @@ export class RemoteRobot extends React.Component<{}, any> {
     }
 
     // @flag voice_control_interface
+    /** Start or stop the head cameras' point clouds. */
+    setRgbdStream(enabled: boolean) {
+        this.robotChannel({ type: "setRgbdStream", enabled });
+    }
+
+    getRobotModel() {
+        this.robotChannel({ type: "getRobotModel" });
+    }
+
+    /** Stop or resume a camera's video while no view shows it. */
+    setVideoPaused(stream: "overhead" | "gripper", paused: boolean) {
+        this.robotChannel({ type: "setVideoPaused", stream, paused });
+    }
+
+    getHarnessCapability() {
+        this.robotChannel({ type: "getHarnessCapability" });
+    }
+
+    /** Give the harness a task; its progress arrives as harnessEvent messages. */
+    harnessRun(id: string, text: string) {
+        this.robotChannel({ type: "harnessRun", id, text });
+    }
+
+    harnessStop() {
+        this.robotChannel({ type: "harnessStop" });
+    }
+
+    harnessReset() {
+        this.robotChannel({ type: "harnessReset" });
+    }
+
     requestVoiceToken() {
         let cmd: RequestVoiceTokenCommand = {
             type: "requestVoiceToken",

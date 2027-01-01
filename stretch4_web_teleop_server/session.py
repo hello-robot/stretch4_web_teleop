@@ -50,19 +50,24 @@ import aiohttp
 from aiohttp import web
 
 from stretch4_web_teleop_server.config import ServerConfig
+from stretch4_web_teleop_server.harness import HARNESS_COMMANDS, HarnessManager
 from stretch4_web_teleop_server.media import RobotMedia
+from stretch4_web_teleop_server.rgbd import RGBD_COMMANDS, RgbdStreamer
 from stretch4_web_teleop_server.webrtc import MediaPeer, is_nearby
 
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = 2
 HELLO_TIMEOUT_S = 10.0
+VIDEO_STREAMS = frozenset({"overhead", "gripper"})
 PING_INTERVAL_S = 1.0
 OPERATOR_TIMEOUT_S = 6.0
 """An operator silent this long on "messages" has lost their peer connection: the robot
 stops, and waits for them to ask for a new one. The session itself ends when a LAN
 operator's websocket closes or a cloud operator's seat is released."""
 LOSSY_TYPES = frozenset({"validJointState", "odom", "amclPose"})
+BULK_TYPES = frozenset({"rgbdCloud"})
+"""Lossy messages that are large: dropped before they crowd out the others."""
 
 
 # ------------------------------------------------------------------ serialisation
@@ -129,6 +134,8 @@ class Session:
         self.ended = False
         self.end_reason = ""
         self.voice_registered = False
+        self.video_paused: set[str] = set()
+        """The cameras this operator does not show now; their tracks send nothing."""
         self.use_stun = True
         """Offer STUN candidates. LAN operators on the robot's own networks need none,
         which saves the wait for STUN answers on every offer."""
@@ -173,6 +180,18 @@ class TeleopServer:
         self._runner: web.AppRunner | None = None
         self._http: aiohttp.ClientSession | None = None
         self._loopback_ssl = _loopback_ssl_context(config.repo_dir)
+        self.harness = HarnessManager(
+            self._enqueue,
+            Path.home() / ".local" / "state" / "stretch4_web_teleop" / "harness",
+            go=config.harness_go,
+            backend=config.harness_backend,
+            model=config.harness_model,
+            max_turns=config.harness_max_turns,
+            turn_timeout_s=config.harness_turn_timeout_s,
+            port=config.harness_port,
+            on_task_start=self._stop_teleop_for_harness,
+        )
+        self.rgbd = RgbdStreamer(self.emit)
 
     # -------------------------------------------------------------- lifecycle
 
@@ -198,6 +217,8 @@ class TeleopServer:
     async def stop(self) -> None:
         if self.session is not None:
             await self._end(self.session, "robot shutting down", notify=True)
+        await self.harness.close()
+        self.rgbd.stop()
         if self._runner is not None:
             await self._runner.cleanup()
         if self._http is not None:
@@ -215,9 +236,15 @@ class TeleopServer:
             # Nobody to tell. The operator asks for the state it needs on connecting.
             return
         if lossy and isinstance(message, dict):
-            if session.peer is not None and session.peer.send_telemetry(dumps(message)):
+            bulk = message.get("type") in BULK_TYPES
+            if session.peer is not None and session.peer.send_telemetry(
+                dumps(message), bulk=bulk
+            ):
                 return
-            session.lossy[message.get("type", "")] = message
+            key = message.get("type", "")
+            if "camera" in message:
+                key = f"{key}:{message['camera']}:{message.get('part', 0)}"
+            session.lossy[key] = message
         else:
             session.reliable.append(message)
         session.wake.set()
@@ -467,6 +494,7 @@ class TeleopServer:
         except Exception:
             logger.exception("%s: could not create a WebRTC offer", session)
             return
+        peer.set_video_paused(session.video_paused)
         if session.peer is not peer or session.ended:
             return
         if session.is_cloud:
@@ -554,6 +582,8 @@ class TeleopServer:
         kind = message.get("type")
         if kind == "setCameraPerspective":
             self.media.set_perspective(message.get("perspective", ""))
+        elif kind == "setVideoPaused":
+            self._set_video_paused(session, message)
         elif kind == "setExpandedGripper":
             # The expanded gripper view was a crop of a stream the interface no longer
             # shows; the gripper stream is the overlay view either way.
@@ -570,6 +600,10 @@ class TeleopServer:
             )
         elif kind == "requestVoiceToken":
             asyncio.ensure_future(self._relay_voice_token(session))
+        elif kind in HARNESS_COMMANDS:
+            self.harness.handle(message)
+        elif kind in RGBD_COMMANDS:
+            self.rgbd.handle(message)
         elif self.robot is None:
             logger.warning("Dropped %s: ROS is not up yet", kind)
         else:
@@ -577,6 +611,19 @@ class TeleopServer:
                 self.robot.handle_command(message)
             except Exception:
                 logger.exception("Command %s failed", kind)
+
+    def _set_video_paused(self, session: Session, message: dict) -> None:
+        """Pause or resume a camera for this operator, e.g. while no view shows it."""
+        stream = message.get("stream")
+        if stream not in VIDEO_STREAMS:
+            logger.warning("setVideoPaused: unknown stream %r", stream)
+            return
+        if message.get("paused"):
+            session.video_paused.add(stream)
+        else:
+            session.video_paused.discard(stream)
+        if session.peer is not None:
+            session.peer.set_video_paused(session.video_paused)
 
     async def _keepalive(self, session: Session) -> None:
         """Ping every second; stop the robot when the operator stops answering."""
@@ -598,7 +645,17 @@ class TeleopServer:
                 session, {"kind": "ping", "t": int(time.time() * 1000)}
             )
 
+    def _stop_teleop_for_harness(self) -> None:
+        """A harness task is starting: end teleop motion and autonomous goals first."""
+        if self.robot is not None:
+            try:
+                self.robot.on_session_end()
+            except Exception:
+                logger.exception("Stopping the robot for the harness failed")
+
     def _stop_robot(self, session: Session) -> None:
+        self.harness.on_operator_left()
+        self.rgbd.stop()
         if self.robot is not None:
             try:
                 self.robot.on_session_end()

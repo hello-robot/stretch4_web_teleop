@@ -25,7 +25,12 @@ import {
     setMaxEeSpeed,
     ToolMetadata,
     waitUntil,
-    WebRTCMessage
+    WebRTCMessage,
+    HarnessCapabilityMessage,
+    HarnessEventMessage,
+    RgbdCloudMessage,
+    RobotModelMessage,
+    ValidJointStateMessage,
 } from "shared/util";
 import { RobotConnection } from "shared/robotconnection";
 import { waitUntilAsync } from "../../../shared/util";
@@ -44,7 +49,20 @@ import { PregraspFunctionProvider } from "./function_providers/PregraspFunctionP
 import { MovementRecorderFunctionProvider } from "./function_providers/MovementRecorderFunctionProvider";
 import { RunStopFunctionProvider } from "./function_providers/RunStopFunctionProvider";
 import { UnderMapFunctionProvider } from "./function_providers/UnderMapFunctionProvider";
-import { MobileOperator } from "./MobileOperator";
+import { OperatorShell } from "./views/OperatorShell";
+import {
+    configureHarnessSender,
+    handleHarnessCapability,
+    handleHarnessEvent,
+    stopHarnessTask,
+} from "./harness/harnessStore";
+import {
+    configureRgbdSender,
+    handleRgbdCloud,
+    handleRobotModel,
+    setRobotPose,
+} from "./rgbd/rgbdStore";
+import { configureVideoSender } from "./videoViewerStore";
 import { localizeFlow } from "./localize/localizeFlowStore";
 import { notifyRemoteStreams } from "./remoteStreamStore";
 import { RobotAudioPlayer } from "./utils/robotAudioPlayer";
@@ -314,6 +332,7 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
 
     switch (message.type) {
         case "validJointState":
+            setRobotPose((message as ValidJointStateMessage).robotPose);
             remoteRobot.sensors.checkValidJointState(
                 message.robotPose,
                 message.jointsInLimits,
@@ -444,6 +463,18 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
                 (message as CollisionMonitorFeedbackMessage).status
             );
             break;
+        case "rgbdCloud":
+            handleRgbdCloud(message as RgbdCloudMessage);
+            break;
+        case "robotModel":
+            handleRobotModel(message as RobotModelMessage);
+            break;
+        case "harnessCapability":
+            handleHarnessCapability(message as HarnessCapabilityMessage);
+            break;
+        case "harnessEvent":
+            handleHarnessEvent(message as HarnessEventMessage);
+            break;
         case "collisionAvoidance":
             collisionAvoidanceFunctionProvider.updateState({
                 enabled: (message as CollisionAvoidanceMessage).enabled,
@@ -493,6 +524,20 @@ function configureRemoteRobot() {
     configureVoiceTokenRelay(() => remoteRobot.requestVoiceToken());
     remoteRobot.getMaxEeSpeed();
     remoteRobot.getCollisionAvoidance();
+    configureHarnessSender({
+        run: (id, text) => remoteRobot.harnessRun(id, text),
+        stop: () => remoteRobot.harnessStop(),
+        reset: () => remoteRobot.harnessReset(),
+    });
+    remoteRobot.getHarnessCapability();
+    configureRgbdSender({
+        setStream: (enabled) => remoteRobot.setRgbdStream(enabled),
+        getModel: () => remoteRobot.getRobotModel(),
+    });
+    configureVideoSender({
+        setPaused: (stream, paused) =>
+            remoteRobot.setVideoPaused(stream, paused),
+    });
     FunctionProvider.addRemoteRobot(remoteRobot);
     remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
@@ -510,11 +555,13 @@ function configureRemoteRobot() {
     );
     runStopFunctionProvider.setOnRunStopEngagedCallback(() => {
         stopAllRobotMovement(false);
+        stopHarnessTask();
     });
     remoteRobot.sensors.setRunStopFunctionProviderCallback(
         (enabled: boolean) => {
             if (enabled) {
                 stopAllRobotMovement(false);
+                stopHarnessTask();
             }
             runStopFunctionProvider.updateRunStopState(enabled);
         }
@@ -805,9 +852,9 @@ function renderOperator(storageHandler: StorageHandler) {
         layout.pilotControlsCurrent
     );
 
-    // The Mobile teleoperation UI
+    // The operator views: Classic (the mobile teleop UI), Big Buttons and AI.
     root.render(
-        <MobileOperator
+        <OperatorShell
             remoteStreams={allRemoteStreams}
             layout={layout}
             storageHandler={storageHandler}
@@ -828,6 +875,9 @@ function disconnectFromRobot(): void {
     // @flag voice_control_interface
     configureVoiceTokenRelay(null);
     setOperatorVoiceSvc(false);
+    configureHarnessSender(null);
+    configureRgbdSender(null);
+    configureVideoSender(null);
     connection.hangup();
     connection.stop();
 }

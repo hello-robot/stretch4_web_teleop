@@ -8,6 +8,8 @@ import {
 } from "shared/cameraClick";
 import { className, RemoteStream } from "shared/util";
 import { PickDepthOverlay } from "../static_components/PickDepthOverlay";
+import { useOnScreen } from "../react_hooks/useOnScreen";
+import { useVideoViewer } from "../videoViewerStore";
 import { CameraViewId } from "../utils/component_definitions";
 import {
     remoteStreamRevision,
@@ -30,6 +32,11 @@ export const SimpleCameraView = (props: {
     pickDepth?: PickDepth;
     /** Whether the last click needs confirming, so is to be marked. */
     isPickDoubtful?: boolean;
+    /**
+     * False while the view is hidden in a way the page cannot tell, e.g. faded out or
+     * slid aside. The robot stops sending a camera no view shows.
+     */
+    shown?: boolean;
 }) => {
     // Reference to the video element
     const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -44,6 +51,11 @@ export const SimpleCameraView = (props: {
     const stream: MediaStream | null = getStream(props.id, props.remoteStreams);
     // Reference to the div immediately around the video element
     const videoAreaRef = React.useRef<HTMLDivElement>(null);
+    const onScreen = useOnScreen(videoAreaRef);
+    useVideoViewer(
+        props.id === CameraViewId.gripper ? "gripper" : "overhead",
+        onScreen && props.shown !== false,
+    );
     // Boolean representing if the video stream needs to be constrained by height
     // (constrained by width otherwise)
     const [constrainedHeight, setConstrainedHeight] =

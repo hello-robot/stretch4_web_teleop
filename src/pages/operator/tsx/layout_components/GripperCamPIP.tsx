@@ -89,6 +89,7 @@ const GripperCamPIP: React.FC<GripperCamPIPProps> = ({
                                 onPick={onPick}
                                 pickDepth={pickDepth}
                                 isPickDoubtful={isPickDoubtful}
+                                shown={isVisible || isFlyingGripper}
                             />
                         </div>
                     </motion.div>

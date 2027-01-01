@@ -123,6 +123,18 @@ class ServerConfig:
     video_niceness: int = 0
     """Niceness of the camera threads; 0 keeps normal priority. Above 0, video yields
     the CPU to the rest of the robot when it is busy, at the cost of latency."""
+    harness_go: bool = True
+    """Let the harness move the robot. Off, its model can only look and read status."""
+    harness_backend: str = "live"
+    """live: the real robot through stretch_body_server. mock: an in-memory robot."""
+    harness_model: str = ""
+    """Model passed to the harness runner; empty uses the runner's default."""
+    harness_max_turns: int = 500
+    harness_turn_timeout_s: float = 120.0
+    """Time allowed per turn. A task is stopped after harness_max_turns times this; a
+    turn can hold a long drive or navigation as well as the model's own thinking."""
+    harness_port: int = 8089
+    """Loopback port of the harness gateway the bridge starts."""
 
     @property
     def firebase_enabled(self) -> bool:
@@ -222,4 +234,26 @@ def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
             "WEB_TELEOP_USE_COMPLIANT_GRIPPER_CALIBRATION", "1"
         ).lower()
         in TRUTHY,
+        harness_go=setting("WEB_TELEOP_HARNESS_GO", "1").lower() in TRUTHY,
+        harness_backend=_harness_backend(setting("WEB_TELEOP_HARNESS_BACKEND", "live")),
+        harness_model=setting("WEB_TELEOP_HARNESS_MODEL"),
+        harness_max_turns=int(setting("WEB_TELEOP_HARNESS_MAX_TURNS", "500")),
+        harness_turn_timeout_s=float(
+            setting("WEB_TELEOP_HARNESS_TURN_TIMEOUT_S", "120")
+        ),
+        harness_port=int(setting("WEB_TELEOP_HARNESS_PORT", "8089")),
     )
+
+
+def _harness_backend(value: str) -> str:
+    """Validate WEB_TELEOP_HARNESS_BACKEND.
+
+    Raises:
+        ValueError: It is neither live nor mock.
+    """
+    value = (value or "live").strip().lower()
+    if value not in ("live", "mock"):
+        raise ValueError(
+            f"WEB_TELEOP_HARNESS_BACKEND must be live or mock, not {value!r}."
+        )
+    return value

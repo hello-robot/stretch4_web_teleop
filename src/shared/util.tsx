@@ -107,6 +107,10 @@ export type WebRTCMessage =
     | MaxEeSpeedMessage
     | CollisionAvoidanceMessage
     | CollisionMonitorFeedbackMessage
+    | HarnessCapabilityMessage
+    | HarnessEventMessage
+    | RgbdCloudMessage
+    | RobotModelMessage
     | cmd;
 
 /**
@@ -160,6 +164,110 @@ export interface CollisionMonitorFeedbackMessage {
 export interface ROSTwist {
     linear?: { x?: number; y?: number; z?: number };
     angular?: { x?: number; y?: number; z?: number };
+}
+
+/**
+ * Robot -> operator: one part of a head camera's colored point cloud, in base_footprint.
+ * See stretch4_web_teleop_server/rgbd.py.
+ */
+export interface RgbdCloudMessage {
+    type: "rgbdCloud";
+    camera: "left" | "right";
+    part: number;
+    parts: number;
+    count: number;
+    /** base64 int16 little-endian x, y, z in millimetres. */
+    points: string;
+    /** base64 uint8 r, g, b. */
+    colors: string;
+}
+
+export interface RobotModelVisual {
+    /** Path of the mesh inside the stretch4_urdf package. */
+    mesh: string;
+    xyz: number[];
+    rpy: number[];
+    scale: number[];
+    color?: number[];
+}
+
+export interface RobotModelJoint {
+    name: string;
+    type: string;
+    parent: string;
+    child: string;
+    xyz: number[];
+    rpy: number[];
+    axis: number[];
+    mimic?: { joint: string; multiplier: number; offset: number };
+}
+
+/** Robot -> operator: this robot's calibrated URDF, reduced to links and joints. */
+export interface RobotModelMessage {
+    type: "robotModel";
+    links?: { name: string; visuals: RobotModelVisual[] }[];
+    joints?: RobotModelJoint[];
+    error?: string;
+}
+
+/** What the robot's stretch4_harness bridge is doing. */
+export type HarnessState = "idle" | "starting" | "ready" | "running";
+
+/**
+ * Robot -> operator reply to getHarnessCapability, resent when the harness's state
+ * changes. The AI view is offered only when `available`.
+ */
+export interface HarnessCapabilityMessage {
+    type: "harnessCapability";
+    available: boolean;
+    /** Why it is unavailable, or why it last failed. */
+    reason: string;
+    /** Whether the harness may move the robot; false means look and read only. */
+    go: boolean;
+    backend: string;
+    model: string;
+    state: HarnessState;
+}
+
+/** Events a harness task reports, see stretch4_web_teleop_server/harness_bridge.py. */
+export type HarnessEventName =
+    | "ready"
+    | "started"
+    | "reasoning"
+    | "tool_call"
+    | "tool_result"
+    | "image"
+    | "done"
+    | "reset"
+    | "error";
+
+/** Robot -> operator progress of a harness task. */
+export interface HarnessEventMessage {
+    type: "harnessEvent";
+    event: HarnessEventName;
+    /** The task it belongs to: the id the operator sent with harnessRun. */
+    id?: string | null;
+    turn?: number;
+    /** reasoning: the model's words. */
+    text?: string;
+    /** tool_call / tool_result */
+    tool?: string;
+    args?: Record<string, unknown>;
+    elapsed_s?: number;
+    is_error?: boolean;
+    /** image: the camera, and a base64 JPEG thumbnail when it fit in a message. */
+    camera?: string;
+    jpeg?: string;
+    /** done */
+    ok?: boolean;
+    answer?: string;
+    error?: string;
+    turns?: number;
+    tools_used?: string[];
+    cost_usd?: number;
+    stopped?: boolean;
+    /** error */
+    message?: string;
 }
 
 /** Robot -> operator reply to getVoiceCapability. */

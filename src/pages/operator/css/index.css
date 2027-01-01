@@ -31,8 +31,10 @@
     --anim-timing-rubberband: cubic-bezier(0.34, 1.56, 0.64, 1);
 
     /* Sizing */
-    --scene-area-width: calc(((100dvh - 151px) * 9) / 16);
-    --scene-area-height: calc(-151px + 100dvh);
+    /* Height of the operator view tabs (OperatorShell sets it on <html>). */
+    --view-tabs-h: 0px;
+    --scene-area-width: calc(((100dvh - 151px - var(--view-tabs-h)) * 9) / 16);
+    --scene-area-height: calc(-151px - var(--view-tabs-h) + 100dvh);
 
     /* Button pad tokens, shared by DirectionalPad (Drive / Arm + Hand /
        Wrist) and FlyingGripperPad*/

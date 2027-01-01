@@ -57,6 +57,7 @@ import { HomingBanner } from "./basic_components/HomingBanner";
 import { AutoNavBanner } from "./basic_components/AutoNavBanner";
 import FooterGlobal from "./layout_components/FooterGlobal";
 import GripperCamPIP from "./layout_components/GripperCamPIP";
+import { Classic3DPip } from "./views/shared/Classic3DPip";
 import Toasts, { useToasts } from "./layout_components/Toasts";
 import { useExclusiveModal } from "./react_hooks/useExclusiveModal";
 import type {
@@ -86,6 +87,8 @@ export const MobileOperator = (props: {
     remoteStreams: Map<string, RemoteStream>;
     layout: LayoutDefinition;
     storageHandler: StorageHandler;
+    /** Open on the map or the saved poses, when another view sends the operator here. */
+    initialIntent?: "autonav" | "saved-poses";
 }) => {
     const [buttonCollision, setButtonCollision] = React.useState<
         ButtonPadButton[]
@@ -475,6 +478,15 @@ export const MobileOperator = (props: {
         },
         [],
     );
+
+    React.useEffect(() => {
+        if (props.initialIntent === "autonav") {
+            setSceneSelected("autonav");
+            swipeableViewsIdxSet(1);
+        } else if (props.initialIntent === "saved-poses") {
+            movementRecorderFunctionProvider.setModalOpen(true);
+        }
+    }, [props.initialIntent]);
 
     const alertTimeoutDuration = 100; // milliseconds
     React.useEffect(() => {
@@ -872,6 +884,11 @@ export const MobileOperator = (props: {
                                 setIsPickingPregrasp((picking) => !picking)
                             }
                             pregraspPick={pregraspPick}
+                        />
+                        <Classic3DPip
+                            active={
+                                swipeableViewsIdx === 0 && !isFlyingGripper
+                            }
                         />
                         <GripperCamPIP
                             cameraID={CameraViewId.gripper}

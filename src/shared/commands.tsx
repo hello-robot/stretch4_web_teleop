@@ -38,7 +38,55 @@ export type cmd =
     | GetPregraspDepthCommand
     | ShutdownCommand
     | GetVoiceCapabilityCommand
-    | RequestVoiceTokenCommand;
+    | RequestVoiceTokenCommand
+    | GetHarnessCapabilityCommand
+    | HarnessRunCommand
+    | HarnessStopCommand
+    | HarnessResetCommand
+    | SetRgbdStreamCommand
+    | GetRobotModelCommand
+    | SetVideoPausedCommand;
+
+/** Stop or resume a camera's video while no view shows it. */
+export interface SetVideoPausedCommand {
+    type: "setVideoPaused";
+    stream: "overhead" | "gripper";
+    paused: boolean;
+}
+
+/** Stream the head cameras' point clouds while a 3D view is open. */
+export interface SetRgbdStreamCommand {
+    type: "setRgbdStream";
+    enabled: boolean;
+}
+
+/** Ask for this robot's model; answered with a RobotModelMessage. */
+export interface GetRobotModelCommand {
+    type: "getRobotModel";
+}
+
+/** Ask whether the robot has stretch4_harness; answered with a HarnessCapabilityMessage. */
+export interface GetHarnessCapabilityCommand {
+    type: "getHarnessCapability";
+}
+
+/** Give the harness's cloud model a task in plain words. */
+export interface HarnessRunCommand {
+    type: "harnessRun";
+    /** Chosen by the operator; every HarnessEventMessage of this task carries it. */
+    id: string;
+    text: string;
+}
+
+/** Stop the harness task: its model's turn ends and the robot halts. */
+export interface HarnessStopCommand {
+    type: "harnessStop";
+}
+
+/** Forget the harness conversation, so the next task starts fresh. */
+export interface HarnessResetCommand {
+    type: "harnessReset";
+}
 
 export interface AutoDockCommand {
     type: "autoDock";

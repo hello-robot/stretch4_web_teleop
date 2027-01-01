@@ -79,6 +79,21 @@ def test_load_config_environment_wins_over_dotenv(tmp_path):
     assert not cfg.firebase_enabled
 
 
+def test_load_config_harness_turn_limits(tmp_path):
+    (tmp_path / "features.json").write_text("{}")
+    defaults = config.load_config({"WEB_TELEOP_REPO_DIR": str(tmp_path)})
+    assert defaults.harness_max_turns == 500
+    assert defaults.harness_turn_timeout_s == 120.0
+    cfg = config.load_config(
+        {
+            "WEB_TELEOP_REPO_DIR": str(tmp_path),
+            "WEB_TELEOP_HARNESS_MAX_TURNS": "40",
+            "WEB_TELEOP_HARNESS_TURN_TIMEOUT_S": "90",
+        }
+    )
+    assert (cfg.harness_max_turns, cfg.harness_turn_timeout_s) == (40, 90.0)
+
+
 def test_load_config_rejects_unknown_hosting_mode(tmp_path):
     (tmp_path / "features.json").write_text("{}")
     with pytest.raises(ValueError):
@@ -195,6 +210,94 @@ def test_video_feed_fans_out_the_newest_frame_and_stops_when_unwatched():
         assert not feed.has_viewers
         with pytest.raises(media.MediaStreamError):
             await a.recv()
+
+    asyncio.run(scenario())
+
+
+def test_paused_tracks_get_no_frames_and_do_not_count_as_viewers():
+    import asyncio
+
+    async def scenario():
+        feed = media.VideoFeed(asyncio.get_running_loop(), "test")
+        image = np.zeros((4, 6, 3), np.uint8)
+        a, b = feed.create_track(), feed.create_track()
+        a.set_paused(True)
+        assert feed.has_viewers  # b still shows it.
+        feed.push(image, 0.0)
+        await asyncio.sleep(0)
+        assert a._frame is None and b._frame is not None
+        b.set_paused(True)
+        assert not feed.has_viewers
+        assert not feed.wait_for_viewers(timeout=0.01)
+        a.set_paused(False)
+        assert feed.wait_for_viewers(timeout=0.01)
+        a.stop()
+        b.stop()
+
+    asyncio.run(scenario())
+
+
+def test_camera_reads_nothing_while_no_one_watches():
+    import asyncio
+    import threading
+    import time
+
+    class FakeImage:
+        def is_compressed(self):
+            return False
+
+        image_raw = np.zeros((8, 8, 3), np.uint8)
+
+    class FakeStream:
+        def __init__(self):
+            self.read = 0
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            self.read += 1
+            time.sleep(0.005)
+            return type("Frame", (), {"data": FakeImage(), "timestamp": 0.0})()
+
+        def close(self):
+            pass
+
+    stream = FakeStream()
+
+    class FakeClient:
+        def camera_left_compressed(self, **kwargs):
+            return stream
+
+        camera_right_compressed = camera_center_compressed = camera_left_compressed
+
+    async def scenario():
+        feed = media.VideoFeed(asyncio.get_running_loop(), "overhead")
+        camera = media.OverheadCamera(
+            feed,
+            {"left": {}, "right": {}, "center": {}},
+            fps=0,
+            max_dim=64,
+            on_view=lambda view: None,
+        )
+        track = feed.create_track()
+        thread = threading.Thread(target=camera._stream, args=(FakeClient(),))
+        thread.start()
+        await asyncio.sleep(0.1)
+        assert camera.frames > 0
+        track.set_paused(True)
+        await asyncio.sleep(0.05)
+        read = stream.read
+        await asyncio.sleep(0.2)
+        assert stream.read <= read + 1  # Idle: no frames fetched or decoded.
+        frames = camera.frames
+        track.set_paused(False)
+        await asyncio.sleep(0.1)
+        assert camera.frames > frames
+        camera._stop.set()
+        track.stop()
+        thread.join(timeout=2.0)
+        assert not thread.is_alive()
 
     asyncio.run(scenario())
 

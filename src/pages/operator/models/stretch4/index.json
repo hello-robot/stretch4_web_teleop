@@ -1,0 +1,1240 @@
+{
+ "SE4_francis/meshes/arm_l0_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "extent": [
+     0.2097499966621399,
+     0.09414763748645782,
+     0.08028090000152588
+    ],
+    "indexCount": 7500,
+    "indexOffset": 7500,
+    "min": [
+     -0.04625000059604645,
+     -0.04707381874322891,
+     -0.04014045000076294
+    ],
+    "vertexCount": 1250,
+    "vertexOffset": 0
+   }
+  ]
+ },
+ "SE4_francis/meshes/arm_l1_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "extent": [
+     0.21975000202655792,
+     0.0891515389084816,
+     0.07528090476989746
+    ],
+    "indexCount": 7500,
+    "indexOffset": 30000,
+    "min": [
+     -0.026999996975064278,
+     -0.0445757694542408,
+     -0.03764045238494873
+    ],
+    "vertexCount": 1250,
+    "vertexOffset": 22500
+   }
+  ]
+ },
+ "SE4_francis/meshes/arm_l2_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "extent": [
+     0.22175000607967377,
+     0.08415543287992477,
+     0.07028090208768845
+    ],
+    "indexCount": 7500,
+    "indexOffset": 52500,
+    "min": [
+     1.2516975234078132e-09,
+     -0.04207771643996239,
+     -0.03514045104384422
+    ],
+    "vertexCount": 1250,
+    "vertexOffset": 45000
+   }
+  ]
+ },
+ "SE4_francis/meshes/arm_l3_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "extent": [
+     0.2237500101327896,
+     0.07915932685136795,
+     0.06528089940547943
+    ],
+    "indexCount": 7380,
+    "indexOffset": 74880,
+    "min": [
+     0.026999998837709427,
+     -0.039579663425683975,
+     -0.032640449702739716
+    ],
+    "vertexCount": 1230,
+    "vertexOffset": 67500
+   }
+  ]
+ },
+ "SE4_francis/meshes/arm_l4_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "extent": [
+     0.20999999344348907,
+     0.055718518793582916,
+     0.04208090156316757
+    ],
+    "indexCount": 528,
+    "indexOffset": 90168,
+    "min": [
+     0.046250004321336746,
+     -0.027859259396791458,
+     -0.021040450781583786
+    ],
+    "vertexCount": 88,
+    "vertexOffset": 89640
+   }
+  ]
+ },
+ "SE4_francis/meshes/base_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.42446500062942505,
+     0.4024672508239746,
+     0.1899999976158142
+    ],
+    "indexCount": 7500,
+    "indexOffset": 98736,
+    "min": [
+     -0.2121991068124771,
+     -0.19646722078323364,
+     -5.072115172310987e-09
+    ],
+    "vertexCount": 1252,
+    "vertexOffset": 91224
+   }
+  ]
+ },
+ "SE4_francis/meshes/gripper_camera_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.027129823341965675,
+     0.0560000017285347,
+     0.035950660705566406
+    ],
+    "indexCount": 1944,
+    "indexOffset": 115692,
+    "min": [
+     -0.025320375338196754,
+     -0.02800000086426735,
+     -0.01563357375562191
+    ],
+    "vertexCount": 326,
+    "vertexOffset": 113736
+   }
+  ]
+ },
+ "SE4_francis/meshes/head_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.293990820646286,
+     0.30827075242996216,
+     0.09984226524829865
+    ],
+    "indexCount": 12000,
+    "indexOffset": 131628,
+    "min": [
+     -0.09629169851541519,
+     -0.05615651234984398,
+     -0.08763785660266876
+    ],
+    "texture": "head_link",
+    "uvOffset": 155628,
+    "vertexCount": 2008,
+    "vertexOffset": 119580
+   },
+   {
+    "color": [
+     0.76,
+     0.42,
+     0.95
+    ],
+    "emissive": true,
+    "extent": [
+     0.018467634916305542,
+     0.028004392981529236,
+     0.022574912756681442
+    ],
+    "indexCount": 1536,
+    "indexOffset": 205164,
+    "min": [
+     0.18023423850536346,
+     0.15923179686069489,
+     -0.041212212294340134
+    ],
+    "vertexCount": 256,
+    "vertexOffset": 203628
+   },
+   {
+    "color": [
+     0.76,
+     0.42,
+     0.95
+    ],
+    "emissive": true,
+    "extent": [
+     0.01845623552799225,
+     0.028004644438624382,
+     0.022585202008485794
+    ],
+    "indexCount": 1536,
+    "indexOffset": 209772,
+    "min": [
+     0.18023934960365295,
+     0.008783059194684029,
+     -0.04119924083352089
+    ],
+    "vertexCount": 256,
+    "vertexOffset": 208236
+   }
+  ]
+ },
+ "SE4_francis/meshes/lift_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.16200000047683716,
+     0.1993206888437271,
+     0.17299999296665192
+    ],
+    "indexCount": 6606,
+    "indexOffset": 219452,
+    "min": [
+     -0.09738021343946457,
+     -0.04699000343680382,
+     -0.054999999701976776
+    ],
+    "vertexCount": 1101,
+    "vertexOffset": 212844
+   }
+  ]
+ },
+ "SE4_francis/meshes/mast_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "extent": [
+     0.07620800286531448,
+     0.04079999774694443,
+     1.4700000286102295
+    ],
+    "indexCount": 324,
+    "indexOffset": 233000,
+    "min": [
+     -0.03810400143265724,
+     -0.021800000220537186,
+     0.07999999821186066
+    ],
+    "vertexCount": 56,
+    "vertexOffset": 232664
+   }
+  ]
+ },
+ "SE4_francis/meshes/tool_attachment_site_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.031150000169873238,
+     0.06613453477621078,
+     0.10836182534694672
+    ],
+    "indexCount": 7500,
+    "indexOffset": 241100,
+    "min": [
+     -0.026650000363588333,
+     -0.031134536489844322,
+     -0.027977291494607925
+    ],
+    "vertexCount": 1242,
+    "vertexOffset": 233648
+   }
+  ]
+ },
+ "SE4_francis/meshes/wheel_0_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.19934937357902527,
+     0.19934937357902527,
+     0.05107327550649643
+    ],
+    "indexCount": 7500,
+    "indexOffset": 263240,
+    "min": [
+     -0.09967468678951263,
+     -0.09967468678951263,
+     -0.025842268019914627
+    ],
+    "vertexCount": 1190,
+    "vertexOffset": 256100
+   }
+  ]
+ },
+ "SE4_francis/meshes/wheel_1_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.19934937357902527,
+     0.19934937357902527,
+     0.05107327550649643
+    ],
+    "indexCount": 7500,
+    "indexOffset": 285380,
+    "min": [
+     -0.09967468678951263,
+     -0.09967468678951263,
+     -0.025842268019914627
+    ],
+    "vertexCount": 1190,
+    "vertexOffset": 278240
+   }
+  ]
+ },
+ "SE4_francis/meshes/wheel_2_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.19934937357902527,
+     0.19934937357902527,
+     0.05107327550649643
+    ],
+    "indexCount": 7500,
+    "indexOffset": 307520,
+    "min": [
+     -0.09967468678951263,
+     -0.09967468678951263,
+     -0.025842268019914627
+    ],
+    "vertexCount": 1190,
+    "vertexOffset": 300380
+   }
+  ]
+ },
+ "SE4_francis/meshes/wrist_aruco_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.029999999329447746,
+     0.029999999329447746,
+     0.0006000000284984708
+    ],
+    "indexCount": 804,
+    "indexOffset": 323336,
+    "min": [
+     -0.014999999664723873,
+     -0.014999999664723873,
+     -0.0006000000284984708
+    ],
+    "vertexCount": 136,
+    "vertexOffset": 322520
+   }
+  ]
+ },
+ "SE4_francis/meshes/wrist_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.08100000023841858,
+     0.0560000017285347,
+     0.0687604546546936
+    ],
+    "indexCount": 5730,
+    "indexOffset": 330688,
+    "min": [
+     -0.05299999937415123,
+     -0.02800000086426735,
+     -0.0009999985340982676
+    ],
+    "vertexCount": 957,
+    "vertexOffset": 324944
+   }
+  ]
+ },
+ "SE4_francis/meshes/wrist_pitch_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.07121999561786652,
+     0.07320000231266022,
+     0.05600011721253395
+    ],
+    "indexCount": 6228,
+    "indexOffset": 348388,
+    "min": [
+     -0.02800000086426735,
+     -0.07320000231266022,
+     -0.028000058606266975
+    ],
+    "vertexCount": 1040,
+    "vertexOffset": 342148
+   }
+  ]
+ },
+ "SE4_francis/meshes/wrist_reflector_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.007000000216066837,
+     0.03099999949336052,
+     0.010194112546741962
+    ],
+    "indexCount": 1320,
+    "indexOffset": 362176,
+    "min": [
+     -1.8998996820229763e-10,
+     -0.01549999974668026,
+     -0.0020000000949949026
+    ],
+    "vertexCount": 222,
+    "vertexOffset": 360844
+   }
+  ]
+ },
+ "SE4_francis/meshes/wrist_roll_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.031150000169873238,
+     0.06613453477621078,
+     0.10836182534694672
+    ],
+    "indexCount": 7500,
+    "indexOffset": 372268,
+    "min": [
+     -0.008050000295042992,
+     -0.031134536489844322,
+     -0.027977291494607925
+    ],
+    "vertexCount": 1242,
+    "vertexOffset": 364816
+   }
+  ]
+ },
+ "SE4_francis/meshes/wrist_yaw_link.STL": {
+  "file": "body",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.05600011721253395,
+     0.07121999561786652,
+     0.07320000231266022
+    ],
+    "indexCount": 6228,
+    "indexOffset": 393508,
+    "min": [
+     -0.028000058606266975,
+     -0.043219998478889465,
+     -0.07320000231266022
+    ],
+    "vertexCount": 1040,
+    "vertexOffset": 387268
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_calibration/meshes/quick_connect_interface_link.STL": {
+  "file": "eoa_wrist_dw4_tool_calibration",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.2560390830039978,
+     0.3174999952316284,
+     0.22945329546928406
+    ],
+    "indexCount": 1770,
+    "indexOffset": 1784,
+    "min": [
+     -1.3411044497146918e-10,
+     -0.1587499976158142,
+     -0.02800000086426735
+    ],
+    "vertexCount": 297,
+    "vertexOffset": 0
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_pg4/meshes/aruco_fingertip_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_pg4",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.017999999225139618,
+     0.017999999225139618,
+     0.00039999998989515007
+    ],
+    "indexCount": 468,
+    "indexOffset": 480,
+    "min": [
+     -0.008999999612569809,
+     -0.008999999612569809,
+     -0.00039999998989515007
+    ],
+    "vertexCount": 80,
+    "vertexOffset": 0
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_pg4/meshes/aruco_fingertip_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_pg4",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.017999999225139618,
+     0.017999999225139618,
+     0.00039999998989515007
+    ],
+    "indexCount": 402,
+    "indexOffset": 1832,
+    "min": [
+     -0.008999999612569809,
+     -0.008999999612569809,
+     -0.00039999998989515007
+    ],
+    "vertexCount": 69,
+    "vertexOffset": 1416
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_pg4/meshes/finger_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_pg4",
+  "parts": [
+   {
+    "color": [
+     0.05,
+     0.62,
+     0.85
+    ],
+    "extent": [
+     0.027997516095638275,
+     0.08635507524013519,
+     0.02539999969303608
+    ],
+    "indexCount": 3816,
+    "indexOffset": 6268,
+    "min": [
+     -0.02899751625955105,
+     -0.08635526895523071,
+     -0.01269999984651804
+    ],
+    "vertexCount": 605,
+    "vertexOffset": 2636
+   },
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.031888969242572784,
+     0.1208549365401268,
+     0.03875403106212616
+    ],
+    "indexCount": 7500,
+    "indexOffset": 21208,
+    "min": [
+     -0.032388970255851746,
+     -0.1203552708029747,
+     -0.017000000923871994
+    ],
+    "vertexCount": 1218,
+    "vertexOffset": 13900
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_pg4/meshes/finger_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_pg4",
+  "parts": [
+   {
+    "color": [
+     0.05,
+     0.62,
+     0.85
+    ],
+    "extent": [
+     0.027997516095638275,
+     0.08635507524013519,
+     0.02539999969303608
+    ],
+    "indexCount": 3816,
+    "indexOffset": 39840,
+    "min": [
+     -0.02899751625955105,
+     1.9403137230256107e-07,
+     -0.01269999984651804
+    ],
+    "vertexCount": 605,
+    "vertexOffset": 36208
+   },
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.03188880532979965,
+     0.1208549365401268,
+     0.03875403106212616
+    ],
+    "indexCount": 7500,
+    "indexOffset": 54780,
+    "min": [
+     -0.03238880634307861,
+     -0.000499665446113795,
+     -0.017000000923871994
+    ],
+    "vertexCount": 1218,
+    "vertexOffset": 47472
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_pg4/meshes/pjg_body_link.STL": {
+  "file": "eoa_wrist_dw4_tool_pg4",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.06989999860525131,
+     0.1419658660888672,
+     0.06319302320480347
+    ],
+    "indexCount": 7500,
+    "indexOffset": 77208,
+    "min": [
+     -1.3411044497146918e-10,
+     -0.0709829181432724,
+     -0.03200004622340202
+    ],
+    "vertexCount": 1238,
+    "vertexOffset": 69780
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/aruco_fingertip_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.017999999225139618,
+     0.017999999225139618,
+     0.00039999998989515007
+    ],
+    "indexCount": 732,
+    "indexOffset": 744,
+    "min": [
+     -0.008999999612569809,
+     -0.008999999612569809,
+     -0.00039999998989515007
+    ],
+    "vertexCount": 124,
+    "vertexOffset": 0
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/aruco_fingertip_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.017999999225139618,
+     0.017999999225139618,
+     0.00039999998989515007
+    ],
+    "indexCount": 732,
+    "indexOffset": 2952,
+    "min": [
+     -0.008999999612569809,
+     -0.008999999612569809,
+     -0.00039999998989515007
+    ],
+    "vertexCount": 124,
+    "vertexOffset": 2208
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/gripper_finger_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.19688540697097778,
+     0.06676837801933289,
+     0.014000000432133675
+    ],
+    "indexCount": 1200,
+    "indexOffset": 5604,
+    "min": [
+     -0.00010950463911285624,
+     -0.06676837801933289,
+     -0.007000000216066837
+    ],
+    "vertexCount": 198,
+    "vertexOffset": 4416
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/gripper_finger_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.19688540697097778,
+     0.06676837801933289,
+     0.014000000432133675
+    ],
+    "indexCount": 1200,
+    "indexOffset": 9192,
+    "min": [
+     -0.00010950463911285624,
+     -0.06676837801933289,
+     -0.007000000216066837
+    ],
+    "vertexCount": 198,
+    "vertexOffset": 8004
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/gripper_fingertip_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.022499999031424522,
+     0.035821400582790375,
+     0.035821400582790375
+    ],
+    "indexCount": 7500,
+    "indexOffset": 19104,
+    "min": [
+     -0.007499999832361937,
+     -0.017910700291395187,
+     -0.017910700291395187
+    ],
+    "vertexCount": 1252,
+    "vertexOffset": 11592
+   },
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.02004360780119896,
+     0.05153707414865494,
+     0.023000000044703484
+    ],
+    "indexCount": 7218,
+    "indexOffset": 41324,
+    "min": [
+     -0.014583062380552292,
+     -0.04003707319498062,
+     -0.011500000022351742
+    ],
+    "vertexCount": 1203,
+    "vertexOffset": 34104
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/gripper_fingertip_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.022499999031424522,
+     0.035821400582790375,
+     0.035821400582790375
+    ],
+    "indexCount": 7500,
+    "indexOffset": 63272,
+    "min": [
+     -0.007499999832361937,
+     -0.017910700291395187,
+     -0.017910700291395187
+    ],
+    "vertexCount": 1252,
+    "vertexOffset": 55760
+   },
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.02004360593855381,
+     0.05153707414865494,
+     0.023000000044703484
+    ],
+    "indexCount": 7212,
+    "indexOffset": 85484,
+    "min": [
+     -0.014583060517907143,
+     -0.011500000022351742,
+     -0.011500000022351742
+    ],
+    "vertexCount": 1202,
+    "vertexOffset": 78272
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4/meshes/quick_connect_interface_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.11456282436847687,
+     0.06344602257013321,
+     0.07500000298023224
+    ],
+    "indexCount": 7500,
+    "indexOffset": 107336,
+    "min": [
+     -1.3411044497146918e-10,
+     -0.031723011285066605,
+     -0.04699999839067459
+    ],
+    "vertexCount": 1238,
+    "vertexOffset": 99908
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/aruco_fingertip_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.017999999225139618,
+     0.017999999225139618,
+     0.00039999998989515007
+    ],
+    "indexCount": 732,
+    "indexOffset": 744,
+    "min": [
+     -0.008999999612569809,
+     -0.008999999612569809,
+     -0.00039999998989515007
+    ],
+    "vertexCount": 124,
+    "vertexOffset": 0
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/aruco_fingertip_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "extent": [
+     0.017999999225139618,
+     0.017999999225139618,
+     0.00039999998989515007
+    ],
+    "indexCount": 732,
+    "indexOffset": 2952,
+    "min": [
+     -0.008999999612569809,
+     -0.008999999612569809,
+     -0.00039999998989515007
+    ],
+    "vertexCount": 124,
+    "vertexOffset": 2208
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/gripper_finger_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.19688540697097778,
+     0.06676837801933289,
+     0.014000000432133675
+    ],
+    "indexCount": 1200,
+    "indexOffset": 5604,
+    "min": [
+     -0.00010950463911285624,
+     -0.06676837801933289,
+     -0.007000000216066837
+    ],
+    "vertexCount": 198,
+    "vertexOffset": 4416
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/gripper_finger_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.19688540697097778,
+     0.06676837801933289,
+     0.014000000432133675
+    ],
+    "indexCount": 1200,
+    "indexOffset": 9192,
+    "min": [
+     -0.00010950463911285624,
+     -0.06676837801933289,
+     -0.007000000216066837
+    ],
+    "vertexCount": 198,
+    "vertexOffset": 8004
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/gripper_fingertip_left_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.022499999031424522,
+     0.035821400582790375,
+     0.035821400582790375
+    ],
+    "indexCount": 7500,
+    "indexOffset": 19104,
+    "min": [
+     -0.007499999832361937,
+     -0.017910700291395187,
+     -0.017910700291395187
+    ],
+    "vertexCount": 1252,
+    "vertexOffset": 11592
+   },
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.02004360780119896,
+     0.05153707414865494,
+     0.023000000044703484
+    ],
+    "indexCount": 7218,
+    "indexOffset": 41324,
+    "min": [
+     -0.014583062380552292,
+     -0.04003707319498062,
+     -0.011500000022351742
+    ],
+    "vertexCount": 1203,
+    "vertexOffset": 34104
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/gripper_fingertip_right_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.022499999031424522,
+     0.035821400582790375,
+     0.035821400582790375
+    ],
+    "indexCount": 7500,
+    "indexOffset": 63272,
+    "min": [
+     -0.007499999832361937,
+     -0.017910700291395187,
+     -0.017910700291395187
+    ],
+    "vertexCount": 1252,
+    "vertexOffset": 55760
+   },
+   {
+    "color": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "extent": [
+     0.02004360593855381,
+     0.05153707414865494,
+     0.023000000044703484
+    ],
+    "indexCount": 7212,
+    "indexOffset": 85484,
+    "min": [
+     -0.014583060517907143,
+     -0.011500000022351742,
+     -0.011500000022351742
+    ],
+    "vertexCount": 1202,
+    "vertexOffset": 78272
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_sg4_v2/meshes/quick_connect_interface_link.STL": {
+  "file": "eoa_wrist_dw4_tool_sg4_v2",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.11456282436847687,
+     0.06344602257013321,
+     0.07500000298023224
+    ],
+    "indexCount": 7500,
+    "indexOffset": 107336,
+    "min": [
+     -1.3411044497146918e-10,
+     -0.031723011285066605,
+     -0.04699999839067459
+    ],
+    "vertexCount": 1238,
+    "vertexOffset": 99908
+   }
+  ]
+ },
+ "SE4_tools/eoa_wrist_dw4_tool_tablet/meshes/quick_connect_interface_link.STL": {
+  "file": "eoa_wrist_dw4_tool_tablet",
+  "parts": [
+   {
+    "color": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "extent": [
+     0.03350000083446503,
+     0.28999999165534973,
+     0.1979193091392517
+    ],
+    "indexCount": 7500,
+    "indexOffset": 7320,
+    "min": [
+     -1.3411044497146918e-10,
+     -0.14499999582767487,
+     -0.1569596529006958
+    ],
+    "vertexCount": 1220,
+    "vertexOffset": 0
+   }
+  ]
+ }
+}

@@ -83,6 +83,9 @@ MESSAGES_CHANNEL = "messages"
 MAX_TELEMETRY_BUFFER = 256 * 1024
 """Telemetry beyond this many unsent bytes is dropped rather than queued: it is
 superseded by the next message anyway."""
+MAX_BULK_TELEMETRY_BUFFER = 128 * 1024
+"""Bulk telemetry, like the 3D view's clouds, is dropped sooner, so it never leaves
+joint states without room."""
 
 
 class MediaPeer:
@@ -103,6 +106,7 @@ class MediaPeer:
         self.telemetry: RTCDataChannel | None = None
         self.streams: dict[str, str] = {}
         self._tracks: list[MediaStreamTrack] = []
+        self._by_name: dict[str, MediaStreamTrack] = {}
         self.offer_id = uuid.uuid4().hex[:16]
         """Names this peer's offer, so an answer to an older one can be told apart."""
         self.on_messages_channel: Callable[[RTCDataChannel], None] | None = None
@@ -122,6 +126,7 @@ class MediaPeer:
         transceivers = []
         for name, track in self._media.tracks().items():
             self._tracks.append(track)
+            self._by_name[name] = track
             transceiver = self.pc.addTransceiver(track, direction="sendonly")
             # aiortc puts every track in one stream (one msid). A browser then plays
             # whichever video track comes first in each <video> it gives that stream,
@@ -159,8 +164,20 @@ class MediaPeer:
             RTCSessionDescription(sdp=sdp, type="answer")
         )
 
-    def send_telemetry(self, text: str) -> bool:
+    def set_video_paused(self, paused: "set[str] | frozenset[str]") -> None:
+        """Pause the named video tracks ("overhead", "gripper") and resume the others."""
+        for name, track in self._by_name.items():
+            set_paused = getattr(track, "set_paused", None)
+            if set_paused is not None:
+                set_paused(name in paused)
+
+    def send_telemetry(self, text: str, bulk: bool = False) -> bool:
         """Send on the lossy channel.
+
+        Args:
+            text: The message.
+            bulk: Large and frequent, like a cloud part: dropped at a lower
+                MAX_BULK_TELEMETRY_BUFFER.
 
         Returns:
             False when the channel is not open yet, so the caller can fall back to the
@@ -169,7 +186,8 @@ class MediaPeer:
         channel = self.telemetry
         if channel is None or channel.readyState != "open":
             return False
-        if channel.bufferedAmount > MAX_TELEMETRY_BUFFER:
+        limit = MAX_BULK_TELEMETRY_BUFFER if bulk else MAX_TELEMETRY_BUFFER
+        if channel.bufferedAmount > limit:
             return True
         try:
             channel.send(text)
@@ -191,6 +209,7 @@ class MediaPeer:
         for track in self._tracks:
             track.stop()
         self._tracks = []
+        self._by_name = {}
         try:
             await asyncio.wait_for(self.pc.close(), 5.0)
         except Exception as err:
