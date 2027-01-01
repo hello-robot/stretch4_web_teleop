@@ -42,7 +42,20 @@ export type cmd =
     | GetHarnessCapabilityCommand
     | HarnessRunCommand
     | HarnessStopCommand
-    | HarnessResetCommand;
+    | HarnessResetCommand
+    | SetRgbdStreamCommand
+    | GetRobotModelCommand;
+
+/** Stream the head cameras' point clouds while a 3D view is open. */
+export interface SetRgbdStreamCommand {
+    type: "setRgbdStream";
+    enabled: boolean;
+}
+
+/** Ask for this robot's model; answered with a RobotModelMessage. */
+export interface GetRobotModelCommand {
+    type: "getRobotModel";
+}
 
 /** Ask whether the robot has stretch4_harness; answered with a HarnessCapabilityMessage. */
 export interface GetHarnessCapabilityCommand {

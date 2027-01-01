@@ -30,11 +30,13 @@ import {
     CameraButton,
     CameraStatusBars,
     ClassicFooters,
+    CubeGlyph,
 } from "../shared/ClassicChrome";
 import { stepSpeed } from "../shared/controls";
 import { GlassJoystick, JointTiles } from "../shared/MotionPad";
 import { useRobotActions, useRobotStatus } from "../shared/useRobotStatus";
 import {
+    updateViewSettings,
     useDriveSettings,
     useNarrow,
     useViewSettings,
@@ -151,6 +153,13 @@ export const BigButtonsView = ({
                 <SlidersGlyph />
             </CameraButton>
             <CameraButton
+                label={settings.show3D ? "Hide 3D view" : "Show 3D view"}
+                pressed={settings.show3D}
+                onClick={() => updateViewSettings({ show3D: !settings.show3D })}
+            >
+                <CubeGlyph />
+            </CameraButton>
+            <CameraButton
                 label="Saved poses"
                 onClick={() => openClassic("saved-poses")}
             >
@@ -215,6 +224,7 @@ export const BigButtonsView = ({
                         pregraspPick={actions.pregraspPick}
                         isVeiled={isCameraVeilVisible}
                         showInset={settings.showInsetCamera}
+                        show3D={settings.show3D}
                         buttons={cameraButtons}
                         overlay={narrow && !padsHidden ? ring : undefined}
                         bottom={

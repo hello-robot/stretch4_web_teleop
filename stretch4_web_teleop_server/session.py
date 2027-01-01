@@ -52,6 +52,7 @@ from aiohttp import web
 from stretch4_web_teleop_server.config import ServerConfig
 from stretch4_web_teleop_server.harness import HARNESS_COMMANDS, HarnessManager
 from stretch4_web_teleop_server.media import RobotMedia
+from stretch4_web_teleop_server.rgbd import RGBD_COMMANDS, RgbdStreamer
 from stretch4_web_teleop_server.webrtc import MediaPeer, is_nearby
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,7 @@ class TeleopServer:
             port=config.harness_port,
             on_task_start=self._stop_teleop_for_harness,
         )
+        self.rgbd = RgbdStreamer(self.emit)
 
     # -------------------------------------------------------------- lifecycle
 
@@ -210,6 +212,7 @@ class TeleopServer:
         if self.session is not None:
             await self._end(self.session, "robot shutting down", notify=True)
         await self.harness.close()
+        self.rgbd.stop()
         if self._runner is not None:
             await self._runner.cleanup()
         if self._http is not None:
@@ -229,7 +232,10 @@ class TeleopServer:
         if lossy and isinstance(message, dict):
             if session.peer is not None and session.peer.send_telemetry(dumps(message)):
                 return
-            session.lossy[message.get("type", "")] = message
+            key = message.get("type", "")
+            if "camera" in message:
+                key = f"{key}:{message['camera']}:{message.get('part', 0)}"
+            session.lossy[key] = message
         else:
             session.reliable.append(message)
         session.wake.set()
@@ -584,6 +590,8 @@ class TeleopServer:
             asyncio.ensure_future(self._relay_voice_token(session))
         elif kind in HARNESS_COMMANDS:
             self.harness.handle(message)
+        elif kind in RGBD_COMMANDS:
+            self.rgbd.handle(message)
         elif self.robot is None:
             logger.warning("Dropped %s: ROS is not up yet", kind)
         else:
@@ -622,6 +630,7 @@ class TeleopServer:
 
     def _stop_robot(self, session: Session) -> None:
         self.harness.on_operator_left()
+        self.rgbd.stop()
         if self.robot is not None:
             try:
                 self.robot.on_session_end()

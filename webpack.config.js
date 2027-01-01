@@ -217,6 +217,11 @@ module.exports = (webpackEnv, argv) => {
                     test: /\.(woff2?|otf|ttf)$/i,
                     type: "asset/resource",
                 },
+                {
+                    // The 3D view's robot meshes (tools/build_robot_meshes.py).
+                    test: /\.bin$/i,
+                    type: "asset/resource",
+                },
             ],
         },
         externals: {

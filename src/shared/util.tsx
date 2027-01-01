@@ -109,6 +109,8 @@ export type WebRTCMessage =
     | CollisionMonitorFeedbackMessage
     | HarnessCapabilityMessage
     | HarnessEventMessage
+    | RgbdCloudMessage
+    | RobotModelMessage
     | cmd;
 
 /**
@@ -162,6 +164,50 @@ export interface CollisionMonitorFeedbackMessage {
 export interface ROSTwist {
     linear?: { x?: number; y?: number; z?: number };
     angular?: { x?: number; y?: number; z?: number };
+}
+
+/**
+ * Robot -> operator: one part of a head camera's colored point cloud, in base_footprint.
+ * See stretch4_web_teleop_server/rgbd.py.
+ */
+export interface RgbdCloudMessage {
+    type: "rgbdCloud";
+    camera: "left" | "right";
+    part: number;
+    parts: number;
+    count: number;
+    /** base64 int16 little-endian x, y, z in millimetres. */
+    points: string;
+    /** base64 uint8 r, g, b. */
+    colors: string;
+}
+
+export interface RobotModelVisual {
+    /** Path of the mesh inside the stretch4_urdf package. */
+    mesh: string;
+    xyz: number[];
+    rpy: number[];
+    scale: number[];
+    color?: number[];
+}
+
+export interface RobotModelJoint {
+    name: string;
+    type: string;
+    parent: string;
+    child: string;
+    xyz: number[];
+    rpy: number[];
+    axis: number[];
+    mimic?: { joint: string; multiplier: number; offset: number };
+}
+
+/** Robot -> operator: this robot's calibrated URDF, reduced to links and joints. */
+export interface RobotModelMessage {
+    type: "robotModel";
+    links?: { name: string; visuals: RobotModelVisual[] }[];
+    joints?: RobotModelJoint[];
+    error?: string;
 }
 
 /** What the robot's stretch4_harness bridge is doing. */

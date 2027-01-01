@@ -49,6 +49,10 @@ import { recoverVoiceMicFromUserGesture } from "../voice/voiceMicRecoverBridge";
 import { MapFunction } from "./AutoNav";
 import { RobotAudioPlayer } from "../utils/robotAudioPlayer";
 import { localizeFlow, useLocalizeFlow } from "../localize/localizeFlowStore";
+import {
+    updateViewSettings,
+    useViewSettings,
+} from "../views/shared/viewSettings";
 
 /** Menu tiles that run an action without changing the selected scene/footer label. */
 const ACTION_TILE_IDS = new Set([
@@ -59,6 +63,7 @@ const ACTION_TILE_IDS = new Set([
     "localize",
     "autodock",
     "reload-app",
+    "3d-view",
 ]);
 const SAFETY_TILE_HUE = 30;
 const LOCALIZE_SUCCESS_HOLD_MS = 1500;
@@ -128,6 +133,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
     undockStatusRef.current = undockStatus;
     const { connected: voiceConnected, micMuted } = useVoiceStatus();
     const isLocalizing = useLocalizeFlow().step.kind !== "idle";
+    const { show3D } = useViewSettings();
 
     useEffect(() => {
         const unsubscribe =
@@ -433,6 +439,17 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
                 ]
                 : []),
             {
+                id: "3d-view",
+                name: show3D ? "Hide 3D View" : "3D View",
+                description:
+                    "The robot inside the 3D point cloud from its head cameras",
+                onClick: () => updateViewSettings({ show3D: !show3D }),
+                icon: <CheckCircleIcon />,
+                active: show3D,
+                ariaPressed: show3D,
+                enabled: true,
+            },
+            {
                 id: "reload-app",
                 name: "Reload App",
                 description: "Reload the operator page",
@@ -487,6 +504,7 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             isDrinkLocked,
             drinkLockFuncts,
             collisionAvoidance,
+            show3D,
         ]
     );
 
@@ -508,7 +526,8 @@ const FooterGlobal: React.FC<FooterGlobalProps> = ({
             scene.id === "drink-lock" ||
             scene.id === "robot-mic-mute" ||
             scene.id === "mic-mute" ||
-            scene.id === "reload-app"
+            scene.id === "reload-app" ||
+            scene.id === "3d-view"
         ) {
             scene.onClick?.();
             isMainMenuOpenSet(false);

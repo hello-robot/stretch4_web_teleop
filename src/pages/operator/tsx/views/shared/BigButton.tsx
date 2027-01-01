@@ -181,12 +181,15 @@ export const BigButton = ({
             {dwellMs ? (
                 <span className="ov-bigbtn__dwell" aria-hidden="true" />
             ) : null}
-            {icon ? (
-                <span className="ov-bigbtn__icon" aria-hidden="true">
-                    {icon}
-                </span>
-            ) : null}
-            {showLabel && <span className="ov-bigbtn__label">{label}</span>}
+            {/* Icon and name as one block, so they center together in any button shape. */}
+            <span className="ov-bigbtn__content">
+                {icon ? (
+                    <span className="ov-bigbtn__icon" aria-hidden="true">
+                        {icon}
+                    </span>
+                ) : null}
+                {showLabel && <span className="ov-bigbtn__label">{label}</span>}
+            </span>
             {showKeyHint && keyHint ? (
                 <kbd className="ov-bigbtn__key" aria-hidden="true">
                     {keyHint.length === 1 ? keyHint.toUpperCase() : keyHint}

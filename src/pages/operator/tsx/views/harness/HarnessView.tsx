@@ -27,24 +27,93 @@ import { LayoutDefinition } from "../../utils/component_definitions";
 import type { ClassicIntent } from "../OperatorShell";
 import { DrinkLockBanner } from "../../basic_components/DrinkLockBanner";
 import { HomingBanner } from "../../basic_components/HomingBanner";
-import { CameraStage } from "../shared/CameraStage";
+import { CameraStage, StagePanel } from "../shared/CameraStage";
 import {
     CameraButton,
     CameraStatusBars,
     ClassicFooters,
+    CubeGlyph,
 } from "../shared/ClassicChrome";
 import { GlassJoystick, JointTiles } from "../shared/MotionPad";
 import { useRobotActions, useRobotStatus } from "../shared/useRobotStatus";
-import { useDriveSettings, useNarrow } from "../shared/viewSettings";
+import {
+    updateViewSettings,
+    useDriveSettings,
+    useNarrow,
+    useViewSettings,
+} from "../shared/viewSettings";
 import { VoiceTeleopHost } from "../shared/VoiceTeleopHost";
 import { useDictation } from "./useDictation";
 
+/** Example tasks, shown four at a time until the first task of a conversation. */
 const SUGGESTIONS = [
     "Look around and tell me what you see",
     "Drive forward half a meter",
     "Raise the arm and open the gripper",
     "Stow the arm",
+    "Turn around slowly and describe the room",
+    "Find a cup on the table and drive up to it",
+    "Lower the lift all the way and close the gripper",
+    "Check the battery and tell me how much is left",
+    "Point the wrist straight down",
+    "Extend the arm halfway and look at what's in front",
+    "Back up a little and turn 90 degrees left",
+    "Tell me how far the nearest obstacle is",
+    "Move the gripper to the height of the table",
+    "Take a picture with the gripper camera and describe it",
 ];
+const SUGGESTIONS_SHOWN = 4;
+const SUGGESTION_CYCLE_MS = 7000;
+
+/** The example tasks, cycling; paused while pointed at or focused. */
+const Suggestions = ({ onPick }: { onPick: (text: string) => void }) => {
+    const [start, setStart] = React.useState(0);
+    const [paused, setPaused] = React.useState(false);
+    React.useEffect(() => {
+        if (paused) return;
+        const timer = window.setInterval(
+            () => setStart((s) => (s + SUGGESTIONS_SHOWN) % SUGGESTIONS.length),
+            SUGGESTION_CYCLE_MS
+        );
+        return () => window.clearInterval(timer);
+    }, [paused]);
+    const shown = Array.from(
+        { length: SUGGESTIONS_SHOWN },
+        (_, i) => SUGGESTIONS[(start + i) % SUGGESTIONS.length]
+    );
+    return (
+        <div
+            className="ov-suggestions"
+            onPointerEnter={() => setPaused(true)}
+            onPointerLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)}
+            onBlur={() => setPaused(false)}
+        >
+            {shown.map((text) => (
+                <button
+                    key={text}
+                    type="button"
+                    className="ov-suggestion"
+                    onClick={() => onPick(text)}
+                >
+                    {text}
+                </button>
+            ))}
+            <button
+                type="button"
+                className="ov-suggestion ov-suggestion--more"
+                aria-label="More ideas"
+                onClick={() =>
+                    setStart(
+                        (s) => (s + SUGGESTIONS_SHOWN) % SUGGESTIONS.length
+                    )
+                }
+            >
+                More ideas
+            </button>
+        </div>
+    );
+};
 
 export interface HarnessViewProps {
     remoteStreams: Map<string, RemoteStream>;
@@ -68,6 +137,8 @@ export const HarnessView = ({
     );
     const [isCameraVeilVisible, setCameraVeil] = React.useState(false);
     const [manualOpen, setManualOpen] = React.useState(false);
+    const [chatOpen, setChatOpen] = React.useState(true);
+    const settings = useViewSettings();
     const actions = useRobotActions(status.isRunStopped || isCameraVeilVisible);
     const [draft, setDraft] = React.useState("");
     const running = Boolean(harness.runningTaskId);
@@ -122,16 +193,45 @@ export const HarnessView = ({
         showLabels: true,
         disabled: padsHidden,
     };
+    // On phones, manual controls need the room the conversation takes.
+    const feedShown = chatOpen && !(narrow && manualOpen);
 
     const chat = (
         <section
-            className="ov-chat"
+            className={`ov-chat ${feedShown ? "" : "is-collapsed"}`}
             aria-label="Conversation with the robot's AI"
         >
             <header className="ov-chat__head">
                 <HarnessPill />
+                <button
+                    type="button"
+                    className="ov-chat__toggle"
+                    aria-expanded={feedShown}
+                    aria-label={
+                        feedShown
+                            ? "Hide the conversation"
+                            : "Show the conversation"
+                    }
+                    onClick={() => setChatOpen((open) => !open)}
+                >
+                    <svg
+                        viewBox="0 0 24 24"
+                        width="18"
+                        height="18"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d={feedShown ? "M6 9l6 6 6-6" : "M6 15l6-6 6 6"}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
+                    </svg>
+                </button>
             </header>
-            <Feed items={harness.feed} onSuggestion={send} />
+            {feedShown && <Feed items={harness.feed} onSuggestion={send} />}
             <TaskStatus />
             <form
                 className="ov-composer"
@@ -219,11 +319,42 @@ export const HarnessView = ({
         </section>
     );
 
+    const footers = (
+        <div className="ov-ai__footers">
+            <ClassicFooters
+                status={status}
+                speed={speed}
+                setSpeed={setSpeed}
+                actionMode={actionMode}
+                setActionMode={setActionMode}
+                isCameraVeilVisible={isCameraVeilVisible}
+                setCameraVeil={setCameraVeil}
+                isPicking={actions.isPicking}
+                togglePicking={actions.togglePicking}
+                openClassic={openClassic}
+            />
+        </div>
+    );
+
+    const tiles = manualOpen && (
+        <div
+            className="ov-ai__tiles"
+            onPointerDownCapture={takeOver}
+            onClickCapture={takeOver}
+        >
+            <JointTiles {...padProps} layout="rows" />
+        </div>
+    );
+
+    // Wide screens give the 3D view (or, without it, the gripper camera) its own panel.
+    const panelView: "3d" | "gripper" = settings.show3D ? "3d" : "gripper";
+
     const classes = [
         "ov-view",
         "ov-ai",
         narrow ? "is-narrow" : "is-wide",
         manualOpen ? "manual-open" : "",
+        feedShown ? "chat-open" : "chat-collapsed",
     ].join(" ");
 
     return (
@@ -232,85 +363,91 @@ export const HarnessView = ({
                 setActionMode={setActionMode}
                 openClassic={openClassic}
             />
-            <div className="ov-column">
-                <div className="ov-column__stage">
-                    <HomingBanner
-                        robotIsHomed={status.isHomed}
-                        isRunStopped={status.isRunStopped}
-                        isDrinkLocked={status.isDrinkLocked}
-                    />
-                    <DrinkLockBanner isDrinkLocked={status.isDrinkLocked} />
-                    <CameraStage
-                        remoteStreams={remoteStreams}
-                        isPicking={actions.isPicking}
-                        pregraspPick={actions.pregraspPick}
-                        isVeiled={isCameraVeilVisible}
-                        buttons={
-                            <>
-                                <CameraButton
-                                    label={
-                                        manualOpen
-                                            ? "Hide manual controls"
-                                            : "Manual controls"
-                                    }
-                                    pressed={manualOpen}
-                                    onClick={() =>
-                                        setManualOpen((open) => !open)
-                                    }
-                                >
-                                    <JoystickGlyph />
-                                </CameraButton>
-                                <CameraButton
-                                    label="New chat"
-                                    onClick={resetHarnessConversation}
-                                >
-                                    <PlusGlyph />
-                                </CameraButton>
-                            </>
-                        }
-                        overlay={
-                            manualOpen && !padsHidden ? (
-                                <div
-                                    onPointerDownCapture={takeOver}
-                                    onClickCapture={takeOver}
-                                >
-                                    <GlassJoystick {...padProps} />
-                                </div>
-                            ) : undefined
-                        }
-                        bottom={
-                            <CameraStatusBars
-                                isPicking={actions.isPicking}
-                                pregraspPick={actions.pregraspPick}
-                                action={actions.status}
-                            />
-                        }
-                    />
-                </div>
-                {manualOpen && (
-                    <div
-                        className="ov-column__tiles"
-                        onPointerDownCapture={takeOver}
-                        onClickCapture={takeOver}
-                    >
-                        <JointTiles {...padProps} layout="rows" />
-                    </div>
-                )}
-                {narrow && chat}
-                <ClassicFooters
-                    status={status}
-                    speed={speed}
-                    setSpeed={setSpeed}
-                    actionMode={actionMode}
-                    setActionMode={setActionMode}
-                    isCameraVeilVisible={isCameraVeilVisible}
-                    setCameraVeil={setCameraVeil}
-                    isPicking={actions.isPicking}
-                    togglePicking={actions.togglePicking}
-                    openClassic={openClassic}
+            <div className="ov-ai__camera">
+                <HomingBanner
+                    robotIsHomed={status.isHomed}
+                    isRunStopped={status.isRunStopped}
+                    isDrinkLocked={status.isDrinkLocked}
                 />
+                <DrinkLockBanner isDrinkLocked={status.isDrinkLocked} />
+                <CameraStage
+                    remoteStreams={remoteStreams}
+                    isPicking={actions.isPicking}
+                    pregraspPick={actions.pregraspPick}
+                    isVeiled={isCameraVeilVisible}
+                    show3D={settings.show3D}
+                    excludeInsets={narrow ? [] : [panelView]}
+                    buttons={
+                        <>
+                            <CameraButton
+                                label={
+                                    manualOpen
+                                        ? "Hide manual controls"
+                                        : "Manual controls"
+                                }
+                                pressed={manualOpen}
+                                onClick={() => setManualOpen((open) => !open)}
+                            >
+                                <JoystickGlyph />
+                            </CameraButton>
+                            <CameraButton
+                                label={
+                                    settings.show3D
+                                        ? "Hide 3D view"
+                                        : "Show 3D view"
+                                }
+                                pressed={settings.show3D}
+                                onClick={() =>
+                                    updateViewSettings({
+                                        show3D: !settings.show3D,
+                                    })
+                                }
+                            >
+                                <CubeGlyph />
+                            </CameraButton>
+                            <CameraButton
+                                label="New chat"
+                                onClick={resetHarnessConversation}
+                            >
+                                <PlusGlyph />
+                            </CameraButton>
+                        </>
+                    }
+                    overlay={
+                        manualOpen && !padsHidden ? (
+                            <div
+                                onPointerDownCapture={takeOver}
+                                onClickCapture={takeOver}
+                            >
+                                <GlassJoystick {...padProps} />
+                            </div>
+                        ) : undefined
+                    }
+                    bottom={
+                        <CameraStatusBars
+                            isPicking={actions.isPicking}
+                            pregraspPick={actions.pregraspPick}
+                            action={actions.status}
+                        />
+                    }
+                />
+                {!narrow && footers}
             </div>
-            {!narrow && chat}
+            {!narrow && (
+                <div className="ov-ai__panel">
+                    <StagePanel
+                        view={panelView}
+                        remoteStreams={remoteStreams}
+                        insetRight={feedShown ? 440 : 0}
+                    />
+                    {tiles}
+                </div>
+            )}
+            <div className="ov-ai__overlay">
+                {narrow && tiles}
+                {chat}
+                {narrow && footers}
+            </div>
         </div>
     );
 };
@@ -387,24 +524,29 @@ const Feed = ({
         end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
     }, [items.length]);
 
-    if (items.length === 0) {
+    // Until the first task, show examples; after New chat too, beside its notice.
+    const hasTask = items.some((item) => item.kind === "user");
+    if (!hasTask) {
         return (
             <div className="ov-feed ov-feed--empty">
+                {items
+                    .filter((item) => item.kind === "notice")
+                    .slice(-1)
+                    .map((item) =>
+                        item.kind === "notice" ? (
+                            <div
+                                key={item.key}
+                                className={`ov-notice ov-notice--${item.tone}`}
+                            >
+                                {item.text}
+                            </div>
+                        ) : null
+                    )}
                 <p>
                     Tell Stretch what to do in plain words. It will show you
                     each step.
                 </p>
-                <div className="ov-suggestions">
-                    {SUGGESTIONS.map((text) => (
-                        <button
-                            key={text}
-                            type="button"
-                            onClick={() => onSuggestion(text)}
-                        >
-                            {text}
-                        </button>
-                    ))}
-                </div>
+                <Suggestions onPick={onSuggestion} />
             </div>
         );
     }

@@ -28,6 +28,9 @@ import {
     WebRTCMessage,
     HarnessCapabilityMessage,
     HarnessEventMessage,
+    RgbdCloudMessage,
+    RobotModelMessage,
+    ValidJointStateMessage,
 } from "shared/util";
 import { RobotConnection } from "shared/robotconnection";
 import { waitUntilAsync } from "../../../shared/util";
@@ -53,6 +56,12 @@ import {
     handleHarnessEvent,
     stopHarnessTask,
 } from "./harness/harnessStore";
+import {
+    configureRgbdSender,
+    handleRgbdCloud,
+    handleRobotModel,
+    setRobotPose,
+} from "./rgbd/rgbdStore";
 import { localizeFlow } from "./localize/localizeFlowStore";
 import { notifyRemoteStreams } from "./remoteStreamStore";
 import { RobotAudioPlayer } from "./utils/robotAudioPlayer";
@@ -322,6 +331,7 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
 
     switch (message.type) {
         case "validJointState":
+            setRobotPose((message as ValidJointStateMessage).robotPose);
             remoteRobot.sensors.checkValidJointState(
                 message.robotPose,
                 message.jointsInLimits,
@@ -452,6 +462,12 @@ function handleWebRTCMessage(message: WebRTCMessage | WebRTCMessage[]) {
                 (message as CollisionMonitorFeedbackMessage).status
             );
             break;
+        case "rgbdCloud":
+            handleRgbdCloud(message as RgbdCloudMessage);
+            break;
+        case "robotModel":
+            handleRobotModel(message as RobotModelMessage);
+            break;
         case "harnessCapability":
             handleHarnessCapability(message as HarnessCapabilityMessage);
             break;
@@ -513,6 +529,10 @@ function configureRemoteRobot() {
         reset: () => remoteRobot.harnessReset(),
     });
     remoteRobot.getHarnessCapability();
+    configureRgbdSender({
+        setStream: (enabled) => remoteRobot.setRgbdStream(enabled),
+        getModel: () => remoteRobot.getRobotModel(),
+    });
     FunctionProvider.addRemoteRobot(remoteRobot);
     remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
@@ -851,6 +871,7 @@ function disconnectFromRobot(): void {
     configureVoiceTokenRelay(null);
     setOperatorVoiceSvc(false);
     configureHarnessSender(null);
+    configureRgbdSender(null);
     connection.hangup();
     connection.stop();
 }

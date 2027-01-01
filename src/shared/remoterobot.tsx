@@ -589,6 +589,15 @@ export class RemoteRobot extends React.Component<{}, any> {
     }
 
     // @flag voice_control_interface
+    /** Start or stop the head cameras' point clouds. */
+    setRgbdStream(enabled: boolean) {
+        this.robotChannel({ type: "setRgbdStream", enabled });
+    }
+
+    getRobotModel() {
+        this.robotChannel({ type: "getRobotModel" });
+    }
+
     getHarnessCapability() {
         this.robotChannel({ type: "getHarnessCapability" });
     }

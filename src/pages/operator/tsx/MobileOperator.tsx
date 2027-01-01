@@ -57,6 +57,7 @@ import { HomingBanner } from "./basic_components/HomingBanner";
 import { AutoNavBanner } from "./basic_components/AutoNavBanner";
 import FooterGlobal from "./layout_components/FooterGlobal";
 import GripperCamPIP from "./layout_components/GripperCamPIP";
+import { Classic3DPip } from "./views/shared/Classic3DPip";
 import Toasts, { useToasts } from "./layout_components/Toasts";
 import { useExclusiveModal } from "./react_hooks/useExclusiveModal";
 import type {
@@ -883,6 +884,11 @@ export const MobileOperator = (props: {
                                 setIsPickingPregrasp((picking) => !picking)
                             }
                             pregraspPick={pregraspPick}
+                        />
+                        <Classic3DPip
+                            active={
+                                swipeableViewsIdx === 0 && !isFlyingGripper
+                            }
                         />
                         <GripperCamPIP
                             cameraID={CameraViewId.gripper}

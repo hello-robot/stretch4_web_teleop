@@ -136,6 +136,14 @@ export const SettingsSheet = ({ onClose }: { onClose: () => void }) => {
                             }
                         />
                         <Toggle
+                            label="Show the 3D view"
+                            hint="The robot inside what its head cameras see in 3D"
+                            checked={settings.show3D}
+                            onChange={(show3D) =>
+                                updateViewSettings({ show3D })
+                            }
+                        />
+                        <Toggle
                             label="Show the second camera"
                             hint="The small camera you can swap with the large one"
                             checked={settings.showInsetCamera}

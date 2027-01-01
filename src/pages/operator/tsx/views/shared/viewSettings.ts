@@ -30,6 +30,8 @@ export interface ViewSettings {
     /** Which side of the camera the controls sit on, on wide screens. */
     controlsSide: "left" | "right";
     showInsetCamera: boolean;
+    /** The 3D view: the robot in the head cameras' point clouds. */
+    show3D: boolean;
     /** Keyboard and gamepad drive the robot in the Big Buttons view. */
     keyboardEnabled: boolean;
     gamepadEnabled: boolean;
@@ -51,6 +53,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
     groups: { base: true, arm: true, wrist: true, gripper: true },
     controlsSide: "right",
     showInsetCamera: true,
+    show3D: true,
     keyboardEnabled: true,
     gamepadEnabled: true,
 };
