@@ -19,7 +19,7 @@ import {
     useRgbdStream,
 } from "./rgbdStore";
 import { useOnScreen } from "../react_hooks/useOnScreen";
-import { loadMeshGeometry, meshColor } from "./robotMeshes";
+import { loadMeshParts, MeshPart } from "./robotMeshes";
 
 export interface RgbdViewProps {
     /** Orbit and zoom with the pointer. Off in small picture-in-pictures. */
@@ -99,22 +99,33 @@ interface Posable {
 function buildRobot(model: RobotModelMessage, onMeshLoaded: () => void) {
     const root = new THREE.Group();
     const links = new Map<string, THREE.Group>();
-    const materials = new Map<string, THREE.MeshStandardMaterial>();
-    // Colors as stretch4_mujoco's model has them, else the URDF's, else the shell's.
-    const materialFor = (rgb: number[]) => {
-        const key = rgb.map((v) => v.toFixed(3)).join(",");
+    const materials = new Map<string, THREE.Material>();
+    // Colors, textures and finishes as stretch4_mujoco's model has them.
+    const materialFor = (part: MeshPart) => {
+        const key = [
+            part.color.map((v) => v.toFixed(3)).join(","),
+            part.texture?.uuid ?? "",
+            part.emissive,
+            part.metal,
+        ].join("|");
         let material = materials.get(key);
         if (!material) {
-            material = new THREE.MeshStandardMaterial({
-                color: new THREE.Color().setRGB(
-                    rgb[0],
-                    rgb[1],
-                    rgb[2],
-                    THREE.SRGBColorSpace
-                ),
-                roughness: 0.6,
-                metalness: 0.05,
-            });
+            const color = new THREE.Color().setRGB(
+                part.color[0],
+                part.color[1],
+                part.color[2],
+                THREE.SRGBColorSpace
+            );
+            material = part.emissive
+                ? // Lit: the same color whatever the light, as the LED rings are.
+                  new THREE.MeshBasicMaterial({ color })
+                : new THREE.MeshStandardMaterial({
+                      // The texture carries the colors; a color would tint it.
+                      color: part.texture ? 0xffffff : color,
+                      map: part.texture ?? null,
+                      roughness: part.metal ? 0.3 : 0.6,
+                      metalness: part.metal ? 0.6 : 0.05,
+                  });
             materials.set(key, material);
         }
         return material;
@@ -133,12 +144,11 @@ function buildRobot(model: RobotModelMessage, onMeshLoaded: () => void) {
             );
             holder.scale.fromArray(visual.scale);
             group.add(holder);
-            const meshMaterial = materialFor(
-                meshColor(visual.mesh) ?? visual.color ?? [0.9, 0.9, 0.88]
-            );
-            void loadMeshGeometry(visual.mesh).then((geometry) => {
-                if (!geometry) return;
-                holder.add(new THREE.Mesh(geometry, meshMaterial));
+            void loadMeshParts(visual.mesh).then((parts) => {
+                if (!parts) return;
+                for (const part of parts) {
+                    holder.add(new THREE.Mesh(part.geometry, materialFor(part)));
+                }
                 onMeshLoaded();
             });
         }
@@ -171,7 +181,8 @@ function buildRobot(model: RobotModelMessage, onMeshLoaded: () => void) {
     links.forEach((group, name) => {
         if (!children.has(name)) root.add(group);
     });
-    return { root, posables, materials: [...materials.values()] };
+    // Materials are made as meshes load, so the list is read when disposing.
+    return { root, posables, materials };
 }
 
 /** Pose the robot from its joints. Returns whether any joint moved. */
@@ -225,7 +236,7 @@ const RgbdView = ({
         robot?: {
             root: THREE.Group;
             posables: Posable[];
-            materials: THREE.Material[];
+            materials: Map<string, THREE.Material>;
         };
         render: () => void;
     }>();
