@@ -3151,3 +3151,228 @@
 .ov-ring__turn .ov-bigbtn__key {
     transform: translate(-50%, calc(-50% - var(--ov-ring) * 0.13));
 }
+
+/* =====================================================================
+ * The view switcher: round badges in the style of Classic's status badge,
+ * beside the collision detection and DrinkLock badges. Every target is at
+ * least 44 px; the current view also shows its name.
+ * ===================================================================== */
+
+.ov-tabs {
+    height: 56px;
+    gap: 12px;
+    padding: 6px 10px;
+    background: var(--brand-navy);
+    border-bottom: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* The row matches the view below it. */
+.ov-shell.is-classic .ov-tabs {
+    background: #000;
+}
+
+.ov-tabs__track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    border: none;
+}
+
+.ov-tab {
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: radial-gradient(
+        circle at 50% 35%,
+        hsl(204deg 35% 22%),
+        hsl(204deg 45% 11%)
+    );
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 0 14px rgba(0, 0, 0, 0.4);
+    color: rgba(255, 255, 255, 0.82) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    transition:
+        background 200ms ease-out,
+        box-shadow 200ms ease-out,
+        color 200ms ease-out;
+}
+
+.ov-tab__icon {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+}
+
+.ov-tab__icon svg {
+    width: 20px;
+    height: 20px;
+    opacity: 1;
+    filter: none;
+}
+
+/* Names: shown for the current view, and for all of them where there is room. */
+.ov-tab__label {
+    display: none;
+    padding-right: 18px;
+    white-space: nowrap;
+}
+
+.ov-tab.is-on .ov-tab__label {
+    display: inline;
+}
+
+.ov-tab.is-on .ov-tab__icon {
+    width: 36px;
+    margin-left: 6px;
+}
+
+@media (min-width: 620px) {
+    .ov-tab .ov-tab__label {
+        display: inline;
+    }
+
+    .ov-tab .ov-tab__icon {
+        width: 36px;
+        margin-left: 6px;
+    }
+}
+
+@media (hover: hover) {
+    .ov-tab:hover {
+        color: #fff !important;
+        box-shadow:
+            inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+            0 0 14px rgba(0, 0, 0, 0.4);
+    }
+}
+
+.ov-tab.is-on {
+    color: #fff !important;
+    background: radial-gradient(
+        circle at 50% 30%,
+        rgba(251, 204, 219, 0.32),
+        rgba(251, 204, 219, 0.12)
+    );
+    box-shadow:
+        inset 0 0 0 1px rgba(251, 204, 219, 0.6),
+        0 0 16px rgba(251, 204, 219, 0.28) !important;
+    font-weight: 700;
+}
+
+.ov-tab.is-on .ov-tab__icon svg {
+    filter: drop-shadow(0 0 4px rgba(251, 204, 219, 0.7));
+}
+
+.ov-tab__badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+}
+
+/* Classic's status badges, in the same row. */
+.ov-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ov-badge {
+    display: grid;
+    place-items: center;
+    width: 0;
+    height: 44px;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateY(-12px);
+    transition:
+        width 300ms ease-out,
+        opacity 300ms ease-out,
+        transform 300ms ease-out;
+}
+
+.ov-badge.is-on {
+    width: 44px;
+    opacity: 1;
+    transform: none;
+}
+
+.ov-badge img {
+    width: 40px;
+    height: 40px;
+    max-width: none;
+}
+
+.ov-badge--drink img {
+    width: 26px;
+    height: 27px;
+}
+
+/* The badges now live in the switcher's row, so Classic needs no row of its own. */
+.ov-shell .viewport-status-bar {
+    display: none;
+}
+
+.ov-shell #mobile-operator-body.viewport-status-on {
+    --viewport-status-offset: 0px;
+}
+
+/* =====================================================================
+ * Round icon buttons: no padding, so the icon is centered in the circle.
+ * Classic's global button style pads every button 0.5em 1em, which in a
+ * 44 px circle pushes a 20 px icon off to the right.
+ * ===================================================================== */
+
+.ov-cambtn,
+.ov-cam__swap,
+.ov-cam__pipbtn,
+.ov-3d__home,
+.ov-chat__toggle,
+.ov-mic,
+.ov-vkey,
+.ov-iconbtn {
+    padding: 0;
+}
+
+.ov-cambtn > svg,
+.ov-cambtn > img,
+.ov-cambtn > span {
+    display: block;
+    margin: auto;
+}
+
+/* AI Assist chat: about 10% more opaque than before, for legibility. */
+.ov-ai {
+    --ov-float: rgba(12, 28, 39, 0.22);
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, 0.32);
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.26);
+}
+
+.ov-ai .ov-msg--user {
+    background: rgba(3, 3, 171, 0.85);
+}

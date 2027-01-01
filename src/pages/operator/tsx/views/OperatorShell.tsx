@@ -16,6 +16,12 @@ import "operator/css/OperatorViews.css";
 import { RemoteStream } from "shared/util";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
 import { useHarness } from "../harness/harnessStore";
+import {
+    collisionAvoidanceFunctionProvider,
+    drinkLockFunctionProvider,
+} from "..";
+import antiCollisionIcon from "operator/icons/IconAntiCollision.png";
+import drinkLockIcon from "operator/icons/IconDrink.svg";
 import { MobileOperator } from "../MobileOperator";
 import { StorageHandler } from "../storage_handler/StorageHandler";
 import { LayoutDefinition } from "../utils/component_definitions";
@@ -124,6 +130,29 @@ export const OperatorShell = (props: {
         (id) => id !== "ai" || aiAvailable || view === "ai"
     );
 
+    // Classic's status badges, shown beside the view buttons in every view.
+    const [collision, setCollision] = React.useState(() =>
+        collisionAvoidanceFunctionProvider.getState()
+    );
+    const [drinkLocked, setDrinkLocked] = React.useState(() =>
+        drinkLockFunctionProvider.getDrinkLockState()
+    );
+    React.useEffect(
+        () =>
+            collisionAvoidanceFunctionProvider.setStateChangeCallback(
+                setCollision
+            ),
+        []
+    );
+    React.useEffect(
+        () =>
+            drinkLockFunctionProvider.setDrinkLockStateChangeCallback(
+                setDrinkLocked
+            ),
+        []
+    );
+    const collisionOn = collision.collisionMonitorActive && collision.enabled;
+
     const switchTo = React.useCallback(
         (next: OperatorViewId, intent?: ClassicIntent) => {
             FunctionProvider.stopAllActions(true);
@@ -144,7 +173,7 @@ export const OperatorShell = (props: {
 
     // The Classic layout sizes its scene from the viewport; tell it about the tab bar.
     React.useEffect(() => {
-        document.documentElement.style.setProperty("--view-tabs-h", "44px");
+        document.documentElement.style.setProperty("--view-tabs-h", "56px");
         return () => {
             document.documentElement.style.removeProperty("--view-tabs-h");
         };
@@ -163,7 +192,7 @@ export const OperatorShell = (props: {
     };
 
     return (
-        <div className="ov-shell">
+        <div className={`ov-shell is-${shown}`}>
             <nav className="ov-tabs" aria-label="Operator views">
                 <div className="ov-tabs__track" role="tablist">
                     {tabs.map((id, index) => (
@@ -179,8 +208,12 @@ export const OperatorShell = (props: {
                             onClick={() => switchTo(id)}
                             onKeyDown={(event) => onTabKeyDown(event, index)}
                         >
-                            {TAB_ICONS[id]}
-                            <span>{TAB_LABELS[id]}</span>
+                            <span className="ov-tab__icon" aria-hidden="true">
+                                {TAB_ICONS[id]}
+                            </span>
+                            <span className="ov-tab__label">
+                                {TAB_LABELS[id]}
+                            </span>
                             {id === "ai" &&
                                 capability?.state === "running" &&
                                 shown !== "ai" && (
@@ -191,6 +224,23 @@ export const OperatorShell = (props: {
                                 )}
                         </button>
                     ))}
+                </div>
+                <div className="ov-badges" role="status" aria-live="polite">
+                    <span
+                        className={`ov-badge ${collisionOn ? "is-on" : ""}`}
+                        aria-hidden={!collisionOn}
+                    >
+                        <img
+                            src={antiCollisionIcon}
+                            alt="Collision detection on"
+                        />
+                    </span>
+                    <span
+                        className={`ov-badge ov-badge--drink ${drinkLocked ? "is-on" : ""}`}
+                        aria-hidden={!drinkLocked}
+                    >
+                        <img src={drinkLockIcon} alt="DrinkLock on" />
+                    </span>
                 </div>
             </nav>
             <div
