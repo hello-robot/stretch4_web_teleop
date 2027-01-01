@@ -107,6 +107,8 @@ export type WebRTCMessage =
     | MaxEeSpeedMessage
     | CollisionAvoidanceMessage
     | CollisionMonitorFeedbackMessage
+    | HarnessCapabilityMessage
+    | HarnessEventMessage
     | cmd;
 
 /**
@@ -160,6 +162,66 @@ export interface CollisionMonitorFeedbackMessage {
 export interface ROSTwist {
     linear?: { x?: number; y?: number; z?: number };
     angular?: { x?: number; y?: number; z?: number };
+}
+
+/** What the robot's stretch4_harness bridge is doing. */
+export type HarnessState = "idle" | "starting" | "ready" | "running";
+
+/**
+ * Robot -> operator reply to getHarnessCapability, resent when the harness's state
+ * changes. The AI view is offered only when `available`.
+ */
+export interface HarnessCapabilityMessage {
+    type: "harnessCapability";
+    available: boolean;
+    /** Why it is unavailable, or why it last failed. */
+    reason: string;
+    /** Whether the harness may move the robot; false means look and read only. */
+    go: boolean;
+    backend: string;
+    model: string;
+    state: HarnessState;
+}
+
+/** Events a harness task reports, see stretch4_web_teleop_server/harness_bridge.py. */
+export type HarnessEventName =
+    | "ready"
+    | "started"
+    | "reasoning"
+    | "tool_call"
+    | "tool_result"
+    | "image"
+    | "done"
+    | "reset"
+    | "error";
+
+/** Robot -> operator progress of a harness task. */
+export interface HarnessEventMessage {
+    type: "harnessEvent";
+    event: HarnessEventName;
+    /** The task it belongs to: the id the operator sent with harnessRun. */
+    id?: string | null;
+    turn?: number;
+    /** reasoning: the model's words. */
+    text?: string;
+    /** tool_call / tool_result */
+    tool?: string;
+    args?: Record<string, unknown>;
+    elapsed_s?: number;
+    is_error?: boolean;
+    /** image: the camera, and a base64 JPEG thumbnail when it fit in a message. */
+    camera?: string;
+    jpeg?: string;
+    /** done */
+    ok?: boolean;
+    answer?: string;
+    error?: string;
+    turns?: number;
+    tools_used?: string[];
+    cost_usd?: number;
+    stopped?: boolean;
+    /** error */
+    message?: string;
 }
 
 /** Robot -> operator reply to getVoiceCapability. */

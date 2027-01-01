@@ -86,6 +86,8 @@ export const MobileOperator = (props: {
     remoteStreams: Map<string, RemoteStream>;
     layout: LayoutDefinition;
     storageHandler: StorageHandler;
+    /** Open on the map or the saved poses, when another view sends the operator here. */
+    initialIntent?: "autonav" | "saved-poses";
 }) => {
     const [buttonCollision, setButtonCollision] = React.useState<
         ButtonPadButton[]
@@ -475,6 +477,15 @@ export const MobileOperator = (props: {
         },
         [],
     );
+
+    React.useEffect(() => {
+        if (props.initialIntent === "autonav") {
+            setSceneSelected("autonav");
+            swipeableViewsIdxSet(1);
+        } else if (props.initialIntent === "saved-poses") {
+            movementRecorderFunctionProvider.setModalOpen(true);
+        }
+    }, [props.initialIntent]);
 
     const alertTimeoutDuration = 100; // milliseconds
     React.useEffect(() => {

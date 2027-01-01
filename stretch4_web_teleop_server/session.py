@@ -50,6 +50,7 @@ import aiohttp
 from aiohttp import web
 
 from stretch4_web_teleop_server.config import ServerConfig
+from stretch4_web_teleop_server.harness import HARNESS_COMMANDS, HarnessManager
 from stretch4_web_teleop_server.media import RobotMedia
 from stretch4_web_teleop_server.webrtc import MediaPeer, is_nearby
 
@@ -173,6 +174,17 @@ class TeleopServer:
         self._runner: web.AppRunner | None = None
         self._http: aiohttp.ClientSession | None = None
         self._loopback_ssl = _loopback_ssl_context(config.repo_dir)
+        self.harness = HarnessManager(
+            self._enqueue,
+            config.harness_dir,
+            Path.home() / ".local" / "state" / "stretch4_web_teleop" / "harness",
+            go=config.harness_go,
+            backend=config.harness_backend,
+            model=config.harness_model,
+            max_turns=config.harness_max_turns,
+            port=config.harness_port,
+            on_task_start=self._stop_teleop_for_harness,
+        )
 
     # -------------------------------------------------------------- lifecycle
 
@@ -198,6 +210,7 @@ class TeleopServer:
     async def stop(self) -> None:
         if self.session is not None:
             await self._end(self.session, "robot shutting down", notify=True)
+        await self.harness.close()
         if self._runner is not None:
             await self._runner.cleanup()
         if self._http is not None:
@@ -570,6 +583,8 @@ class TeleopServer:
             )
         elif kind == "requestVoiceToken":
             asyncio.ensure_future(self._relay_voice_token(session))
+        elif kind in HARNESS_COMMANDS:
+            self.harness.handle(message)
         elif self.robot is None:
             logger.warning("Dropped %s: ROS is not up yet", kind)
         else:
@@ -598,7 +613,16 @@ class TeleopServer:
                 session, {"kind": "ping", "t": int(time.time() * 1000)}
             )
 
+    def _stop_teleop_for_harness(self) -> None:
+        """A harness task is starting: end teleop motion and autonomous goals first."""
+        if self.robot is not None:
+            try:
+                self.robot.on_session_end()
+            except Exception:
+                logger.exception("Stopping the robot for the harness failed")
+
     def _stop_robot(self, session: Session) -> None:
+        self.harness.on_operator_left()
         if self.robot is not None:
             try:
                 self.robot.on_session_end()

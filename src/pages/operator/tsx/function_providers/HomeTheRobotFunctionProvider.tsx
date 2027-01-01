@@ -43,6 +43,13 @@ export class HomeTheRobotFunctionProvider extends FunctionProvider {
      */
     public setIsHomedCallback(callback: (mode: boolean) => void) {
         this.isHomedCallback = callback;
+        // A view mounted after the robot reported in still needs to know.
+        if (this.isHomed !== undefined) callback(this.isHomed);
+    }
+
+    /** Whether the robot is homed; undefined until it says. */
+    public getIsHomed(): boolean | undefined {
+        return this.isHomed;
     }
 
     public updateIsHomedState(isHomed: boolean): void {
