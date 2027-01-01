@@ -109,8 +109,9 @@ class ProcessCapture:
 class ArtifactWatcher(threading.Thread):
     """Reports each camera frame the model looks at while a task runs.
 
-    The harness's MCP server saves every `look` frame as artifacts/look_<step>_<cam>.jpg
-    in the runner's log directory; the frames themselves never reach the runner's events.
+    The runner is given this directory as its view-frames directory, so the harness's MCP
+    server writes every `look` frame there as look_<step>_<cam>.jpg; the frames themselves
+    never reach the runner's events.
     """
 
     def __init__(self, artifacts_dir: Path, task_id: str) -> None:
@@ -190,6 +191,7 @@ class Bridge:
                 f"The harness gateway did not start on port {args.port}."
             )
 
+        self.artifacts_dir = Path(self.logger.run_dir) / "artifacts"
         self.runner = ClaudeCliRunner(
             gateway_url=f"http://127.0.0.1:{args.port}",
             token=self.ctx.auth.token,
@@ -198,14 +200,15 @@ class Bridge:
             skills_dir=Path(args.skills_dir)
             if args.skills_dir
             else log_root / "no_skills",
-            state_dir=log_root / "memory",
+            # Memory and saved skills use the harness defaults under
+            # $HELLO_FLEET_PATH/ai_harness/ so they are shared with every harness front end.
             log_dir=self.logger.run_dir,
+            view_frames_dir=self.artifacts_dir,
             model=args.model or None,
             max_turns=args.max_turns,
             stateful=True,
             timeout_s=args.timeout,
         )
-        self.artifacts_dir = Path(self.logger.run_dir) / "artifacts"
         self._lock = threading.Lock()
         self._task: threading.Thread | None = None
         self._task_id: str | None = None
