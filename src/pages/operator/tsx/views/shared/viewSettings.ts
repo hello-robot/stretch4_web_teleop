@@ -32,6 +32,8 @@ export interface ViewSettings {
     showInsetCamera: boolean;
     /** The 3D view: the robot in the head cameras' point clouds. */
     show3D: boolean;
+    /** How opaque AI Assist's chat background is: 0.2, 0.4 or 0.7. */
+    chatOpacity: number;
     /** Keyboard and gamepad drive the robot in the Big Buttons view. */
     keyboardEnabled: boolean;
     gamepadEnabled: boolean;
@@ -54,6 +56,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
     controlsSide: "right",
     showInsetCamera: true,
     show3D: true,
+    chatOpacity: 0.4,
     keyboardEnabled: true,
     gamepadEnabled: true,
 };

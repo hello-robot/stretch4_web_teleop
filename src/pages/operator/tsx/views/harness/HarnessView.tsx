@@ -46,6 +46,8 @@ import {
 } from "../shared/viewSettings";
 import { VoiceTeleopHost } from "../shared/VoiceTeleopHost";
 import { useDictation } from "./useDictation";
+import IconCollapse from "operator/icons/IconCollapse.svg";
+import IconExpand from "operator/icons/IconExpand.svg";
 
 /** Example tasks, shown four at a time until the first task of a conversation. */
 const SUGGESTIONS = [
@@ -140,9 +142,35 @@ export const HarnessView = ({
     const [isCameraVeilVisible, setCameraVeil] = React.useState(false);
     const [manualOpen, setManualOpen] = React.useState(false);
     const [chatOpen, setChatOpen] = React.useState(true);
+    const [chatExpanded, setChatExpanded] = React.useState(false);
     const settings = useViewSettings();
     const actions = useRobotActions(status.isRunStopped || isCameraVeilVisible);
     const flying = useFlyingGripper(status.isDrinkLocked);
+
+    // The floating overlays cover the bottom of the camera. Publish their heights so
+    // what must stay reachable there, like Flying Gripper's Exit, sits above them.
+    const rootRef = React.useRef<HTMLDivElement>(null);
+    const overlayRef = React.useRef<HTMLDivElement>(null);
+    const footersRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        const publish = () => {
+            root.style.setProperty(
+                "--ov-ai-overlay-h",
+                `${overlayRef.current?.getBoundingClientRect().height ?? 0}px`
+            );
+            root.style.setProperty(
+                "--ov-ai-footers-h",
+                `${footersRef.current?.getBoundingClientRect().height ?? 0}px`
+            );
+        };
+        const observer = new ResizeObserver(publish);
+        if (overlayRef.current) observer.observe(overlayRef.current);
+        if (footersRef.current) observer.observe(footersRef.current);
+        publish();
+        return () => observer.disconnect();
+    });
     const [draft, setDraft] = React.useState("");
     const running = Boolean(harness.runningTaskId);
     const capability = harness.capability;
@@ -197,7 +225,8 @@ export const HarnessView = ({
         disabled: padsHidden,
     };
     // On phones, manual controls need the room the conversation takes.
-    const feedShown = chatOpen && !(narrow && manualOpen);
+    // On phones, manual controls and Flying Gripper need the room the conversation takes.
+    const feedShown = chatOpen && !(narrow && (manualOpen || flying.isFlying));
 
     const chat = (
         <section
@@ -206,6 +235,49 @@ export const HarnessView = ({
         >
             <header className="ov-chat__head">
                 <HarnessPill />
+                {/* The expanded chat is solid, so opacity applies only to the compact one. */}
+                {!chatExpanded && (
+                    <button
+                        type="button"
+                        className="ov-chat__opacity"
+                        aria-label={`Chat background ${Math.round(
+                            settings.chatOpacity * 100
+                        )}% opaque. Change`}
+                        title="Change how see-through the chat is"
+                        onClick={() =>
+                            updateViewSettings({
+                                chatOpacity: nextChatOpacity(
+                                    settings.chatOpacity
+                                ),
+                            })
+                        }
+                    >
+                        <OpacityGlyph level={settings.chatOpacity} />
+                        <span aria-hidden="true">
+                            {Math.round(settings.chatOpacity * 100)}%
+                        </span>
+                    </button>
+                )}
+                <button
+                    type="button"
+                    className="ov-chat__expand"
+                    aria-label={
+                        chatExpanded
+                            ? "Make the chat smaller"
+                            : "Make the chat larger"
+                    }
+                    aria-pressed={chatExpanded}
+                    title={chatExpanded ? "Smaller" : "Larger"}
+                    onClick={() => {
+                        setChatExpanded((expanded) => !expanded);
+                        setChatOpen(true);
+                    }}
+                >
+                    <img
+                        src={chatExpanded ? IconCollapse : IconExpand}
+                        alt=""
+                    />
+                </button>
                 <button
                     type="button"
                     className="ov-chat__toggle"
@@ -323,7 +395,7 @@ export const HarnessView = ({
     );
 
     const footers = (
-        <div className="ov-ai__footers">
+        <div className="ov-ai__footers" ref={footersRef}>
             <ClassicFooters
                 status={status}
                 speed={speed}
@@ -358,10 +430,19 @@ export const HarnessView = ({
         narrow ? "is-narrow" : "is-wide",
         manualOpen ? "manual-open" : "",
         feedShown ? "chat-open" : "chat-collapsed",
+        chatExpanded && feedShown ? "chat-expanded" : "",
     ].join(" ");
 
     return (
-        <div className={classes}>
+        <div
+            className={classes}
+            ref={rootRef}
+            style={
+                {
+                    "--ov-chat-alpha": settings.chatOpacity,
+                } as React.CSSProperties
+            }
+        >
             <VoiceTeleopHost
                 setActionMode={setActionMode}
                 openClassic={openClassic}
@@ -456,12 +537,18 @@ export const HarnessView = ({
                     <StagePanel
                         view={panelView}
                         remoteStreams={remoteStreams}
-                        insetRight={feedShown ? 440 : 0}
+                        insetRight={
+                            !feedShown
+                                ? 0
+                                : chatExpanded
+                                  ? Math.min(760, window.innerWidth * 0.56) + 40
+                                  : 440
+                        }
                     />
                     {tiles}
                 </div>
             )}
-            <div className="ov-ai__overlay">
+            <div className="ov-ai__overlay" ref={overlayRef}>
                 {narrow && tiles}
                 {chat}
                 {narrow && footers}
@@ -691,6 +778,40 @@ const Feed = ({
         </div>
     );
 };
+
+/** The chat background opacities the opacity button steps through. */
+const CHAT_OPACITIES = [0.2, 0.4, 0.7];
+
+function nextChatOpacity(current: number): number {
+    const index = CHAT_OPACITIES.findIndex((v) => Math.abs(v - current) < 0.01);
+    return CHAT_OPACITIES[(index + 1) % CHAT_OPACITIES.length];
+}
+
+/** A circle filled as far as the chat is opaque. */
+const OpacityGlyph = ({ level }: { level: number }) => (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <defs>
+            <clipPath id="ov-opacity-clip">
+                <rect x="0" y={24 - 24 * level} width="24" height="24" />
+            </clipPath>
+        </defs>
+        <circle
+            cx="12"
+            cy="12"
+            r="8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+        />
+        <circle
+            cx="12"
+            cy="12"
+            r="8"
+            fill="currentColor"
+            clipPath="url(#ov-opacity-clip)"
+        />
+    </svg>
+);
 
 const MicGlyph = () => (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">

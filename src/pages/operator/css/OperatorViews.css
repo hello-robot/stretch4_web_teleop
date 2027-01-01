@@ -3396,3 +3396,139 @@
 .ov-ai .ov-msg--user {
     background: rgba(3, 3, 171, 0.95);
 }
+
+/* =====================================================================
+ * AI Assist chat opacity, chosen with the button in its header:
+ * --ov-chat-alpha is 0.2, 0.4 or 0.7. Bubbles stay 10 points more opaque.
+ * ===================================================================== */
+
+.ov-ai {
+    --ov-chat-alpha: 0.4;
+    --ov-float: rgba(12, 28, 39, var(--ov-chat-alpha));
+}
+
+.ov-ai .ov-msg--answer,
+.ov-ai .ov-tool,
+.ov-ai .ov-suggestion,
+.ov-ai .ov-composer textarea {
+    background: rgba(12, 28, 39, calc(var(--ov-chat-alpha) + 0.1));
+}
+
+.ov-ai .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, calc(var(--ov-chat-alpha) + 0.06));
+}
+
+.ov-chat__opacity {
+    margin-left: auto;
+    height: 32px;
+    min-width: 44px;
+    padding: 0 10px 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff !important;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ov-chat__opacity svg {
+    flex: none;
+}
+
+/* =====================================================================
+ * AI Assist, Flying Gripper: the pad gets the camera area no overlay covers,
+ * so every button on it, Exit included, can be pressed.
+ * ===================================================================== */
+
+.ov-ai.is-narrow .ov-cam.is-flying .ov-cam__overlay {
+    top: 0;
+    bottom: calc(var(--ov-ai-overlay-h, 50%) + 8px);
+    left: 0;
+    right: 0;
+}
+
+.ov-ai.is-wide .ov-cam.is-flying .ov-cam__overlay {
+    top: 0;
+    bottom: var(--ov-ai-footers-h, 150px);
+    left: 0;
+    right: 0;
+}
+
+/* =====================================================================
+ * AI Assist chat, expanded with the button in its header.
+ * ===================================================================== */
+
+.ov-chat__opacity {
+    margin-left: auto;
+}
+
+.ov-chat__expand {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.ov-chat__expand img {
+    width: 16px;
+    height: 16px;
+    filter: brightness(0) invert(1);
+}
+
+.ov-ai.is-wide.chat-expanded .ov-ai__overlay {
+    width: min(760px, 56vw);
+}
+
+.ov-ai.is-wide.chat-expanded .ov-chat {
+    height: 100%;
+}
+
+.ov-ai.is-narrow.chat-expanded .ov-chat {
+    max-height: calc(100dvh - 56px - var(--ov-ai-footers-h, 150px) - 24px);
+}
+
+/* Phones: the expanded chat stops below the camera buttons and small views,
+   so they stay pressable. */
+.ov-ai.is-narrow.chat-expanded .ov-chat {
+    max-height: calc(100dvh - 56px - var(--ov-ai-footers-h, 150px) - 200px);
+}
+
+/* =====================================================================
+ * The expanded AI Assist chat is solid, for reading; the compact one keeps
+ * the opacity chosen with its button.
+ * ===================================================================== */
+
+.ov-ai.chat-expanded .ov-chat {
+    background: var(--brand-navy);
+    box-shadow:
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+        0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+.ov-ai.chat-expanded .ov-chat,
+.ov-ai.chat-expanded .ov-chat * {
+    text-shadow: none;
+}
+
+.ov-ai.chat-expanded .ov-msg--answer,
+.ov-ai.chat-expanded .ov-tool,
+.ov-ai.chat-expanded .ov-suggestion,
+.ov-ai.chat-expanded .ov-composer textarea {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.ov-ai.chat-expanded .ov-msg--answer.is-ok {
+    background: rgba(251, 204, 219, 0.2);
+}
+
+.ov-ai.chat-expanded .ov-chat__expand {
+    margin-left: auto;
+}
