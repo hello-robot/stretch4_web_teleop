@@ -280,7 +280,7 @@ class HarnessManager:
         go: bool = True,
         backend: str = "live",
         model: str = "",
-        max_turns: int = 15,
+        max_turns: int = 500,
         port: int = 8089,
         on_task_start: Callable[[], None] | None = None,
     ) -> None:

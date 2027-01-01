@@ -319,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8089)
     parser.add_argument("--backend", choices=["live", "mock"], default="live")
     parser.add_argument("--model", default="")
-    parser.add_argument("--max-turns", type=int, default=15)
+    parser.add_argument("--max-turns", type=int, default=500)
     parser.add_argument("--timeout", type=float, default=300.0)
     parser.add_argument("--go", action="store_true")
     args = parser.parse_args(argv)

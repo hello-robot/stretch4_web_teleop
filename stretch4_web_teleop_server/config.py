@@ -129,7 +129,7 @@ class ServerConfig:
     """live: the real robot through stretch_body_server. mock: an in-memory robot."""
     harness_model: str = ""
     """Model passed to the harness runner; empty uses the runner's default."""
-    harness_max_turns: int = 15
+    harness_max_turns: int = 500
     harness_port: int = 8089
     """Loopback port of the harness gateway the bridge starts."""
 
@@ -234,7 +234,7 @@ def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
         harness_go=setting("WEB_TELEOP_HARNESS_GO", "1").lower() in TRUTHY,
         harness_backend=_harness_backend(setting("WEB_TELEOP_HARNESS_BACKEND", "live")),
         harness_model=setting("WEB_TELEOP_HARNESS_MODEL"),
-        harness_max_turns=int(setting("WEB_TELEOP_HARNESS_MAX_TURNS", "15")),
+        harness_max_turns=int(setting("WEB_TELEOP_HARNESS_MAX_TURNS", "500")),
         harness_port=int(setting("WEB_TELEOP_HARNESS_PORT", "8089")),
     )
 
