@@ -18,6 +18,7 @@ import {
     useRgbd,
     useRgbdStream,
 } from "./rgbdStore";
+import { useOnScreen } from "../react_hooks/useOnScreen";
 import { loadMeshGeometry, meshColor } from "./robotMeshes";
 
 export interface RgbdViewProps {
@@ -67,33 +68,6 @@ function pointDiscTexture(): THREE.Texture {
 /** Joint changes smaller than this (m or rad) are sensor noise, not worth a frame. */
 const POSE_EPSILON = 1e-4;
 
-/**
- * Whether an element is on screen: laid out, in the viewport, and in a visible tab.
- * Not whether something covers it.
- */
-function useOnScreen(ref: React.RefObject<HTMLElement>): boolean {
-    const [inView, setInView] = React.useState(true);
-    const [pageVisible, setPageVisible] = React.useState(
-        () => document.visibilityState !== "hidden"
-    );
-    React.useEffect(() => {
-        const element = ref.current;
-        if (!element || typeof IntersectionObserver === "undefined") return;
-        const observer = new IntersectionObserver((entries) => {
-            const entry = entries[entries.length - 1];
-            setInView(entry.isIntersecting);
-        });
-        observer.observe(element);
-        return () => observer.disconnect();
-    }, [ref]);
-    React.useEffect(() => {
-        const update = () =>
-            setPageVisible(document.visibilityState !== "hidden");
-        document.addEventListener("visibilitychange", update);
-        return () => document.removeEventListener("visibilitychange", update);
-    }, []);
-    return inView && pageVisible;
-}
 
 /**
  * Put the camera where the whole robot fits the view, at any aspect ratio.

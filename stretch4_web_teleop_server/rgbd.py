@@ -367,9 +367,7 @@ class RgbdStreamer:
                     except Exception:  # noqa: BLE001
                         pass
         # Apart, so that a view opening again meanwhile starts at once.
-        threading.Thread(
-            target=self._release, name="rgbd-release", daemon=True
-        ).start()
+        threading.Thread(target=self._release, name="rgbd-release", daemon=True).start()
 
     def _release(self) -> None:
         """Close the lidars now that no 3D view is open, if nothing else uses them."""
@@ -433,8 +431,6 @@ def _release_unused_sensors() -> None:
     try:
         result = query.release(timeout_s=RELEASE_TIMEOUT_S)
         if result and result.get("released"):
-            logger.info(
-                "3D view closed; released %s", ", ".join(result["released"])
-            )
+            logger.info("3D view closed; released %s", ", ".join(result["released"]))
     finally:
         query.close()

@@ -51,6 +51,9 @@ CAMERA_FAILURES_BEFORE_ERROR = 3
 IDLE_STOP_S = 30.0
 """How long the cameras stay open after the last operator leaves, so a page reload
 does not wait for them to reopen."""
+IDLE_CHECK_S = 0.5
+"""While no one watches a camera, how often its thread checks whether to stop or switch
+streams."""
 
 
 # --------------------------------------------------------------------- transforms
@@ -247,6 +250,10 @@ class VideoFeed:
     `push()` runs on the camera's thread and does all the pixel work there, once for
     every peer: it converts the frame to yuv420p and stamps its time. The tracks only
     hand that frame to their encoder. With no live track, `push()` does nothing.
+
+    An operator pauses its track while it does not show that camera. A paused track gets
+    no frames, so its encoder idles; with every track paused the feed has no viewers and
+    its camera stops reading frames (see `_CameraWorker`).
     """
 
     def __init__(self, loop: asyncio.AbstractEventLoop, name: str) -> None:
@@ -254,6 +261,7 @@ class VideoFeed:
         self._loop = loop
         self._tracks: set[LatestFrameTrack] = set()
         self._lock = threading.Lock()
+        self._viewers_changed = threading.Condition(self._lock)
         self._start = time.monotonic()
         self._last_pts = -1
         self._latencies: deque[float] = deque(maxlen=90)
@@ -261,19 +269,33 @@ class VideoFeed:
 
     @property
     def has_viewers(self) -> bool:
-        """Whether any peer connection takes this feed. Camera threads skip work otherwise."""
-        return bool(self._tracks)
+        """Whether any peer connection shows this feed. Camera threads skip work otherwise."""
+        return any(not track.paused for track in self._tracks)
+
+    def wait_for_viewers(self, timeout: float) -> bool:
+        """Wait up to `timeout` seconds for a viewer. Returns `has_viewers`."""
+        with self._viewers_changed:
+            return self._viewers_changed.wait_for(
+                lambda: self.has_viewers, timeout=timeout
+            )
 
     def create_track(self) -> "LatestFrameTrack":
         """A new track for one peer connection. Stop it when the connection closes."""
         track = LatestFrameTrack(self)
-        with self._lock:
+        with self._viewers_changed:
             self._tracks.add(track)
+            self._viewers_changed.notify_all()
         return track
 
     def _remove(self, track: "LatestFrameTrack") -> None:
-        with self._lock:
+        with self._viewers_changed:
             self._tracks.discard(track)
+            self._viewers_changed.notify_all()
+
+    def _set_paused(self, track: "LatestFrameTrack", paused: bool) -> None:
+        with self._viewers_changed:
+            track._paused = paused
+            self._viewers_changed.notify_all()
 
     def push(self, image_bgr: np.ndarray, captured_at: float) -> None:
         """Hand every track a new BGR frame. Thread-safe; tracks keep only the newest.
@@ -283,7 +305,7 @@ class VideoFeed:
             captured_at: When the camera captured it, as time.time() on this computer.
         """
         with self._lock:
-            tracks = list(self._tracks)
+            tracks = [track for track in self._tracks if not track.paused]
         if not tracks:
             return
         frame = to_video_frame(image_bgr)
@@ -330,6 +352,17 @@ class LatestFrameTrack(MediaStreamTrack):
         self._frame: VideoFrame | None = None
         self._captured_at = 0.0
         self._new_frame = asyncio.Event()
+        self._paused = False
+
+    @property
+    def paused(self) -> bool:
+        """The operator does not show this camera: no frames are sent, and the
+        browser keeps the last one."""
+        return self._paused
+
+    def set_paused(self, paused: bool) -> None:
+        """Pause or resume. Thread-safe."""
+        self._feed._set_paused(self, bool(paused))
 
     def _set_frame(self, frame: VideoFrame, captured_at: float) -> None:
         self._frame = frame
@@ -419,6 +452,17 @@ class _CameraWorker:
                 except Exception:
                     pass
 
+    def _idle_while_unwatched(self, interrupt: Callable[[], bool]) -> None:
+        """Wait, reading nothing, until the feed has a viewer, or stop or `interrupt()`.
+
+        The stream stays open, so the camera stays warm and a viewer gets frames at
+        once; unread, its frames are neither fetched nor decoded.
+        """
+        feed: VideoFeed = self.feed  # type: ignore[attr-defined]
+        while not self._stop.is_set() and not interrupt():
+            if feed.wait_for_viewers(timeout=IDLE_CHECK_S):
+                return
+
     def _throttle(self, last_sent: float) -> bool:
         """True when a frame now would exceed the configured rate."""
         return self.period > 0 and time.monotonic() - last_sent < self.period * 0.9
@@ -488,7 +532,11 @@ class OverheadCamera(_CameraWorker):
                     if self._stop.is_set() or self._perspective_changed.is_set():
                         break
                     self._failures = 0
-                    if not self.feed.has_viewers or self._throttle(last_sent):
+                    if not self.feed.has_viewers:
+                        # Dropped: by the time someone watches, it is old.
+                        self._idle_while_unwatched(self._perspective_changed.is_set)
+                        continue
+                    if self._throttle(last_sent):
                         continue
                     last_sent = time.monotonic()
                     self._process(frame.data, perspective, frame.timestamp)
@@ -613,7 +661,10 @@ class GripperCamera(_CameraWorker):
                     break
                 self._failures = 0
                 self._rgbd_failures = 0
-                if not self.feed.has_viewers or self._throttle(last_sent):
+                if not self.feed.has_viewers:
+                    self._idle_while_unwatched(lambda: not self._wants_depth())
+                    continue
+                if self._throttle(last_sent):
                     continue
                 last_sent = time.monotonic()
                 rgbd = frame.data
@@ -652,7 +703,10 @@ class GripperCamera(_CameraWorker):
                 if self._stop.is_set() or self._wants_depth():
                     break
                 self._failures = 0
-                if not self.feed.has_viewers or self._throttle(last_sent):
+                if not self.feed.has_viewers:
+                    self._idle_while_unwatched(self._wants_depth)
+                    continue
+                if self._throttle(last_sent):
                     continue
                 last_sent = time.monotonic()
                 self.overlay.update_joint_positions(

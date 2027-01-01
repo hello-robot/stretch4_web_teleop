@@ -59,6 +59,7 @@ logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = 2
 HELLO_TIMEOUT_S = 10.0
+VIDEO_STREAMS = frozenset({"overhead", "gripper"})
 PING_INTERVAL_S = 1.0
 OPERATOR_TIMEOUT_S = 6.0
 """An operator silent this long on "messages" has lost their peer connection: the robot
@@ -131,6 +132,8 @@ class Session:
         self.ended = False
         self.end_reason = ""
         self.voice_registered = False
+        self.video_paused: set[str] = set()
+        """The cameras this operator does not show now; their tracks send nothing."""
         self.use_stun = True
         """Offer STUN candidates. LAN operators on the robot's own networks need none,
         which saves the wait for STUN answers on every offer."""
@@ -485,6 +488,7 @@ class TeleopServer:
         except Exception:
             logger.exception("%s: could not create a WebRTC offer", session)
             return
+        peer.set_video_paused(session.video_paused)
         if session.peer is not peer or session.ended:
             return
         if session.is_cloud:
@@ -572,6 +576,8 @@ class TeleopServer:
         kind = message.get("type")
         if kind == "setCameraPerspective":
             self.media.set_perspective(message.get("perspective", ""))
+        elif kind == "setVideoPaused":
+            self._set_video_paused(session, message)
         elif kind == "setExpandedGripper":
             # The expanded gripper view was a crop of a stream the interface no longer
             # shows; the gripper stream is the overlay view either way.
@@ -599,6 +605,19 @@ class TeleopServer:
                 self.robot.handle_command(message)
             except Exception:
                 logger.exception("Command %s failed", kind)
+
+    def _set_video_paused(self, session: Session, message: dict) -> None:
+        """Pause or resume a camera for this operator, e.g. while no view shows it."""
+        stream = message.get("stream")
+        if stream not in VIDEO_STREAMS:
+            logger.warning("setVideoPaused: unknown stream %r", stream)
+            return
+        if message.get("paused"):
+            session.video_paused.add(stream)
+        else:
+            session.video_paused.discard(stream)
+        if session.peer is not None:
+            session.peer.set_video_paused(session.video_paused)
 
     async def _keepalive(self, session: Session) -> None:
         """Ping every second; stop the robot when the operator stops answering."""

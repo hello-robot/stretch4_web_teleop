@@ -598,6 +598,11 @@ export class RemoteRobot extends React.Component<{}, any> {
         this.robotChannel({ type: "getRobotModel" });
     }
 
+    /** Stop or resume a camera's video while no view shows it. */
+    setVideoPaused(stream: "overhead" | "gripper", paused: boolean) {
+        this.robotChannel({ type: "setVideoPaused", stream, paused });
+    }
+
     getHarnessCapability() {
         this.robotChannel({ type: "getHarnessCapability" });
     }

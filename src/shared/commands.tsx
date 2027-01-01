@@ -44,7 +44,15 @@ export type cmd =
     | HarnessStopCommand
     | HarnessResetCommand
     | SetRgbdStreamCommand
-    | GetRobotModelCommand;
+    | GetRobotModelCommand
+    | SetVideoPausedCommand;
+
+/** Stop or resume a camera's video while no view shows it. */
+export interface SetVideoPausedCommand {
+    type: "setVideoPaused";
+    stream: "overhead" | "gripper";
+    paused: boolean;
+}
 
 /** Stream the head cameras' point clouds while a 3D view is open. */
 export interface SetRgbdStreamCommand {

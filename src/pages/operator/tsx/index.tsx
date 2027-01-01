@@ -62,6 +62,7 @@ import {
     handleRobotModel,
     setRobotPose,
 } from "./rgbd/rgbdStore";
+import { configureVideoSender } from "./videoViewerStore";
 import { localizeFlow } from "./localize/localizeFlowStore";
 import { notifyRemoteStreams } from "./remoteStreamStore";
 import { RobotAudioPlayer } from "./utils/robotAudioPlayer";
@@ -533,6 +534,10 @@ function configureRemoteRobot() {
         setStream: (enabled) => remoteRobot.setRgbdStream(enabled),
         getModel: () => remoteRobot.getRobotModel(),
     });
+    configureVideoSender({
+        setPaused: (stream, paused) =>
+            remoteRobot.setVideoPaused(stream, paused),
+    });
     FunctionProvider.addRemoteRobot(remoteRobot);
     remoteRobot.getOccupancyGrid("getOccupancyGrid");
     remoteRobot.sensors.setFunctionProviderCallback(
@@ -872,6 +877,7 @@ function disconnectFromRobot(): void {
     setOperatorVoiceSvc(false);
     configureHarnessSender(null);
     configureRgbdSender(null);
+    configureVideoSender(null);
     connection.hangup();
     connection.stop();
 }
