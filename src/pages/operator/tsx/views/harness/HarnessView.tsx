@@ -7,7 +7,8 @@
  * halts the robot; pressing any manual control does too. The robot actions and manual
  * joint controls of the other views stay one tap away.
  *
- * Offered only when the robot reports a usable harness (~/repos/stretch4_harness).
+ * Offered only when the robot reports a usable harness: the stretch4_harness Python
+ * module is installed for web_teleop_server's Python, and the claude CLI is present.
  */
 
 import React from "react";

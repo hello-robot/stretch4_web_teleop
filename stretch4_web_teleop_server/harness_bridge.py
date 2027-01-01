@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-# stretch4_harness is importable only from its own venv, which runs this script.
+# stretch4_harness is an optional install, absent where the AI view is not offered.
 # pyright: reportMissingImports=false
-"""Bridge between web_teleop_server and stretch4_harness, run inside the harness's venv.
+"""Bridge between web_teleop_server and stretch4_harness, run in its own process.
 
 stretch4_harness has no server that takes a natural-language task: its agent loop is a
-Python API (`ClaudeCliRunner.run`) in its own Python 3.12 venv, which ROS's Python cannot
-import. web_teleop_server therefore starts this script with the harness venv's python
-(see harness.py) and talks to it over stdin and stdout, one JSON object per line.
+Python API (`ClaudeCliRunner.run`). web_teleop_server therefore starts this script with
+its own Python, once it has found the stretch4_harness module there (see harness.py),
+and talks to it over stdin and stdout, one JSON object per line. A separate process keeps
+the harness's gateway, robot worker and model subprocesses out of the server.
 
-This file must not import stretch4_web_teleop_server: it runs in another interpreter.
+This file must not import stretch4_web_teleop_server: it runs as a standalone script.
 
 Requests, on stdin:
 
@@ -167,7 +168,6 @@ class Bridge:
         self.capture = ProcessCapture()
         claude_cli.subprocess = self.capture.module()  # type: ignore[attr-defined]
 
-        harness_dir = Path(args.harness_dir)
         log_root = Path(args.log_dir)
         self.logger = JsonlTraceLogger.for_session(log_root, prefix="webteleop")
         if args.backend == "live":
@@ -193,7 +193,9 @@ class Bridge:
         self.runner = ClaudeCliRunner(
             gateway_url=f"http://127.0.0.1:{args.port}",
             token=self.ctx.auth.token,
-            skills_dir=harness_dir / "skills",
+            # Without its shipped skills the harness still runs: point it at a directory
+            # that does not exist rather than at "skills" in the working directory.
+            skills_dir=Path(args.skills_dir) if args.skills_dir else log_root / "no_skills",
             state_dir=log_root / "memory",
             log_dir=self.logger.run_dir,
             model=args.model or None,
@@ -297,7 +299,8 @@ class Bridge:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--harness-dir", required=True)
+    parser.add_argument("--skills-dir", default="",
+                        help="the harness's shipped skills; none if empty")
     parser.add_argument("--log-dir", required=True)
     parser.add_argument("--port", type=int, default=8089)
     parser.add_argument("--backend", choices=["live", "mock"], default="live")

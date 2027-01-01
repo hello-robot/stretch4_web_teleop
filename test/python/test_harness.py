@@ -1,13 +1,15 @@
 """Tests of the AI view's harness connection (stretch4_web_teleop_server/harness.py and
 harness_bridge.py).
 
-Most run anywhere. test_bridge_against_the_real_harness also needs a stretch4_harness
-checkout with its .venv (STRETCH4_HARNESS_DIR, default ~/repos/stretch4_harness); it runs
-the real bridge and harness on the mock robot, with a fake `claude` CLI, so no model,
-network or robot is used.
+Most run anywhere. test_bridge_against_the_real_harness also needs the stretch4_harness
+module importable by the Python running the tests (for instance, run pytest with the
+harness checkout's .venv python); it runs the real bridge and harness on the mock robot,
+with a fake `claude` CLI, so no model, network or robot is used.
 """
 
 import asyncio
+import importlib.machinery
+import importlib.util
 import json
 import os
 import pathlib
@@ -24,64 +26,94 @@ from stretch4_web_teleop_server.harness import (  # noqa: E402
     BRIDGE_SCRIPT,
     HarnessAvailability,
     HarnessManager,
+    bridge_command,
     clip,
     detect_harness,
     operator_event,
 )
 
-HARNESS_DIR = pathlib.Path(
-    os.environ.get("STRETCH4_HARNESS_DIR", pathlib.Path.home() / "repos" / "stretch4_harness")
-)
+HAS_HARNESS = importlib.util.find_spec("stretch4_harness") is not None
 
 
-def make_checkout(root: pathlib.Path, venv: bool = True) -> pathlib.Path:
-    root.mkdir(parents=True)
-    (root / "pyproject.toml").write_text('[project]\nname = "stretch4-harness"\n')
-    if venv:
-        (root / ".venv" / "bin").mkdir(parents=True)
-        (root / ".venv" / "bin" / "python").write_text("")
-    return root
+def has_claude(_):
+    return "/usr/bin/claude"
+
+
+def module_at(origin: pathlib.Path):
+    """A find_spec that reports stretch4_harness installed at origin."""
+    spec = importlib.machinery.ModuleSpec("stretch4_harness", None, origin=str(origin))
+    return lambda name: spec if name == "stretch4_harness" else None
+
+
+def make_checkout(root: pathlib.Path, skills: bool = True) -> pathlib.Path:
+    """A src-layout checkout, as an editable install leaves it; returns __init__.py."""
+    package = root / "src" / "stretch4_harness"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    if skills:
+        (root / "skills").mkdir()
+    return package / "__init__.py"
 
 
 # ------------------------------------------------------------------- detection
 
 
-def test_detect_reports_why_the_harness_is_unavailable(tmp_path):
-    def has_claude(_):
-        return "/usr/bin/claude"
+def test_detect_reports_a_missing_module():
+    missing = detect_harness(which=has_claude, find_spec=lambda _: None)
+    assert not missing.available
+    assert "stretch4_harness Python module is not installed" in missing.reason
 
-    missing = detect_harness(tmp_path / "nope", which=has_claude)
-    assert not missing.available and "not found" in missing.reason
+    def broken(_):
+        raise ImportError("bad parent package")
 
-    other = tmp_path / "other"
-    other.mkdir()
-    (other / "pyproject.toml").write_text('[project]\nname = "something-else"\n')
-    assert "is not stretch4_harness" in detect_harness(other, which=has_claude).reason
+    assert not detect_harness(which=has_claude, find_spec=broken).available
 
-    no_venv = make_checkout(tmp_path / "novenv", venv=False)
-    assert "uv sync" in detect_harness(no_venv, which=has_claude).reason
+
+def test_detect_runs_the_bridge_under_this_python(tmp_path):
+    origin = make_checkout(tmp_path / "h")
+    found = detect_harness(which=has_claude, find_spec=module_at(origin))
+    assert found.available
+    assert found.python == pathlib.Path(sys.executable)
+    assert found.skills_dir == (tmp_path / "h" / "skills").resolve()
+
+
+def test_detect_without_shipped_skills(tmp_path):
+    origin = make_checkout(tmp_path / "h", skills=False)
+    found = detect_harness(which=has_claude, find_spec=module_at(origin))
+    assert found.available and found.skills_dir is None
 
 
 def test_detect_needs_the_claude_cli(tmp_path, monkeypatch):
-    checkout = make_checkout(tmp_path / "h")
+    origin = make_checkout(tmp_path / "h")
     monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path / "home")
-    assert "claude CLI" in detect_harness(checkout, which=lambda _: None).reason
+    reason = detect_harness(which=lambda _: None, find_spec=module_at(origin)).reason
+    assert "claude CLI" in reason
 
-    found = detect_harness(checkout, which=lambda _: "/opt/bin/claude")
+    found = detect_harness(which=lambda _: "/opt/bin/claude", find_spec=module_at(origin))
     assert found.available
-    assert found.python == checkout / ".venv" / "bin" / "python"
     assert found.claude_bin == "/opt/bin/claude"
 
 
 def test_detect_finds_claude_in_local_bin_off_path(tmp_path, monkeypatch):
-    checkout = make_checkout(tmp_path / "h")
+    origin = make_checkout(tmp_path / "h")
     home = tmp_path / "home"
     (home / ".local" / "bin").mkdir(parents=True)
     (home / ".local" / "bin" / "claude").write_text("")
     monkeypatch.setattr(pathlib.Path, "home", lambda: home)
-    found = detect_harness(checkout, which=lambda _: None)
+    found = detect_harness(which=lambda _: None, find_spec=module_at(origin))
     assert found.available
     assert found.claude_bin == str(home / ".local" / "bin" / "claude")
+
+
+def test_bridge_command_passes_skills_only_when_found(tmp_path):
+    bare = HarnessAvailability(True, "", pathlib.Path(sys.executable), "/bin/claude")
+    options = dict(port=8089, backend="mock", model="", max_turns=5, go=False)
+    assert "--skills-dir" not in bridge_command(bare, tmp_path, **options)
+    skilled = HarnessAvailability(
+        True, "", pathlib.Path(sys.executable), "/bin/claude", tmp_path / "skills"
+    )
+    cmd = bridge_command(skilled, tmp_path, **options)
+    assert cmd[cmd.index("--skills-dir") + 1] == str(tmp_path / "skills")
 
 
 # ------------------------------------------------------------------ translation
@@ -177,7 +209,7 @@ def fake_manager(tmp_path, monkeypatch, emitted, started):
     monkeypatch.setattr(
         harness_module,
         "detect_harness",
-        lambda _dir, which=None: HarnessAvailability(
+        lambda **_: HarnessAvailability(
             True, "", pathlib.Path(sys.executable), "/bin/true"
         ),
     )
@@ -186,7 +218,6 @@ def fake_manager(tmp_path, monkeypatch, emitted, started):
     )
     return HarnessManager(
         emitted.append,
-        tmp_path,
         tmp_path / "logs",
         on_task_start=lambda: started.append(True),
     )
@@ -286,14 +317,19 @@ def test_stop_before_the_bridge_is_ready_drops_the_queued_task(tmp_path, monkeyp
     asyncio.run(scenario())
 
 
-def test_unavailable_harness_answers_a_task_with_the_reason(tmp_path):
+def test_unavailable_harness_answers_a_task_with_the_reason(tmp_path, monkeypatch):
     emitted = []
+    monkeypatch.setattr(
+        harness_module,
+        "detect_harness",
+        lambda **_: HarnessAvailability(False, "stretch4_harness is not installed"),
+    )
 
     async def scenario():
-        manager = HarnessManager(emitted.append, tmp_path / "missing", tmp_path / "logs")
+        manager = HarnessManager(emitted.append, tmp_path / "logs")
         manager.handle({"type": "harnessRun", "id": "t1", "text": "hello"})
         error = events(emitted, "error")[0]
-        assert error["id"] == "t1" and "not found" in error["message"]
+        assert error["id"] == "t1" and "not installed" in error["message"]
         assert manager.state == "idle"
 
     asyncio.run(scenario())
@@ -365,8 +401,7 @@ def read_until(proc, name, timeout=60.0):
 
 
 @pytest.mark.skipif(
-    not (HARNESS_DIR / ".venv" / "bin" / "python").exists(),
-    reason="needs a stretch4_harness checkout with its .venv",
+    not HAS_HARNESS, reason="needs the stretch4_harness module installed for this Python"
 )
 def test_bridge_against_the_real_harness(tmp_path):
     bin_dir = tmp_path / "bin"
@@ -375,12 +410,10 @@ def test_bridge_against_the_real_harness(tmp_path):
     claude.write_text(FAKE_CLAUDE)
     claude.chmod(0o755)
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    env.pop("PYTHONPATH", None)
     proc = subprocess.Popen(
         [
-            str(HARNESS_DIR / ".venv" / "bin" / "python"),
+            sys.executable,
             str(BRIDGE_SCRIPT),
-            "--harness-dir", str(HARNESS_DIR),
             "--log-dir", str(tmp_path / "logs"),
             "--port", "18089",
             "--backend", "mock",
@@ -389,7 +422,7 @@ def test_bridge_against_the_real_harness(tmp_path):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        cwd=str(HARNESS_DIR),
+        cwd=str(tmp_path),
         env=env,
     )
 

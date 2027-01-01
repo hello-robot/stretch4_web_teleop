@@ -1,11 +1,10 @@
 """The AI view's connection to stretch4_harness: text tasks in, progress and answers out.
 
 stretch4_harness runs a cloud model (through `claude -p`) that drives the robot with MCP
-tools. It lives in its own checkout and Python 3.12 venv (by default
-~/repos/stretch4_harness), which this server's ROS Python cannot import, so the manager
-starts harness_bridge.py under that venv's python and exchanges JSON lines with it. The
-bridge starts on the first task, not with the server, because it launches the harness
-gateway and a robot worker.
+tools. The AI view is offered when the `stretch4_harness` module is importable by this
+server's Python. The manager starts harness_bridge.py under the same interpreter, in its
+own process, and exchanges JSON lines with it. The bridge starts on the first task, not
+with the server, because it launches the harness gateway and a robot worker.
 
 Operator to robot (src/shared/commands.tsx):
 
@@ -27,10 +26,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import importlib.machinery
+import importlib.util
 import json
 import logging
 import os
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -61,6 +63,7 @@ THUMBNAIL_MAX_BYTES = 48_000
 """Largest JPEG sent to the operator. The data channel carries it as one message, and
 browsers only promise 64 KiB per message; base64 adds a third."""
 QUIT_TIMEOUT_S = 3.0
+HARNESS_MODULE = "stretch4_harness"
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,8 @@ class HarnessAvailability:
     reason: str = ""
     python: Path | None = None
     claude_bin: str | None = None
+    skills_dir: Path | None = None
+    """The harness's shipped skills, when installed from a checkout that has them."""
 
 
 def find_claude(which: Callable[[str], str | None] = shutil.which) -> str | None:
@@ -86,42 +91,59 @@ def find_claude(which: Callable[[str], str | None] = shutil.which) -> str | None
     return str(local) if local.exists() else None
 
 
+def find_skills(spec: importlib.machinery.ModuleSpec) -> Path | None:
+    """The shipped skills directory of an installed stretch4_harness, if there is one.
+
+    The skills are not part of the package: they sit at the root of its checkout, which
+    an editable install (src/stretch4_harness) keeps next to the module.
+    """
+    if not spec.origin:
+        return None
+    package_dir = Path(spec.origin).resolve().parent
+    for candidate in (package_dir / "skills", package_dir.parent.parent / "skills"):
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
 def detect_harness(
-    harness_dir: Path, which: Callable[[str], str | None] = shutil.which
+    which: Callable[[str], str | None] = shutil.which,
+    find_spec: Callable[[str], importlib.machinery.ModuleSpec | None] = (
+        importlib.util.find_spec
+    ),
 ) -> HarnessAvailability:
-    """Check for a usable stretch4_harness checkout.
+    """Check whether this server's Python can import stretch4_harness.
+
+    Only looks the module up; importing it is left to the bridge.
 
     Args:
-        harness_dir: The checkout, e.g. ~/repos/stretch4_harness.
         which: shutil.which, replaceable in tests.
+        find_spec: importlib.util.find_spec, replaceable in tests.
 
     Returns:
-        Its availability, with the venv's python when available.
+        Its availability, with the interpreter to run the bridge under when available.
     """
-    if not harness_dir.is_dir():
-        return HarnessAvailability(False, f"stretch4_harness not found at {harness_dir}")
+    # Drop the finders' cached directory listings, so an install made while the server
+    # runs is seen.
+    importlib.invalidate_caches()
     try:
-        pyproject = (harness_dir / "pyproject.toml").read_text()
-    except OSError:
-        return HarnessAvailability(False, f"{harness_dir} has no pyproject.toml")
-    if 'name = "stretch4-harness"' not in pyproject:
-        return HarnessAvailability(False, f"{harness_dir} is not stretch4_harness")
-    python = harness_dir / ".venv" / "bin" / "python"
-    if not python.exists():
+        spec = find_spec(HARNESS_MODULE)
+    except (ImportError, ValueError):
+        spec = None
+    if spec is None:
         return HarnessAvailability(
-            False, f"stretch4_harness has no .venv; run `uv sync` in {harness_dir}"
+            False, f"The {HARNESS_MODULE} Python module is not installed for {sys.executable}"
         )
     claude_bin = find_claude(which)
     if claude_bin is None:
         return HarnessAvailability(
             False, "The claude CLI, which the harness runs its model with, is not installed"
         )
-    return HarnessAvailability(True, "", python, claude_bin)
+    return HarnessAvailability(True, "", Path(sys.executable), claude_bin, find_skills(spec))
 
 
 def bridge_command(
     availability: HarnessAvailability,
-    harness_dir: Path,
     log_dir: Path,
     *,
     port: int,
@@ -130,13 +152,11 @@ def bridge_command(
     max_turns: int,
     go: bool,
 ) -> list[str]:
-    """The command line that starts harness_bridge.py under the harness venv."""
+    """The command line that starts harness_bridge.py."""
     assert availability.python is not None
     cmd = [
         str(availability.python),
         str(BRIDGE_SCRIPT),
-        "--harness-dir",
-        str(harness_dir),
         "--log-dir",
         str(log_dir),
         "--port",
@@ -146,6 +166,8 @@ def bridge_command(
         "--max-turns",
         str(max_turns),
     ]
+    if availability.skills_dir is not None:
+        cmd += ["--skills-dir", str(availability.skills_dir)]
     if model:
         cmd += ["--model", model]
     if go:
@@ -223,7 +245,6 @@ class HarnessManager:
 
     Args:
         emit: Sends an application message to the operator; called on the loop.
-        harness_dir: The stretch4_harness checkout.
         log_dir: Where the harness writes its traces and the frames its model looks at.
         go: Let the harness move the robot.
         backend: live or mock.
@@ -237,7 +258,6 @@ class HarnessManager:
     def __init__(
         self,
         emit: Callable[[dict], None],
-        harness_dir: Path,
         log_dir: Path,
         *,
         go: bool = True,
@@ -248,7 +268,6 @@ class HarnessManager:
         on_task_start: Callable[[], None] | None = None,
     ) -> None:
         self._emit = emit
-        self.harness_dir = harness_dir
         self.log_dir = log_dir
         self.go = go
         self.backend = backend
@@ -270,7 +289,7 @@ class HarnessManager:
     def availability(self) -> HarnessAvailability:
         if self._availability is None or not self._availability.available:
             # Check again until it is there: it may be installed while the server runs.
-            self._availability = detect_harness(self.harness_dir)
+            self._availability = detect_harness()
         return self._availability
 
     @property
@@ -368,12 +387,10 @@ class HarnessManager:
             if availability.claude_bin:
                 bin_dir = str(Path(availability.claude_bin).parent)
                 env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
-            # The venv's python must not pick up ROS's site-packages.
-            env.pop("PYTHONPATH", None)
-            env.pop("PYTHONHOME", None)
+            # The bridge keeps this process's environment, PYTHONPATH included, so it
+            # imports the same stretch4_harness that detect_harness found.
             cmd = bridge_command(
                 availability,
-                self.harness_dir,
                 self.log_dir,
                 port=self.port,
                 backend=self.backend,
@@ -389,7 +406,7 @@ class HarnessManager:
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
-                    cwd=str(self.harness_dir),
+                    cwd=str(self.log_dir),
                     env=env,
                     limit=1 << 20,
                 )

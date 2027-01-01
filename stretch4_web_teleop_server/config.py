@@ -15,7 +15,6 @@ TRUTHY = {"1", "true", "yes", "on"}
 FALSY = {"0", "false", "no", "off"}
 
 DEFAULT_REPO_DIR = Path.home() / "ament_ws" / "src" / "stretch4_web_teleop"
-DEFAULT_HARNESS_DIR = Path.home() / "repos" / "stretch4_harness"
 
 FIREBASE_KEYS = (
     "PUBLIC_FIREBASE_API_KEY",
@@ -124,9 +123,6 @@ class ServerConfig:
     video_niceness: int = 0
     """Niceness of the camera threads; 0 keeps normal priority. Above 0, video yields
     the CPU to the rest of the robot when it is busy, at the cost of latency."""
-    harness_dir: Path = DEFAULT_HARNESS_DIR
-    """Checkout of stretch4_harness. The interface offers its AI view only when this
-    holds the harness and its .venv."""
     harness_go: bool = True
     """Let the harness move the robot. Off, its model can only look and read status."""
     harness_backend: str = "live"
@@ -235,9 +231,6 @@ def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
             "WEB_TELEOP_USE_COMPLIANT_GRIPPER_CALIBRATION", "1"
         ).lower()
         in TRUTHY,
-        harness_dir=Path(
-            setting("STRETCH4_HARNESS_DIR") or DEFAULT_HARNESS_DIR
-        ).expanduser(),
         harness_go=setting("WEB_TELEOP_HARNESS_GO", "1").lower() in TRUTHY,
         harness_backend=_harness_backend(setting("WEB_TELEOP_HARNESS_BACKEND", "live")),
         harness_model=setting("WEB_TELEOP_HARNESS_MODEL"),

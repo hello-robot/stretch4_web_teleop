@@ -176,7 +176,6 @@ class TeleopServer:
         self._loopback_ssl = _loopback_ssl_context(config.repo_dir)
         self.harness = HarnessManager(
             self._enqueue,
-            config.harness_dir,
             Path.home() / ".local" / "state" / "stretch4_web_teleop" / "harness",
             go=config.harness_go,
             backend=config.harness_backend,
