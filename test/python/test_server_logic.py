@@ -147,6 +147,58 @@ def test_fit_within_keeps_aspect_and_even_sizes():
     assert media.fit_within(small, 1280) is small
 
 
+def test_crop_inside_the_image_is_a_view():
+    image = np.arange(4 * 6 * 3, dtype=np.uint8).reshape(4, 6, 3)
+    out = media.crop_image(image, {"x_min": 1, "x_max": 5, "y_min": 0, "y_max": 4})
+    assert out.shape == (4, 4, 3) and np.shares_memory(out, image)
+    assert (out == image[0:4, 1:5]).all()
+
+
+def test_to_video_frame_is_yuv420p_matching_ffmpeg():
+    h, w = 121, 81  # Odd sizes: yuv420p needs even ones.
+    yy, xx = np.mgrid[0:h, 0:w]
+    image = np.stack([xx * 3, yy * 2, (xx + yy)], -1).astype(np.uint8)
+    frame = media.to_video_frame(image)
+    assert frame.format.name == "yuv420p"
+    assert (frame.width, frame.height) == (80, 120)
+    reference = media.VideoFrame.from_ndarray(
+        np.ascontiguousarray(image[:120, :80]), format="bgr24"
+    ).reformat(format="yuv420p")
+    assert (
+        np.abs(
+            frame.to_ndarray().astype(int) - reference.to_ndarray().astype(int)
+        ).max()
+        <= 2
+    )
+
+
+def test_video_feed_fans_out_the_newest_frame_and_stops_when_unwatched():
+    import asyncio
+
+    async def scenario():
+        feed = media.VideoFeed(asyncio.get_running_loop(), "test")
+        image = np.zeros((4, 6, 3), np.uint8)
+        feed.push(image, 0.0)  # No tracks: nothing to do.
+        assert not feed.has_viewers
+        a, b = feed.create_track(), feed.create_track()
+        assert feed.has_viewers
+        feed.push(image, 0.0)
+        feed.push(image, 0.0)  # Replaces the first: tracks never queue frames.
+        await asyncio.sleep(0)
+        first_a, first_b = await a.recv(), await b.recv()
+        assert first_a is first_b and first_a.format.name == "yuv420p"
+        feed.push(image, 0.0)
+        second = await a.recv()
+        assert second.pts > first_a.pts
+        a.stop()
+        b.stop()
+        assert not feed.has_viewers
+        with pytest.raises(media.MediaStreamError):
+            await a.recv()
+
+    asyncio.run(scenario())
+
+
 def test_jpeg_size_reads_the_header():
     ok, jpeg = cv2.imencode(".jpg", np.zeros((1200, 1920, 3), np.uint8))
     assert ok

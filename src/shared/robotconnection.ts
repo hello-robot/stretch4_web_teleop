@@ -288,7 +288,9 @@ export class RobotConnection {
             lowerLatency(event.receiver);
             const mid = event.transceiver?.mid ?? "";
             const name = this.streamNames[mid] ?? event.track.kind;
-            const stream = event.streams[0] ?? new MediaStream([event.track]);
+            // A stream of its own per track: robots that put every track in one stream
+            // would otherwise show the same camera in every <video>.
+            const stream = new MediaStream([event.track]);
             this.onTrackAdded?.(event.track, stream, name);
         };
         pc.ondatachannel = (event) => {

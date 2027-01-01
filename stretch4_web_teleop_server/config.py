@@ -120,6 +120,9 @@ class ServerConfig:
     robot_username: str = ""
     robot_password: str = ""
     use_compliant_gripper_calibration: bool = True
+    video_niceness: int = 0
+    """Niceness of the camera threads; 0 keeps normal priority. Above 0, video yields
+    the CPU to the rest of the robot when it is busy, at the cost of latency."""
 
     @property
     def firebase_enabled(self) -> bool:
@@ -133,7 +136,7 @@ class ServerConfig:
                 f"hosting_mode={self.hosting_mode}",
                 f"listen=ws://{self.ws_host}:{self.ws_port}/teleop",
                 f"video={self.video_fps}fps max {self.video_max_dim}px, "
-                f"gripper {self.gripper_video_fps}fps",
+                f"gripper {self.gripper_video_fps}fps, niceness {self.video_niceness}",
                 f"audio_device={self.audio_device or '<none>'}",
                 "features="
                 + ",".join(f"{k}:{int(v)}" for k, v in sorted(self.features.items())),
@@ -208,6 +211,7 @@ def load_config(environ: dict[str, str] | None = None) -> ServerConfig:
         video_fps=float(setting("WEB_TELEOP_VIDEO_FPS", "15")),
         video_max_dim=int(setting("WEB_TELEOP_VIDEO_MAX_DIM", "1280")),
         gripper_video_fps=float(setting("WEB_TELEOP_GRIPPER_VIDEO_FPS", "15")),
+        video_niceness=int(setting("WEB_TELEOP_VIDEO_NICENESS", "0")),
         audio_device=setting("WEB_TELEOP_AUDIO_DEVICE", "default"),
         ice_servers=ice_servers,
         features=load_features(repo_dir, env),

@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable
 
 from aiortc import (
+    MediaStreamTrack,
     RTCConfiguration,
     RTCDataChannel,
     RTCIceServer,
@@ -101,6 +102,7 @@ class MediaPeer:
         self.pc = RTCPeerConnection(configuration=config)
         self.telemetry: RTCDataChannel | None = None
         self.streams: dict[str, str] = {}
+        self._tracks: list[MediaStreamTrack] = []
         self.offer_id = uuid.uuid4().hex[:16]
         """Names this peer's offer, so an answer to an older one can be told apart."""
         self.on_messages_channel: Callable[[RTCDataChannel], None] | None = None
@@ -119,9 +121,13 @@ class MediaPeer:
         """Add the tracks and telemetry channel, and return the offer message."""
         transceivers = []
         for name, track in self._media.tracks().items():
-            transceivers.append(
-                (name, self.pc.addTransceiver(track, direction="sendonly"))
-            )
+            self._tracks.append(track)
+            transceiver = self.pc.addTransceiver(track, direction="sendonly")
+            # aiortc puts every track in one stream (one msid). A browser then plays
+            # whichever video track comes first in each <video> it gives that stream,
+            # so the gripper view could show the head camera. One stream per track.
+            transceiver.sender._stream_id = str(uuid.uuid4())
+            transceivers.append((name, transceiver))
         # Unordered, no retransmits: a lost joint state is replaced by the next one.
         self.telemetry = self.pc.createDataChannel(
             TELEMETRY_CHANNEL, ordered=False, maxRetransmits=0
@@ -180,6 +186,11 @@ class MediaPeer:
         if self._closed:
             return
         self._closed = True
+        # Closing the connection stops its senders but not their tracks. A camera feed
+        # keeps converting frames for a track that is still live.
+        for track in self._tracks:
+            track.stop()
+        self._tracks = []
         try:
             await asyncio.wait_for(self.pc.close(), 5.0)
         except Exception as err:

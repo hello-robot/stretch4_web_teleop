@@ -9,6 +9,7 @@ One process, three kinds of thread:
 """
 
 import asyncio
+import functools
 import logging
 import os
 import signal
@@ -71,13 +72,14 @@ async def _keep_firebase_up(rendezvous, stop: asyncio.Event) -> None:
 async def run(config: ServerConfig) -> None:
     """Serve operators until SIGINT or SIGTERM."""
     loop = asyncio.get_running_loop()
-    # aiortc encodes video on the loop's default executor. Those threads yield to the
-    # loop itself, which carries the operator's commands.
+    # aiortc encodes video on the loop's default executor. Like the camera threads, its
+    # threads run at normal priority unless WEB_TELEOP_VIDEO_NICENESS says otherwise: an
+    # encoder that yields to the rest of the robot delays every frame it holds.
     loop.set_default_executor(
         ThreadPoolExecutor(
             max_workers=8,
             thread_name_prefix="video-encoder",
-            initializer=lower_thread_priority,
+            initializer=functools.partial(lower_thread_priority, config.video_niceness),
         )
     )
     stop = asyncio.Event()
@@ -94,8 +96,8 @@ async def run(config: ServerConfig) -> None:
             robot.set_overhead_view(view)
 
     configure_bitrates(
-        int(os.environ.get("WEB_TELEOP_VIDEO_START_BITRATE", "1500000")),
-        int(os.environ.get("WEB_TELEOP_VIDEO_MAX_BITRATE", "3000000")),
+        int(os.environ.get("WEB_TELEOP_VIDEO_START_BITRATE", "1000000")),
+        int(os.environ.get("WEB_TELEOP_VIDEO_MAX_BITRATE", "2000000")),
     )
     limit_ice_gathering(float(os.environ.get("WEB_TELEOP_ICE_GATHER_TIMEOUT_S", "1.5")))
     media = RobotMedia(
@@ -107,6 +109,7 @@ async def run(config: ServerConfig) -> None:
         audio_device=config.audio_device,
         on_overhead_view=on_overhead_view,
         use_compliant_gripper_calibration=config.use_compliant_gripper_calibration,
+        video_niceness=config.video_niceness,
     )
 
     rendezvous = None

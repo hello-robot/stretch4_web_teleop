@@ -99,11 +99,12 @@ ______________________________________________________________________
 - **Gripper:** reads `rgbd_gripper_right` and draws `GripperOverlay` on it: depth heatmap, swept volume, reticle, horizon and robot icon.
   - The frame carries its own intrinsics and joint states.
   - If depth keeps failing, it falls back to the plain gripper camera.
+  - Depth is only read while an overlay that uses it (the depth heatmap or the reticle) is on, because SensorClient decodes and reprojects it for every frame.
   - `nodes/grasping_perception_node.py` wraps the same `GripperOverlay` for RViz.
 
-Cameras open when the first operator arrives and close 30 s after the last one leaves.
+Cameras open when the first operator arrives and close 30 s after the last one leaves. Each camera thread converts its frames to yuv420p, the format aiortc's encoders take, once for every peer connection, so the event loop that carries commands and pings never touches pixels. While no peer connection takes a camera, its frames are read and dropped.
 
-The camera threads and aiortc's encoder threads run at niceness 10. On a busy robot, video then loses frames before the operator's commands and pings are delayed: when the CPU is short, a link that misses pings for 6 s stops the robot.
+The camera threads and aiortc's encoder threads run at normal priority, because video that yields the CPU arrives late. On a robot short of CPU, set `WEB_TELEOP_VIDEO_NICENESS=10`: video then loses frames before the operator's commands and pings are delayed, and a link that misses pings for 6 s stops the robot.
 
 > _**NOTE:**_ The Stretch Body Server has to run a version with the sensor process (`SensorClient`). If it does not, the camera threads log `No answer about sensors from the Stretch Body Server` and retry every 2 s.
 
@@ -152,8 +153,9 @@ ______________________________________________________________________
 | `WEB_TELEOP_WS_HOST`, `WEB_TELEOP_WS_PORT` | `127.0.0.1`, `8765` | Where the LAN signaling websocket listens; `server.js` reads the same two |
 | `WEB_TELEOP_VIDEO_FPS`, `WEB_TELEOP_GRIPPER_VIDEO_FPS` | `15`, `15` | Most frames per second sent. The cameras deliver about 22 (head; 10 for the 12 MP center camera) and 29 (gripper), but every frame costs CPU on a robot that is already busy |
 | `WEB_TELEOP_VIDEO_MAX_DIM` | `1280` | Longest side of the overhead video, in pixels |
-| `WEB_TELEOP_VIDEO_START_BITRATE` | `1500000` | Bitrate aiortc's encoders start at, bit/s; they adapt to the browser's bandwidth estimate from there |
-| `WEB_TELEOP_VIDEO_MAX_BITRATE` | `3000000` | Ceiling for aiortc's VP8/H.264 encoders, bit/s |
+| `WEB_TELEOP_VIDEO_START_BITRATE` | `1000000` | Bitrate aiortc's encoders start at, bit/s; they adapt to the browser's bandwidth estimate from there |
+| `WEB_TELEOP_VIDEO_MAX_BITRATE` | `2000000` | Ceiling for aiortc's VP8/H.264 encoders, bit/s. Keep the range narrow: aiortc restarts its VP8 encoder, sending a keyframe, whenever the target moves by more than 10% |
+| `WEB_TELEOP_VIDEO_NICENESS` | `0` | Niceness of the camera and encoder threads; above 0, video yields the CPU to the rest of the robot at the cost of latency |
 | `WEB_TELEOP_AUDIO_DEVICE` | `default` | ALSA capture device; empty disables robot audio |
 | `WEB_TELEOP_ICE_SERVERS` | Google STUN | Comma-separated STUN/TURN URLs, for cloud and tunneled operators |
 | `WEB_TELEOP_ICE_GATHER_TIMEOUT_S` | `1.5` | Longest wait for STUN answers before an offer |

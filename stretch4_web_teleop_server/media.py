@@ -10,8 +10,11 @@ cameras at once.
 - Gripper: the right gripper camera with its stereo depth, through `GripperOverlay`.
 - Audio: the robot's microphone, through ALSA.
 
-Each image stream runs on a thread of its own, because SensorClient is blocking, and
-hands its latest frame to a `LatestFrameTrack` that aiortc encodes.
+Each image stream runs on a thread of its own, because SensorClient is blocking. That
+thread also converts each frame to the yuv420p `VideoFrame` aiortc's encoders take, and
+hands it to a `VideoFeed`, which passes it to one `LatestFrameTrack` per peer connection.
+No pixel is copied or converted on the event loop, and nothing is processed while no
+operator watches.
 """
 
 import asyncio
@@ -30,6 +33,7 @@ import numpy as np
 import yaml
 from aiortc import MediaStreamTrack
 from aiortc.contrib.media import MediaPlayer, MediaRelay
+from aiortc.mediastreams import MediaStreamError
 from av import VideoFrame
 
 from stretch4_web_teleop_server.gripper_overlay import GripperOverlay
@@ -42,9 +46,8 @@ BACKGROUND_COLOR = (200, 200, 200)
 PERSPECTIVES = ("left", "right", "center")
 DEFAULT_PERSPECTIVE = "right"
 CAMERA_RETRY_S = 2.0
-VIDEO_NICENESS = 10
-"""Scheduling niceness of the threads that decode, draw and encode video. On a busy
-robot, video then drops frames before the operator's commands and pings are delayed."""
+CAMERA_FAILURES_BEFORE_ERROR = 3
+"""Consecutive failures of a camera stream after which they are logged as errors."""
 IDLE_STOP_S = 30.0
 """How long the cameras stay open after the last operator leaves, so a page reload
 does not wait for them to reopen."""
@@ -71,6 +74,8 @@ def crop_image(image: np.ndarray, params: dict[str, int]) -> np.ndarray:
             raise ValueError(f"Crop {key} is not defined!")
     x_min, x_max = int(params["x_min"]), int(params["x_max"])
     y_min, y_max = int(params["y_min"]), int(params["y_max"])
+    if 0 <= y_min < y_max <= image.shape[0] and 0 <= x_min < x_max <= image.shape[1]:
+        return image[y_min:y_max, x_min:x_max]  # Inside the image: a view, no copy.
     width, height = x_max - x_min, y_max - y_min
     channels = image.shape[2] if image.ndim == 3 else 1
     background = BACKGROUND_COLOR if channels == 3 else (*BACKGROUND_COLOR, 255)
@@ -201,11 +206,14 @@ def load_video_params(path) -> dict[str, Any]:
         return yaml.safe_load(f) or {}
 
 
-def lower_thread_priority(niceness: int = VIDEO_NICENESS) -> None:
+def lower_thread_priority(niceness: int) -> None:
     """Make the calling thread yield the CPU to the rest of the process when it is busy.
 
-    On Linux, niceness is per thread, and raising it needs no privileges.
+    On Linux, niceness is per thread, and raising it needs no privileges. Video that
+    yields waits for the CPU, which the operator sees as latency, so this is opt-in.
     """
+    if niceness <= 0:
+        return
     try:
         os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), niceness)
     except (OSError, AttributeError) as err:
@@ -219,78 +227,144 @@ def lower_thread_priority(niceness: int = VIDEO_NICENESS) -> None:
 # -------------------------------------------------------------------------- tracks
 
 
-class LatestFrameTrack(MediaStreamTrack):
-    """A video track that always sends the newest frame it was given.
+def to_video_frame(image_bgr: np.ndarray) -> VideoFrame:
+    """A BGR image as a yuv420p frame, the format aiortc's encoders take.
 
-    Frames are pushed from any thread. `recv()` waits for a frame newer than the last
-    one it returned, so a stalled camera freezes the picture rather than resending it.
+    OpenCV's conversion matches FFmpeg's (BT.601, limited range) to within one level
+    and costs a fifth as much. yuv420p needs even sizes, so an odd last row or column
+    is dropped.
+    """
+    h, w = image_bgr.shape[:2]
+    if h % 2 or w % 2:
+        image_bgr = image_bgr[: h - h % 2, : w - w % 2]
+    yuv = cv2.cvtColor(np.ascontiguousarray(image_bgr), cv2.COLOR_BGR2YUV_I420)
+    return VideoFrame.from_ndarray(yuv, format="yuv420p")
+
+
+class VideoFeed:
+    """One camera stream's newest frame, fanned out to a track per peer connection.
+
+    `push()` runs on the camera's thread and does all the pixel work there, once for
+    every peer: it converts the frame to yuv420p and stamps its time. The tracks only
+    hand that frame to their encoder. With no live track, `push()` does nothing.
     """
 
-    kind = "video"
-
     def __init__(self, loop: asyncio.AbstractEventLoop, name: str) -> None:
-        super().__init__()
         self.name = name
         self._loop = loop
-        self._frame: np.ndarray | None = None
-        self._captured_at = 0.0
-        self._new_frame = asyncio.Event()
+        self._tracks: set[LatestFrameTrack] = set()
+        self._lock = threading.Lock()
         self._start = time.monotonic()
         self._last_pts = -1
         self._latencies: deque[float] = deque(maxlen=90)
-        self._sent_at: deque[float] = deque(maxlen=90)
+        self._pushed_at: deque[float] = deque(maxlen=90)
+
+    @property
+    def has_viewers(self) -> bool:
+        """Whether any peer connection takes this feed. Camera threads skip work otherwise."""
+        return bool(self._tracks)
+
+    def create_track(self) -> "LatestFrameTrack":
+        """A new track for one peer connection. Stop it when the connection closes."""
+        track = LatestFrameTrack(self)
+        with self._lock:
+            self._tracks.add(track)
+        return track
+
+    def _remove(self, track: "LatestFrameTrack") -> None:
+        with self._lock:
+            self._tracks.discard(track)
 
     def push(self, image_bgr: np.ndarray, captured_at: float) -> None:
-        """Hand the track a new BGR frame. Thread-safe; drops frames it cannot keep up with.
+        """Hand every track a new BGR frame. Thread-safe; tracks keep only the newest.
 
         Args:
             image_bgr: The frame.
             captured_at: When the camera captured it, as time.time() on this computer.
         """
-        self._loop.call_soon_threadsafe(self._set_frame, image_bgr, captured_at)
-
-    def _set_frame(self, image_bgr: np.ndarray, captured_at: float) -> None:
-        self._frame = image_bgr
-        self._captured_at = captured_at
-        self._new_frame.set()
-
-    def stats(self) -> dict[str, float]:
-        """Frames handed to the encoder per second, and how old they were by then."""
-        sent = list(self._sent_at)
-        fps = (
-            (len(sent) - 1) / (sent[-1] - sent[0])
-            if len(sent) > 1 and sent[-1] > sent[0]
-            else 0.0
-        )
-        latency = statistics.median(self._latencies) * 1000 if self._latencies else 0.0
-        return {"fps": round(fps, 1), "capture_to_encoder_ms": round(latency, 1)}
-
-    async def recv(self) -> VideoFrame:
-        await self._new_frame.wait()
-        self._new_frame.clear()
-        image = self._frame
-        now = time.time()
-        self._latencies.append(now - self._captured_at)
-        self._sent_at.append(now)
-        frame = VideoFrame.from_ndarray(np.ascontiguousarray(image), format="bgr24")
+        with self._lock:
+            tracks = list(self._tracks)
+        if not tracks:
+            return
+        frame = to_video_frame(image_bgr)
+        # One timeline for the feed, set here, because every track shares the frame.
         pts = int((time.monotonic() - self._start) * VIDEO_CLOCK_RATE)
         if pts <= self._last_pts:
             pts = self._last_pts + 1
         self._last_pts = pts
         frame.pts = pts
         frame.time_base = VIDEO_TIME_BASE
+        self._pushed_at.append(time.time())
+        for track in tracks:
+            self._loop.call_soon_threadsafe(track._set_frame, frame, captured_at)
+
+    def _record_sent(self, captured_at: float) -> None:
+        self._latencies.append(time.time() - captured_at)
+
+    def stats(self) -> dict[str, float]:
+        """Frames sent to the peers per second, and how old they were by the encoder."""
+        pushed = list(self._pushed_at)
+        fps = (
+            (len(pushed) - 1) / (pushed[-1] - pushed[0])
+            if len(pushed) > 1 and pushed[-1] > pushed[0]
+            else 0.0
+        )
+        latencies = list(self._latencies)
+        latency = statistics.median(latencies) * 1000 if latencies else 0.0
+        return {"fps": round(fps, 1), "capture_to_encoder_ms": round(latency, 1)}
+
+
+class LatestFrameTrack(MediaStreamTrack):
+    """One peer connection's video track of a `VideoFeed`; sends the newest frame.
+
+    `recv()` waits for a frame newer than the last one it returned, so a stalled camera
+    freezes the picture rather than resending it. A frame the encoder has not taken yet
+    is replaced, never queued.
+    """
+
+    kind = "video"
+
+    def __init__(self, feed: VideoFeed) -> None:
+        super().__init__()
+        self._feed = feed
+        self._frame: VideoFrame | None = None
+        self._captured_at = 0.0
+        self._new_frame = asyncio.Event()
+
+    def _set_frame(self, frame: VideoFrame, captured_at: float) -> None:
+        self._frame = frame
+        self._captured_at = captured_at
+        self._new_frame.set()
+
+    async def recv(self) -> VideoFrame:
+        while True:
+            if self.readyState != "live":
+                raise MediaStreamError
+            await self._new_frame.wait()
+            self._new_frame.clear()
+            frame, self._frame = self._frame, None
+            if frame is not None:
+                break
+        self._feed._record_sent(self._captured_at)
         return frame
+
+    def stop(self) -> None:
+        super().stop()
+        self._feed._remove(self)
+        self._new_frame.set()
 
 
 class _CameraWorker:
     """A thread that reads one SensorClient stream and pushes processed frames."""
 
-    def __init__(self, name: str, fps: float) -> None:
+    def __init__(self, name: str, fps: float, niceness: int = 0) -> None:
         self.name = name
         self.period = 1.0 / fps if fps > 0 else 0.0
+        self.niceness = niceness
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.frames = 0
+        self._failures = 0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -315,7 +389,7 @@ class _CameraWorker:
         from stretch4_body.subsystem.sensors import SensorClient
 
         # SensorClient's own threads start from this one, and inherit its niceness.
-        lower_thread_priority()
+        lower_thread_priority(self.niceness)
         while not self._stop.is_set():
             client = SensorClient()
             try:
@@ -323,9 +397,18 @@ class _CameraWorker:
             except Exception as err:
                 if self._stop.is_set():
                     break
-                logger.warning(
-                    "%s camera stream failed, retrying in %.0fs: %s",
+                self._failures += 1
+                # Operators see no video from this camera: past a blip, that is an error.
+                level = (
+                    logging.ERROR
+                    if self._failures >= CAMERA_FAILURES_BEFORE_ERROR
+                    else logging.WARNING
+                )
+                logger.log(
+                    level,
+                    "%s camera stream failed (%d in a row), retrying in %.0fs: %s",
                     self.name,
+                    self._failures,
                     CAMERA_RETRY_S,
                     err,
                 )
@@ -349,14 +432,15 @@ class OverheadCamera(_CameraWorker):
 
     def __init__(
         self,
-        track: LatestFrameTrack,
+        feed: VideoFeed,
         params: dict[str, Any],
         fps: float,
         max_dim: int,
         on_view: Callable[[dict], None],
+        niceness: int = 0,
     ) -> None:
-        super().__init__("overhead", fps)
-        self.track = track
+        super().__init__("overhead", fps, niceness)
+        self.feed = feed
         self.params = params
         self.max_dim = max_dim
         self.on_view = on_view
@@ -403,7 +487,8 @@ class OverheadCamera(_CameraWorker):
                 for frame in stream:
                     if self._stop.is_set() or self._perspective_changed.is_set():
                         break
-                    if self._throttle(last_sent):
+                    self._failures = 0
+                    if not self.feed.has_viewers or self._throttle(last_sent):
                         continue
                     last_sent = time.monotonic()
                     self._process(frame.data, perspective, frame.timestamp)
@@ -435,7 +520,7 @@ class OverheadCamera(_CameraWorker):
             full_h, full_w = image.shape[:2]
 
         out = configure_image(image, scale_params(params, factor))
-        self.track.push(fit_within(out, self.max_dim), captured_at)
+        self.feed.push(fit_within(out, self.max_dim), captured_at)
         self.frames += 1
 
         view = {
@@ -488,30 +573,47 @@ def _jpeg_size(jpeg: np.ndarray) -> tuple[int, int]:
 
 
 class GripperCamera(_CameraWorker):
-    """The right gripper camera with the grasping overlays drawn on it."""
+    """The right gripper camera with the grasping overlays drawn on it.
+
+    Depth is costly: SensorClient decodes a 16-bit PNG and reprojects every depth pixel
+    into the color camera for each frame. So the gripper streams with depth only while
+    an overlay that uses it is on, and switches streams when that changes.
+    """
 
     MAX_RGBD_FAILURES = 3
 
     def __init__(
-        self, track: LatestFrameTrack, overlay: GripperOverlay, fps: float
+        self,
+        feed: VideoFeed,
+        overlay: GripperOverlay,
+        fps: float,
+        niceness: int = 0,
     ) -> None:
-        super().__init__("gripper", fps)
-        self.track = track
+        super().__init__("gripper", fps, niceness)
+        self.feed = feed
         self.overlay = overlay
         self._rgbd_failures = 0
 
+    def _wants_depth(self) -> bool:
+        return self._rgbd_failures < self.MAX_RGBD_FAILURES and self.overlay.needs_depth
+
     def _stream(self, client) -> None:
-        if self._rgbd_failures >= self.MAX_RGBD_FAILURES:
-            self._stream_without_depth(client)
-            return
+        while not self._stop.is_set():
+            if self._wants_depth():
+                self._stream_with_depth(client)
+            else:
+                self._stream_without_depth(client)
+
+    def _stream_with_depth(self, client) -> None:
         stream = client.rgbd_gripper_right(is_rotate=False, sync=False, timeout=10.0)
         last_sent = 0.0
         try:
             for frame in stream:
-                if self._stop.is_set():
+                if self._stop.is_set() or not self._wants_depth():
                     break
+                self._failures = 0
                 self._rgbd_failures = 0
-                if self._throttle(last_sent):
+                if not self.feed.has_viewers or self._throttle(last_sent):
                     continue
                 last_sent = time.monotonic()
                 rgbd = frame.data
@@ -523,7 +625,7 @@ class GripperCamera(_CameraWorker):
                     _joint_positions(frame.joint_states)
                 )
                 image = np.asarray(rgbd.image_frame.image_raw)
-                self.track.push(
+                self.feed.push(
                     self.overlay.render(image, rgbd.depth_image), frame.timestamp
                 )
                 self.frames += 1
@@ -547,16 +649,17 @@ class GripperCamera(_CameraWorker):
         last_sent = 0.0
         try:
             for frame in stream:
-                if self._stop.is_set():
+                if self._stop.is_set() or self._wants_depth():
                     break
-                if self._throttle(last_sent):
+                self._failures = 0
+                if not self.feed.has_viewers or self._throttle(last_sent):
                     continue
                 last_sent = time.monotonic()
                 self.overlay.update_joint_positions(
                     _joint_positions(frame.joint_states)
                 )
                 image = np.asarray(frame.data.image_raw)
-                self.track.push(self.overlay.render(image, None), frame.timestamp)
+                self.feed.push(self.overlay.render(image, None), frame.timestamp)
                 self.frames += 1
         finally:
             stream.close()
@@ -591,23 +694,28 @@ class RobotMedia:
         audio_device: str,
         on_overhead_view: Callable[[dict], None],
         use_compliant_gripper_calibration: bool = True,
+        video_niceness: int = 0,
     ) -> None:
         self.loop = loop
         self.relay = MediaRelay()
-        self.overhead_track = LatestFrameTrack(loop, "overhead")
-        self.gripper_track = LatestFrameTrack(loop, "gripper")
+        """For the microphone, which several peer connections share."""
+        self.overhead_feed = VideoFeed(loop, "overhead")
+        self.gripper_feed = VideoFeed(loop, "gripper")
         self.overlay = GripperOverlay(
             use_compliant_gripper_calibration=use_compliant_gripper_calibration,
             logger=logging.getLogger("gripper_overlay"),
         )
         self.overhead = OverheadCamera(
-            self.overhead_track,
+            self.overhead_feed,
             video_params.get("overhead", {}),
             video_fps,
             video_max_dim,
             on_overhead_view,
+            niceness=video_niceness,
         )
-        self.gripper = GripperCamera(self.gripper_track, self.overlay, gripper_fps)
+        self.gripper = GripperCamera(
+            self.gripper_feed, self.overlay, gripper_fps, niceness=video_niceness
+        )
         self.audio_device = audio_device
         self._player: MediaPlayer | None = None
         self._idle_handle: asyncio.TimerHandle | None = None
@@ -661,10 +769,14 @@ class RobotMedia:
             player.audio.stop()
 
     def tracks(self) -> dict[str, MediaStreamTrack]:
-        """Fresh relayed tracks for one peer connection, by stream name."""
+        """Fresh tracks for one peer connection, by stream name.
+
+        The caller stops them when the connection closes; a video feed does no work once
+        none of its tracks is live.
+        """
         tracks: dict[str, MediaStreamTrack] = {
-            "overhead": self.relay.subscribe(self.overhead_track, buffered=False),
-            "gripper": self.relay.subscribe(self.gripper_track, buffered=False),
+            "overhead": self.overhead_feed.create_track(),
+            "gripper": self.gripper_feed.create_track(),
         }
         if self._player is not None and self._player.audio is not None:
             tracks["audio"] = self.relay.subscribe(self._player.audio, buffered=False)
@@ -685,8 +797,8 @@ class RobotMedia:
         return {
             "overhead_frames": self.overhead.frames,
             "gripper_frames": self.gripper.frames,
-            "overhead": self.overhead_track.stats(),
-            "gripper": self.gripper_track.stats(),
+            "overhead": self.overhead_feed.stats(),
+            "gripper": self.gripper_feed.stats(),
         }
 
 
@@ -696,6 +808,10 @@ def configure_bitrates(start_bitrate: int | None, max_bitrate: int | None) -> No
     aiortc starts VP8 at 500 kbps and caps it at 1.5 Mbps (H.264: 1 and 3 Mbps), and
     only moves within that range as the browser reports bandwidth. A 554x1280 overhead
     view at 500 kbps is soft for its first seconds.
+
+    Keep the range narrow: aiortc's VP8 encoder restarts, and so sends a keyframe,
+    whenever its target bitrate moves by more than 10%. A wide range means more of
+    those restarts, each a burst of data that the operator sees as a latency spike.
 
     Args:
         start_bitrate: Bitrate each encoder starts at, bit/s. None keeps aiortc's.

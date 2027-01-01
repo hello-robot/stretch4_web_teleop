@@ -518,6 +518,11 @@ class GripperOverlay:
                 return True, _toggled("Robot icon overlay", self.show_robot_icon)
         return False, f"Unknown overlay {overlay!r}."
 
+    @property
+    def needs_depth(self) -> bool:
+        """Whether an overlay that is on uses depth: the heatmap, or the reticle's color."""
+        return self.processing_enabled and (self.show_depth_points or self.show_reticle)
+
     def set_processing_enabled(self, enabled: bool) -> str:
         """Turn the overlays on or off as a whole. Off passes frames through untouched."""
         self.processing_enabled = bool(enabled)
