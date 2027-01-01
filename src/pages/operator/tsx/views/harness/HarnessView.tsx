@@ -625,12 +625,15 @@ const Feed = ({
 }) => {
     const end = React.useRef<HTMLDivElement>(null);
     const [zoomed, setZoomed] = React.useState<string>();
+    // Follow each new item. Not items.length: once the feed is full it stays the same
+    // as old items are dropped for new ones.
+    const lastKey = items[items.length - 1]?.key;
     React.useEffect(() => {
         end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-    }, [items.length]);
+    }, [lastKey]);
 
     // Until the first task, show examples; after New chat too, beside its notice.
-    const hasTask = items.some((item) => item.kind === "user");
+    const hasTask = items.some((item) => item.kind !== "notice");
     if (!hasTask) {
         return (
             <div className="ov-feed ov-feed--empty">

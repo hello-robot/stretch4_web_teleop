@@ -187,6 +187,7 @@ class TeleopServer:
             backend=config.harness_backend,
             model=config.harness_model,
             max_turns=config.harness_max_turns,
+            turn_timeout_s=config.harness_turn_timeout_s,
             port=config.harness_port,
             on_task_start=self._stop_teleop_for_harness,
         )

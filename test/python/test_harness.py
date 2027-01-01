@@ -31,6 +31,10 @@ from stretch4_web_teleop_server.harness import (  # noqa: E402
     detect_harness,
     operator_event,
 )
+from stretch4_web_teleop_server.harness_bridge import (  # noqa: E402
+    format_duration,
+    task_timeout,
+)
 
 HAS_HARNESS = importlib.util.find_spec("stretch4_harness") is not None
 
@@ -116,6 +120,31 @@ def test_bridge_command_passes_skills_only_when_found(tmp_path):
     )
     cmd = bridge_command(skilled, tmp_path, **options)
     assert cmd[cmd.index("--skills-dir") + 1] == str(tmp_path / "skills")
+
+
+def test_bridge_command_passes_the_turn_limits(tmp_path):
+    bare = HarnessAvailability(True, "", pathlib.Path(sys.executable), "/bin/claude")
+    cmd = bridge_command(
+        bare,
+        tmp_path,
+        port=8089,
+        backend="mock",
+        model="",
+        max_turns=40,
+        turn_timeout_s=90.0,
+        go=False,
+    )
+    assert cmd[cmd.index("--max-turns") + 1] == "40"
+    assert cmd[cmd.index("--turn-timeout") + 1] == "90.0"
+
+
+def test_task_time_limit_is_turns_times_the_time_per_turn():
+    assert task_timeout(500, 120.0) == 60_000.0
+    assert task_timeout(0, 0.0) == 1.0  # never zero, which would end a task at once
+    assert format_duration(45) == "45 s"
+    assert format_duration(120) == "2 min"
+    assert format_duration(7200) == "2 h"
+    assert format_duration(60_000) == "16 h 40 min"
 
 
 # ------------------------------------------------------------------ translation
@@ -473,6 +502,65 @@ def test_bridge_against_the_real_harness(tmp_path):
 
         send({"op": "reset"})
         read_until(proc, "reset")
+    finally:
+        send({"op": "quit"})
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+@pytest.mark.skipif(
+    not HAS_HARNESS,
+    reason="needs the stretch4_harness module installed for this Python",
+)
+def test_bridge_ends_a_task_past_its_time_limit(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    claude = bin_dir / "claude"
+    claude.write_text(FAKE_CLAUDE)
+    claude.chmod(0o755)
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            str(BRIDGE_SCRIPT),
+            "--log-dir",
+            str(tmp_path / "logs"),
+            "--port",
+            "18090",
+            "--backend",
+            "mock",
+            "--max-turns",
+            "2",
+            "--turn-timeout",
+            "1",
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=str(tmp_path),
+        env=env,
+    )
+
+    def send(request):
+        proc.stdin.write(json.dumps(request) + "\n")
+        proc.stdin.flush()
+
+    try:
+        read_until(proc, "ready")
+        started = time.monotonic()
+        send({"op": "run", "id": "t1", "text": "slow task"})
+        done = read_until(proc, "done", timeout=20)[-1]
+        assert time.monotonic() - started < 15, "the 2 s limit must end the task"
+        assert done["ok"] is False and done["stopped"] is False
+        assert "time limit" in done["error"] and "2 turns" in done["error"]
+
+        # The next task runs normally.
+        send({"op": "run", "id": "t2", "text": "say hi"})
+        done = read_until(proc, "done")[-1]
+        assert done["ok"] is True and done["error"] == ""
     finally:
         send({"op": "quit"})
         try:

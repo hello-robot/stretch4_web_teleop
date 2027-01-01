@@ -79,6 +79,21 @@ def test_load_config_environment_wins_over_dotenv(tmp_path):
     assert not cfg.firebase_enabled
 
 
+def test_load_config_harness_turn_limits(tmp_path):
+    (tmp_path / "features.json").write_text("{}")
+    defaults = config.load_config({"WEB_TELEOP_REPO_DIR": str(tmp_path)})
+    assert defaults.harness_max_turns == 500
+    assert defaults.harness_turn_timeout_s == 120.0
+    cfg = config.load_config(
+        {
+            "WEB_TELEOP_REPO_DIR": str(tmp_path),
+            "WEB_TELEOP_HARNESS_MAX_TURNS": "40",
+            "WEB_TELEOP_HARNESS_TURN_TIMEOUT_S": "90",
+        }
+    )
+    assert (cfg.harness_max_turns, cfg.harness_turn_timeout_s) == (40, 90.0)
+
+
 def test_load_config_rejects_unknown_hosting_mode(tmp_path):
     (tmp_path / "features.json").write_text("{}")
     with pytest.raises(ValueError):

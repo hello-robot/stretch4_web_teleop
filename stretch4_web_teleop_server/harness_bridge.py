@@ -26,7 +26,9 @@ Events, on stdout:
     {"event": "tool_result", "id", "turn", "tool", "elapsed_s", "is_error"}
     {"event": "image", "id", "path", "camera"}      a camera frame the model looked at
     {"event": "done", "id", "ok", "answer", "error", "turns", "tools_used", "cost_usd",
-     "stopped"}
+     "stopped"}                             a task past its time limit (max turns times
+                                            the per-turn time) ends as on stop, but
+                                            with ok false, stopped false and an error
     {"event": "reset"}
     {"event": "error", "message", "id"?}
     {"event": "log", "message"}
@@ -164,6 +166,7 @@ class Bridge:
         from stretch4_harness.runners.claude_cli import ClaudeCliRunner
 
         self.args = args
+        self.timeout_s = task_timeout(args.max_turns, args.turn_timeout)
         self.capture = ProcessCapture()
         claude_cli.subprocess = self.capture.module()  # type: ignore[attr-defined]
 
@@ -207,12 +210,15 @@ class Bridge:
             model=args.model or None,
             max_turns=args.max_turns,
             stateful=True,
-            timeout_s=args.timeout,
+            # The runner only applies this once the model's output has ended, so the
+            # bridge enforces it itself while the task runs (see _time_out).
+            timeout_s=self.timeout_s,
         )
         self._lock = threading.Lock()
         self._task: threading.Thread | None = None
         self._task_id: str | None = None
         self._stopping = False
+        self._timed_out = False
 
     @property
     def busy(self) -> bool:
@@ -229,6 +235,7 @@ class Bridge:
                 return
             self._task_id = task_id
             self._stopping = False
+            self._timed_out = False
             self.ctx.safety.paused = False
             self._task = threading.Thread(
                 target=self._run, args=(task_id, text), daemon=True
@@ -239,6 +246,9 @@ class Bridge:
         emit("started", id=task_id)
         watcher = ArtifactWatcher(self.artifacts_dir, task_id)
         watcher.start()
+        deadline = threading.Timer(self.timeout_s, self._time_out, args=(task_id,))
+        deadline.daemon = True
+        deadline.start()
 
         def on_event(event: dict[str, Any]) -> None:
             kind = str(event.get("kind") or "")
@@ -256,10 +266,17 @@ class Bridge:
         except Exception as err:  # noqa: BLE001 - reported to the operator
             failure = f"{type(err).__name__}: {err}"
         finally:
+            deadline.cancel()
             # Report the frames the model looked at before saying the task is over.
             watcher.halt.set()
             watcher.join(timeout=2.0)
-        stopped = self._stopping
+        timed_out = self._timed_out
+        stopped = self._stopping and not timed_out
+        if timed_out:
+            failure = (
+                f"Stopped after {format_duration(self.timeout_s)}, the time limit for "
+                f"{self.args.max_turns} turns of {format_duration(self.args.turn_timeout)}."
+            )
         if result is None:
             emit(
                 "done",
@@ -276,14 +293,23 @@ class Bridge:
         emit(
             "done",
             id=task_id,
-            ok=bool(result.ok) and not stopped,
+            ok=bool(result.ok) and not stopped and not timed_out,
             answer=result.answer,
-            error="Stopped." if stopped else result.error,
+            error="Stopped." if stopped else failure or result.error,
             turns=result.turns,
             tools_used=list(result.tools_used),
             cost_usd=result.cost_usd,
             stopped=stopped,
         )
+
+    def _time_out(self, task_id: str) -> None:
+        """The task ran past its time limit: end it as Stop would."""
+        with self._lock:
+            if self._task_id != task_id or not self.busy:
+                return
+            self._timed_out = True
+        emit("log", message=f"task {task_id} timed out after {self.timeout_s:.0f} s")
+        self.stop()
 
     def stop(self) -> None:
         """Halt the robot and end the model's turn. Safe to call when idle."""
@@ -313,6 +339,22 @@ class Bridge:
             pass
 
 
+def task_timeout(max_turns: int, turn_timeout_s: float) -> float:
+    """Wall-clock seconds a task may run: turn_timeout_s for each of its turns."""
+    return max(1, max_turns) * max(1.0, turn_timeout_s)
+
+
+def format_duration(seconds: float) -> str:
+    """Seconds as the operator would say them: 45 s, 2 min, 16 h 40 min."""
+    seconds = round(seconds)
+    if seconds < 120:
+        return f"{seconds} s"
+    hours, minutes = divmod(seconds // 60, 60)
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} h {minutes} min" if minutes else f"{hours} h"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -323,7 +365,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--backend", choices=["live", "mock"], default="live")
     parser.add_argument("--model", default="")
     parser.add_argument("--max-turns", type=int, default=500)
-    parser.add_argument("--timeout", type=float, default=300.0)
+    parser.add_argument(
+        "--turn-timeout",
+        type=float,
+        default=120.0,
+        help="seconds allowed per turn; a task is stopped after max-turns times this",
+    )
     parser.add_argument("--go", action="store_true")
     args = parser.parse_args(argv)
 

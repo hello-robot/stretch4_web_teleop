@@ -154,6 +154,7 @@ def bridge_command(
     backend: str,
     model: str,
     max_turns: int,
+    turn_timeout_s: float = 120.0,
     go: bool,
 ) -> list[str]:
     """The command line that starts harness_bridge.py."""
@@ -169,6 +170,8 @@ def bridge_command(
         backend,
         "--max-turns",
         str(max_turns),
+        "--turn-timeout",
+        str(turn_timeout_s),
     ]
     if availability.skills_dir is not None:
         cmd += ["--skills-dir", str(availability.skills_dir)]
@@ -267,6 +270,8 @@ class HarnessManager:
         backend: live or mock.
         model: Model name for the runner, or empty for its default.
         max_turns: Cap on the model's turns per task.
+        turn_timeout_s: Seconds allowed per turn; a task is stopped after max_turns
+            times this.
         port: Loopback port for the harness gateway.
         on_task_start: Called on the loop when a task is sent, to stop teleop motion so
             the harness is not fighting the operator's last command.
@@ -281,6 +286,7 @@ class HarnessManager:
         backend: str = "live",
         model: str = "",
         max_turns: int = 500,
+        turn_timeout_s: float = 120.0,
         port: int = 8089,
         on_task_start: Callable[[], None] | None = None,
     ) -> None:
@@ -290,6 +296,7 @@ class HarnessManager:
         self.backend = backend
         self.model = model
         self.max_turns = max_turns
+        self.turn_timeout_s = turn_timeout_s
         self.port = port
         self._on_task_start = on_task_start
         self._availability: HarnessAvailability | None = None
@@ -422,6 +429,7 @@ class HarnessManager:
                 backend=self.backend,
                 model=self.model,
                 max_turns=self.max_turns,
+                turn_timeout_s=self.turn_timeout_s,
                 go=self.go,
             )
             logger.info("Starting the harness bridge: %s", " ".join(cmd))

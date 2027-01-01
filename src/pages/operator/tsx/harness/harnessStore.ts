@@ -70,7 +70,10 @@ export interface HarnessSender {
 }
 
 const STORAGE_KEY = "stretch4.harness.feed.v1";
-const MAX_FEED_ITEMS = 120;
+/** Holds one long task: mapping a home was ~200 tool calls, plus the frames the model
+ * looked at and its thoughts. Past it, progress items are dropped first, so requests
+ * and answers stay. */
+const MAX_FEED_ITEMS = 400;
 const MAX_IMAGES_WITH_DATA = 12;
 
 let sender: HarnessSender | null = null;
@@ -117,10 +120,25 @@ function set(next: Partial<HarnessSnapshot>) {
     listeners.forEach((listener) => listener());
 }
 
+/** What the operator said and was told; kept when the feed is trimmed. */
+function isConversation(item: HarnessFeedItem): boolean {
+    return item.kind === "user" || item.kind === "answer";
+}
+
 function append(...items: HarnessFeedItem[]): HarnessFeedItem[] {
     let feed = [...snapshot.feed, ...items];
-    if (feed.length > MAX_FEED_ITEMS)
-        feed = feed.slice(feed.length - MAX_FEED_ITEMS);
+    let excess = feed.length - MAX_FEED_ITEMS;
+    if (excess > 0) {
+        // Oldest progress first, so a long task cannot push its own request out.
+        feed = feed.filter((item) => {
+            if (excess > 0 && !isConversation(item)) {
+                excess -= 1;
+                return false;
+            }
+            return true;
+        });
+        if (excess > 0) feed = feed.slice(excess);
+    }
     // Keep only the latest thumbnails in memory.
     let images = 0;
     for (let i = feed.length - 1; i >= 0; i--) {
