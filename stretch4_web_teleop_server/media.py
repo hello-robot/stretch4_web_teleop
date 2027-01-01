@@ -17,8 +17,11 @@ hands its latest frame to a `LatestFrameTrack` that aiortc encodes.
 import asyncio
 import fractions
 import logging
+import os
+import statistics
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from typing import Any
 
@@ -39,6 +42,9 @@ BACKGROUND_COLOR = (200, 200, 200)
 PERSPECTIVES = ("left", "right", "center")
 DEFAULT_PERSPECTIVE = "right"
 CAMERA_RETRY_S = 2.0
+VIDEO_NICENESS = 10
+"""Scheduling niceness of the threads that decode, draw and encode video. On a busy
+robot, video then drops frames before the operator's commands and pings are delayed."""
 IDLE_STOP_S = 30.0
 """How long the cameras stay open after the last operator leaves, so a page reload
 does not wait for them to reopen."""
@@ -195,6 +201,21 @@ def load_video_params(path) -> dict[str, Any]:
         return yaml.safe_load(f) or {}
 
 
+def lower_thread_priority(niceness: int = VIDEO_NICENESS) -> None:
+    """Make the calling thread yield the CPU to the rest of the process when it is busy.
+
+    On Linux, niceness is per thread, and raising it needs no privileges.
+    """
+    try:
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), niceness)
+    except (OSError, AttributeError) as err:
+        logger.debug(
+            "Could not lower the priority of %s: %s",
+            threading.current_thread().name,
+            err,
+        )
+
+
 # -------------------------------------------------------------------------- tracks
 
 
@@ -212,22 +233,45 @@ class LatestFrameTrack(MediaStreamTrack):
         self.name = name
         self._loop = loop
         self._frame: np.ndarray | None = None
+        self._captured_at = 0.0
         self._new_frame = asyncio.Event()
         self._start = time.monotonic()
         self._last_pts = -1
+        self._latencies: deque[float] = deque(maxlen=90)
+        self._sent_at: deque[float] = deque(maxlen=90)
 
-    def push(self, image_bgr: np.ndarray) -> None:
-        """Hand the track a new BGR frame. Thread-safe; drops frames it cannot keep up with."""
-        self._loop.call_soon_threadsafe(self._set_frame, image_bgr)
+    def push(self, image_bgr: np.ndarray, captured_at: float) -> None:
+        """Hand the track a new BGR frame. Thread-safe; drops frames it cannot keep up with.
 
-    def _set_frame(self, image_bgr: np.ndarray) -> None:
+        Args:
+            image_bgr: The frame.
+            captured_at: When the camera captured it, as time.time() on this computer.
+        """
+        self._loop.call_soon_threadsafe(self._set_frame, image_bgr, captured_at)
+
+    def _set_frame(self, image_bgr: np.ndarray, captured_at: float) -> None:
         self._frame = image_bgr
+        self._captured_at = captured_at
         self._new_frame.set()
+
+    def stats(self) -> dict[str, float]:
+        """Frames handed to the encoder per second, and how old they were by then."""
+        sent = list(self._sent_at)
+        fps = (
+            (len(sent) - 1) / (sent[-1] - sent[0])
+            if len(sent) > 1 and sent[-1] > sent[0]
+            else 0.0
+        )
+        latency = statistics.median(self._latencies) * 1000 if self._latencies else 0.0
+        return {"fps": round(fps, 1), "capture_to_encoder_ms": round(latency, 1)}
 
     async def recv(self) -> VideoFrame:
         await self._new_frame.wait()
         self._new_frame.clear()
         image = self._frame
+        now = time.time()
+        self._latencies.append(now - self._captured_at)
+        self._sent_at.append(now)
         frame = VideoFrame.from_ndarray(np.ascontiguousarray(image), format="bgr24")
         pts = int((time.monotonic() - self._start) * VIDEO_CLOCK_RATE)
         if pts <= self._last_pts:
@@ -270,6 +314,8 @@ class _CameraWorker:
     def _run(self) -> None:
         from stretch4_body.subsystem.sensors import SensorClient
 
+        # SensorClient's own threads start from this one, and inherit its niceness.
+        lower_thread_priority()
         while not self._stop.is_set():
             client = SensorClient()
             try:
@@ -360,11 +406,11 @@ class OverheadCamera(_CameraWorker):
                     if self._throttle(last_sent):
                         continue
                     last_sent = time.monotonic()
-                    self._process(frame.data, perspective)
+                    self._process(frame.data, perspective, frame.timestamp)
             finally:
                 stream.close()
 
-    def _process(self, image_frame, perspective: str) -> None:
+    def _process(self, image_frame, perspective: str, captured_at: float) -> None:
         params = self.params[perspective]
         if image_frame.is_compressed():
             jpeg = np.frombuffer(np.asarray(image_frame.image_raw), dtype=np.uint8)
@@ -389,7 +435,7 @@ class OverheadCamera(_CameraWorker):
             full_h, full_w = image.shape[:2]
 
         out = configure_image(image, scale_params(params, factor))
-        self.track.push(fit_within(out, self.max_dim))
+        self.track.push(fit_within(out, self.max_dim), captured_at)
         self.frames += 1
 
         view = {
@@ -477,7 +523,9 @@ class GripperCamera(_CameraWorker):
                     _joint_positions(frame.joint_states)
                 )
                 image = np.asarray(rgbd.image_frame.image_raw)
-                self.track.push(self.overlay.render(image, rgbd.depth_image))
+                self.track.push(
+                    self.overlay.render(image, rgbd.depth_image), frame.timestamp
+                )
                 self.frames += 1
         except Exception as err:
             from stretch4_body.subsystem.sensors import SensorConnectionError
@@ -508,7 +556,7 @@ class GripperCamera(_CameraWorker):
                     _joint_positions(frame.joint_states)
                 )
                 image = np.asarray(frame.data.image_raw)
-                self.track.push(self.overlay.render(image, None))
+                self.track.push(self.overlay.render(image, None), frame.timestamp)
                 self.frames += 1
         finally:
             stream.close()
@@ -633,18 +681,32 @@ class RobotMedia:
         self._stop_cameras()
         self._close_microphone()
 
-    def stats(self) -> dict[str, int]:
+    def stats(self) -> dict:
         return {
             "overhead_frames": self.overhead.frames,
             "gripper_frames": self.gripper.frames,
+            "overhead": self.overhead_track.stats(),
+            "gripper": self.gripper_track.stats(),
         }
 
 
-def configure_bitrates(max_bitrate: int | None) -> None:
-    """Raise aiortc's encoder bitrate ceilings, which default to 1.5 Mbps for VP8."""
-    if not max_bitrate:
-        return
+def configure_bitrates(start_bitrate: int | None, max_bitrate: int | None) -> None:
+    """Set aiortc's encoder bitrates.
+
+    aiortc starts VP8 at 500 kbps and caps it at 1.5 Mbps (H.264: 1 and 3 Mbps), and
+    only moves within that range as the browser reports bandwidth. A 554x1280 overhead
+    view at 500 kbps is soft for its first seconds.
+
+    Args:
+        start_bitrate: Bitrate each encoder starts at, bit/s. None keeps aiortc's.
+        max_bitrate: Ceiling, bit/s. None keeps aiortc's.
+    """
     from aiortc.codecs import h264, vpx
 
     for module in (vpx, h264):
-        module.MAX_BITRATE = max(module.MAX_BITRATE, max_bitrate)
+        if max_bitrate:
+            module.MAX_BITRATE = max(module.MAX_BITRATE, max_bitrate)
+        if start_bitrate:
+            module.DEFAULT_BITRATE = min(
+                max(start_bitrate, module.MIN_BITRATE), module.MAX_BITRATE
+            )

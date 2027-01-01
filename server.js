@@ -302,10 +302,16 @@ secure_server.on("upgrade", (req, clientSocket, head) => {
     const upstream = net.connect(TELEOP_WS_PORT, TELEOP_WS_HOST, () => {
         upstream.setNoDelay(true);
         clientSocket.setNoDelay(true);
+        // Keep what a tunnel (e.g. ngrok) says about the operator, and add who
+        // connected here: web_teleop_server offers STUN candidates only to
+        // operators who are not on the robot's own networks.
+        const forwarded = req.headers["x-forwarded-for"];
         const headers = Object.entries(req.headers)
             .filter(([name]) => name.toLowerCase() !== "x-forwarded-for")
             .map(([name, value]) => `${name}: ${value}`);
-        headers.push(`X-Forwarded-For: ${req.socket.remoteAddress}`);
+        headers.push(
+            `X-Forwarded-For: ${forwarded ? `${forwarded}, ` : ""}${req.socket.remoteAddress}`,
+        );
         upstream.write(
             `${req.method} ${req.url} HTTP/1.1\r\n${headers.join("\r\n")}\r\n\r\n`,
         );

@@ -279,3 +279,40 @@ def test_dumps_is_compact_and_browser_safe():
     )
     assert json.loads(text) == {"a": None, "b": 1.5, "c": [0, 1, 2], "d": [None]}
     assert " " not in dumps({"x": [1, 2]})
+
+
+# -------------------------------------------------------------------- webrtc
+
+
+def test_nearby_operators_skip_stun():
+    from stretch4_web_teleop_server.webrtc import is_nearby
+
+    for address in (
+        "127.0.0.1",
+        "::1",
+        "192.168.1.20",
+        "10.0.0.5",
+        "100.111.29.48",  # Tailscale
+        "::ffff:100.111.29.48",
+        "::ffff:127.0.0.1",
+        "fe80::1%eth0",
+        None,
+    ):
+        assert is_nearby(address), address
+    for address in ("23.113.219.217", "8.8.8.8", "2001:4860::8888", "not an ip"):
+        assert not is_nearby(address), address
+
+
+def test_ice_gathering_limit_is_applied_once():
+    import aioice.ice
+
+    from stretch4_web_teleop_server.webrtc import limit_ice_gathering
+
+    original = aioice.ice.Connection.get_component_candidates
+    try:
+        limit_ice_gathering(1.5)
+        limited = aioice.ice.Connection.get_component_candidates
+        limit_ice_gathering(1.0)
+        assert aioice.ice.Connection.get_component_candidates is limited
+    finally:
+        aioice.ice.Connection.get_component_candidates = original

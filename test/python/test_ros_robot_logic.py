@@ -9,7 +9,7 @@ import pytest
 
 # The package's __init__ imports nothing from ROS, so this runs without ROS sourced.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from stretch4_web_teleop_server import ros_robot_logic as logic  # noqa: E402
+from stretch4_web_teleop_server.ros_robot import logic  # noqa: E402
 
 
 def quaternion(yaw):

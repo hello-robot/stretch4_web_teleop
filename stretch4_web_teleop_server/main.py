@@ -1,9 +1,11 @@
 """Entry point of `web_teleop_server`.
 
-One process, three threads of work:
-- the asyncio loop: the LAN operator websocket, WebRTC (aiortc), Firebase signaling;
-- an rclpy MultiThreadedExecutor: `RosRobot`, which talks to the rest of the robot;
-- one thread per camera stream, reading stretch4_body's `SensorClient`.
+One process, three kinds of thread:
+- the asyncio loop: the operator sessions, WebRTC (aiortc), Firebase signaling, and all of
+  `RosRobot`'s state and logic;
+- an rclpy MultiThreadedExecutor, whose threads only hand ROS callbacks to the loop;
+- one thread per camera stream, reading stretch4_body's `SensorClient`, and aiortc's
+  encoder threads. These run at a lower priority than the rest.
 """
 
 import asyncio
@@ -12,6 +14,7 @@ import os
 import signal
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
@@ -22,8 +25,10 @@ from stretch4_web_teleop_server.media import (
     RobotMedia,
     configure_bitrates,
     load_video_params,
+    lower_thread_priority,
 )
 from stretch4_web_teleop_server.session import TeleopServer
+from stretch4_web_teleop_server.webrtc import limit_ice_gathering
 
 logger = logging.getLogger("web_teleop_server")
 
@@ -66,6 +71,15 @@ async def _keep_firebase_up(rendezvous, stop: asyncio.Event) -> None:
 async def run(config: ServerConfig) -> None:
     """Serve operators until SIGINT or SIGTERM."""
     loop = asyncio.get_running_loop()
+    # aiortc encodes video on the loop's default executor. Those threads yield to the
+    # loop itself, which carries the operator's commands.
+    loop.set_default_executor(
+        ThreadPoolExecutor(
+            max_workers=8,
+            thread_name_prefix="video-encoder",
+            initializer=lower_thread_priority,
+        )
+    )
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
@@ -79,7 +93,11 @@ async def run(config: ServerConfig) -> None:
         if robot is not None:
             robot.set_overhead_view(view)
 
-    configure_bitrates(int(os.environ.get("WEB_TELEOP_VIDEO_MAX_BITRATE", "3000000")))
+    configure_bitrates(
+        int(os.environ.get("WEB_TELEOP_VIDEO_START_BITRATE", "1500000")),
+        int(os.environ.get("WEB_TELEOP_VIDEO_MAX_BITRATE", "3000000")),
+    )
+    limit_ice_gathering(float(os.environ.get("WEB_TELEOP_ICE_GATHER_TIMEOUT_S", "1.5")))
     media = RobotMedia(
         loop,
         load_video_params(config.video_params_file),
@@ -113,7 +131,9 @@ async def run(config: ServerConfig) -> None:
 
     from stretch4_web_teleop_server.ros_robot import RosRobot
 
-    robot = RosRobot(emit=server.emit, features=config.features, tool=robot_tool())
+    robot = RosRobot(
+        emit=server.emit, features=config.features, tool=robot_tool(), loop=loop
+    )
     if last_view is not None:
         robot.set_overhead_view(last_view)
     executor = MultiThreadedExecutor(num_threads=8)
@@ -137,7 +157,7 @@ async def run(config: ServerConfig) -> None:
         await rendezvous.stop()
     await loop.run_in_executor(None, media.stop)
     try:
-        robot.shutdown_node()
+        await robot.shutdown()
     except Exception:
         logger.exception("Stopping the robot failed")
     executor.shutdown(timeout_sec=2.0)

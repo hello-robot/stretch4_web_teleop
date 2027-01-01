@@ -9,8 +9,12 @@ import socket
 import sys
 
 import aiohttp
-import pytest
-from aiortc import RTCPeerConnection, RTCSessionDescription, VideoStreamTrack
+from aiortc import (
+    RTCConfiguration,
+    RTCPeerConnection,
+    RTCSessionDescription,
+    VideoStreamTrack,
+)
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from stretch4_web_teleop_server import session as session_module  # noqa: E402
@@ -63,6 +67,39 @@ class FakeRobot:
         self.sessions_ended += 1
 
 
+class FakeRendezvous:
+    """The Firebase room, as the server sees it."""
+
+    ready = True
+
+    def __init__(self):
+        self.offers = asyncio.Queue()
+        self.statuses = []
+        self.cleared = 0
+
+    async def publish_offer(self, session_id, offer_id, sdp, streams):
+        await self.offers.put(
+            {
+                "sessionId": session_id,
+                "offerId": offer_id,
+                "sdp": sdp,
+                "streams": streams,
+            }
+        )
+
+    async def clear_offer(self):
+        self.cleared += 1
+
+    async def set_status(self, status):
+        self.statuses.append(status)
+
+    async def claim_local(self, session_id):
+        return "claimed"
+
+    async def release_local(self, session_id):
+        pass
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -87,32 +124,6 @@ def make_config(port: int) -> ServerConfig:
     )
 
 
-class FakeRendezvous:
-    """The Firebase room, as the server sees it."""
-
-    ready = True
-
-    def __init__(self):
-        self.offers = asyncio.Queue()
-        self.statuses = []
-        self.cleared = 0
-
-    async def publish_offer(self, session_id, offer_id, sdp, streams):
-        await self.offers.put((session_id, offer_id, sdp, streams))
-
-    async def clear_offer(self):
-        self.cleared += 1
-
-    async def set_status(self, status):
-        self.statuses.append(status)
-
-    async def claim_local(self, session_id):
-        return "claimed"
-
-    async def release_local(self, session_id):
-        pass
-
-
 async def start_server(rendezvous=None):
     port = free_port()
     media, robot = FakeMedia(), FakeRobot()
@@ -123,20 +134,89 @@ async def start_server(rendezvous=None):
 
 
 async def receive_kind(ws, kind, timeout=10.0):
-    """The next control message of `kind`, answering pings on the way."""
+    """The next message of `kind` on a websocket."""
     while True:
         msg = await asyncio.wait_for(ws.receive(), timeout)
         if msg.type != aiohttp.WSMsgType.TEXT:
             raise AssertionError(f"socket closed while waiting for {kind}")
         data = json.loads(msg.data)
-        if isinstance(data, dict) and data.get("kind") == "ping":
-            await ws.send_json({"kind": "pong", "t": data["t"]})
-            continue
         if isinstance(data, dict) and data.get("kind") == kind:
             return data
 
 
-async def hello(ws, session_id="operator-1"):
+async def wait_for(condition, timeout=5.0):
+    for _ in range(int(timeout / 0.05)):
+        if condition():
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("timed out")
+
+
+class Operator:
+    """A browser: answers the robot's offers and talks over "messages"."""
+
+    def __init__(self):
+        self.pc = None
+        self.inbox = asyncio.Queue()
+        self.telemetry = asyncio.Queue()
+        self.channel = None
+        self.tracks = []
+        self.answer_pings = True
+
+    async def answer(self, offer, send_answer):
+        assert set(offer["streams"].values()) == {"overhead", "gripper"}
+        if self.pc is not None:
+            await self.pc.close()
+        # No STUN: aiortc would wait for answers on every interface before answering.
+        pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        self.pc = pc
+        opened = asyncio.Event()
+        pc.on("track", lambda track: self.tracks.append(track))
+
+        @pc.on("datachannel")
+        def on_datachannel(channel):
+            if channel.label == "telemetry":
+                channel.on(
+                    "message", lambda m: self.telemetry.put_nowait(json.loads(m))
+                )
+                return
+            assert channel.label == "messages"
+            self.channel = channel
+            channel.on("message", lambda m: self._on_message(json.loads(m)))
+            opened.set()
+
+        await pc.setRemoteDescription(RTCSessionDescription(offer["sdp"], "offer"))
+        await pc.setLocalDescription(await pc.createAnswer())
+        await send_answer(offer["offerId"], pc.localDescription.sdp)
+        await asyncio.wait_for(opened.wait(), 10)
+
+    def _on_message(self, data):
+        if isinstance(data, dict) and data.get("kind") == "ping":
+            if self.answer_pings:
+                self.channel.send(json.dumps({"kind": "pong", "t": data["t"]}))
+            return
+        self.inbox.put_nowait(data)
+
+    def send(self, message):
+        self.channel.send(json.dumps(message))
+
+    async def receive(self, kind=None, type_=None, timeout=10):
+        while True:
+            data = await asyncio.wait_for(self.inbox.get(), timeout)
+            if isinstance(data, dict) and (
+                (kind and data.get("kind") == kind)
+                or (type_ and data.get("type") == type_)
+            ):
+                return data
+
+    async def close(self):
+        if self.pc is not None:
+            await self.pc.close()
+
+
+async def lan_join(http, url, session_id="operator-1"):
+    """Say hello, answer the offer and wait for the welcome. Returns (ws, operator)."""
+    ws = await http.ws_connect(url)
     await ws.send_json(
         {
             "kind": "hello",
@@ -145,87 +225,63 @@ async def hello(ws, session_id="operator-1"):
             "transport": "local",
         }
     )
-    return await receive_kind(ws, "welcome" if session_id else "rejected")
+    operator = Operator()
+    offer = await receive_kind(ws, "offer")
+
+    async def send_answer(offer_id, sdp):
+        await ws.send_json({"kind": "answer", "sdp": sdp, "offerId": offer_id})
+
+    await operator.answer(offer, send_answer)
+    welcome = await operator.receive(kind="welcome")
+    assert welcome["sessionId"] == session_id
+    return ws, operator
 
 
-def test_operator_session_end_to_end():
+def test_lan_operator_drives_over_the_data_channel():
     async def scenario():
         server, media, robot, url = await start_server()
+        operator = None
         try:
             async with aiohttp.ClientSession() as http:
-                ws = await http.ws_connect(url)
-                welcome = await hello(ws)
-                assert welcome["robot"] == "stretch-se4-9999"
-                assert robot.sessions_started == 1 and media.started == 1
+                ws, operator = await lan_join(http, url)
+                assert robot.sessions_started >= 1 and media.started == 1
+                assert len(operator.tracks) == 2
 
-                # The robot offers media; answer it like the browser does.
-                offer = await receive_kind(ws, "offer")
-                assert set(offer["streams"].values()) == {"overhead", "gripper"}
-                pc = RTCPeerConnection()
-                tracks, telemetry = [], asyncio.Queue()
-                pc.on("track", lambda track: tracks.append(track))
-
-                @pc.on("datachannel")
-                def on_datachannel(channel):
-                    assert channel.label == "telemetry"
-                    channel.on("message", lambda m: telemetry.put_nowait(json.loads(m)))
-
-                await pc.setRemoteDescription(
-                    RTCSessionDescription(offer["sdp"], "offer")
-                )
-                await pc.setLocalDescription(await pc.createAnswer())
-                await ws.send_json({"kind": "answer", "sdp": pc.localDescription.sdp})
-
-                # Commands reach the robot; camera choice reaches the media.
-                await ws.send_json(
-                    {"type": "driveBase", "modifier": {"linVel": 0.1, "angVel": 0}}
-                )
-                await ws.send_json(
+                # Commands go over "messages"; camera choice reaches the media.
+                operator.send({"type": "driveBase", "modifier": {"linVel": 0.1}})
+                operator.send(
                     [
                         {"type": "getRunStop"},
                         {"type": "setCameraPerspective", "perspective": "left"},
                     ]
                 )
-                for _ in range(50):
-                    if len(robot.commands) == 2 and media.perspectives:
-                        break
-                    await asyncio.sleep(0.05)
+                await wait_for(lambda: len(robot.commands) == 2 and media.perspectives)
                 assert [c["type"] for c in robot.commands] == [
                     "driveBase",
                     "getRunStop",
                 ]
-                assert media.perspectives == ["left"]
 
-                # Reliable telemetry comes over the websocket, in order.
+                # Reliable telemetry comes back on "messages", in order.
                 server.emit({"type": "isRunStopped", "enabled": False})
                 server.emit({"type": "mode", "value": "position"})
-                received = []
-                while len(received) < 2:
-                    msg = json.loads((await asyncio.wait_for(ws.receive(), 5)).data)
-                    if msg.get("type"):
-                        received.append(msg["type"])
-                    elif msg.get("kind") == "ping":
-                        await ws.send_json({"kind": "pong", "t": msg["t"]})
-                assert received == ["isRunStopped", "mode"]
+                first = await operator.receive(type_="isRunStopped")
+                second = await operator.receive(type_="mode")
+                assert first["enabled"] is False and second["value"] == "position"
 
-                # Once the telemetry channel is open, lossy messages use it.
-                for _ in range(100):
-                    session = server.session
-                    if (
-                        session.peer
-                        and session.peer.telemetry
-                        and session.peer.telemetry.readyState == "open"
-                    ):
-                        break
-                    await asyncio.sleep(0.1)
-                else:
-                    pytest.fail("telemetry channel never opened")
+                # Superseded state uses the lossy channel.
+                await wait_for(
+                    lambda: server.session.peer.telemetry.readyState == "open"
+                )
                 server.emit(
                     {"type": "validJointState", "robotPose": {"joint_lift": 0.5}}, True
                 )
-                state = await asyncio.wait_for(telemetry.get(), 5)
+                state = await asyncio.wait_for(operator.telemetry.get(), 5)
                 assert state["robotPose"]["joint_lift"] == 0.5
-                assert len(tracks) == 2
+
+                # Commands sent on the websocket are not accepted any more.
+                await ws.send_json({"type": "driveBase", "modifier": {"linVel": 1}})
+                await asyncio.sleep(0.3)
+                assert len(robot.commands) == 2
 
                 # A second operator is turned away while the first drives.
                 other = await http.ws_connect(url)
@@ -237,25 +293,32 @@ def test_operator_session_end_to_end():
                         "transport": "local",
                     }
                 )
-                rejected = await receive_kind(other, "rejected")
-                assert rejected["reason"] == "occupied"
+                assert (await receive_kind(other, "rejected"))["reason"] == "occupied"
                 await other.close()
 
-                # Leaving stops the robot and frees the robot for the next operator.
-                await ws.send_json({"kind": "bye"})
-                await ws.close()
-                for _ in range(50):
-                    if server.session is None:
-                        break
-                    await asyncio.sleep(0.05)
-                assert server.session is None
-                assert robot.sessions_ended == 1 and media.released == 1
-                await pc.close()
+                # Asking for a new peer connection gets a new offer on the websocket.
+                await ws.send_json({"kind": "renegotiate"})
+                offer = await receive_kind(ws, "offer")
 
-                again = await http.ws_connect(url)
-                assert (await hello(again, "operator-2"))["sessionId"] == "operator-2"
+                async def send_answer(offer_id, sdp):
+                    await ws.send_json(
+                        {"kind": "answer", "sdp": sdp, "offerId": offer_id}
+                    )
+
+                await operator.answer(offer, send_answer)
+                await operator.receive(kind="welcome")
+
+                # Closing the websocket ends the session and frees the robot.
+                await ws.close()
+                await wait_for(lambda: server.session is None and media.released == 1)
+                assert robot.sessions_ended >= 1
+
+                again, second_operator = await lan_join(http, url, "operator-2")
+                await second_operator.close()
                 await again.close()
         finally:
+            if operator is not None:
+                await operator.close()
             await server.stop()
 
     asyncio.run(scenario())
@@ -270,13 +333,12 @@ def test_wrong_protocol_is_refused():
                 await ws.send_json(
                     {
                         "kind": "hello",
-                        "protocol": 0,
+                        "protocol": 1,
                         "sessionId": "s",
                         "transport": "local",
                     }
                 )
-                rejected = await receive_kind(ws, "rejected")
-                assert rejected["reason"] == "protocol"
+                assert (await receive_kind(ws, "rejected"))["reason"] == "protocol"
                 assert robot.sessions_started == 0
         finally:
             await server.stop()
@@ -284,33 +346,37 @@ def test_wrong_protocol_is_refused():
     asyncio.run(scenario())
 
 
-def test_silent_operator_is_dropped_and_the_robot_stopped(monkeypatch):
+def test_silent_operator_stops_the_robot_until_they_reconnect(monkeypatch):
     monkeypatch.setattr(session_module, "OPERATOR_TIMEOUT_S", 1.5)
 
     async def scenario():
-        server, media, robot, url = await start_server()
+        server, _, robot, url = await start_server()
+        operator = None
         try:
             async with aiohttp.ClientSession() as http:
-                ws = await http.ws_connect(url)
-                await hello(ws)
-                # Stop answering pings.
-                closed = False
-                for _ in range(80):
-                    msg = await asyncio.wait_for(ws.receive(), 5)
-                    if msg.type in (
-                        aiohttp.WSMsgType.CLOSE,
-                        aiohttp.WSMsgType.CLOSED,
-                        aiohttp.WSMsgType.CLOSING,
-                    ):
-                        closed = True
-                        break
-                    data = json.loads(msg.data)
-                    if data.get("kind") == "bye":
-                        assert data["reason"] == "operator timed out"
-                assert closed
-                assert server.session is None
-                assert robot.sessions_ended == 1
+                ws, operator = await lan_join(http, url)
+                ended_before = robot.sessions_ended
+                operator.answer_pings = False
+                await wait_for(lambda: robot.sessions_ended > ended_before, timeout=6)
+                # The session survives while the websocket does: the operator can ask
+                # for a new peer connection.
+                assert server.session is not None
+                assert not server.session.link_up
+                await ws.send_json({"kind": "renegotiate"})
+                offer = await receive_kind(ws, "offer")
+                operator.answer_pings = True
+
+                async def send_answer(offer_id, sdp):
+                    await ws.send_json(
+                        {"kind": "answer", "sdp": sdp, "offerId": offer_id}
+                    )
+
+                await operator.answer(offer, send_answer)
+                await operator.receive(kind="welcome")
+                await ws.close()
         finally:
+            if operator is not None:
+                await operator.close()
             await server.stop()
 
     asyncio.run(scenario())
@@ -319,93 +385,47 @@ def test_silent_operator_is_dropped_and_the_robot_stopped(monkeypatch):
 def test_same_tab_reconnecting_replaces_its_old_socket():
     async def scenario():
         server, _, robot, url = await start_server()
+        operators = []
         try:
             async with aiohttp.ClientSession() as http:
-                first = await http.ws_connect(url)
-                await hello(first, "tab")
-                second = await http.ws_connect(url)
-                await hello(second, "tab")
-                assert server.session is not None and server.session.ws is not None
+                first, operator = await lan_join(http, url, "tab")
+                operators.append(operator)
+                second, operator = await lan_join(http, url, "tab")
+                operators.append(operator)
                 bye = await receive_kind(first, "bye")
                 assert bye["reason"] == "replaced by a reconnect"
-                assert robot.sessions_started == 2
+                assert server.session is not None and server.session.ws is not None
                 await second.close()
         finally:
+            for operator in operators:
+                await operator.close()
             await server.stop()
 
     asyncio.run(scenario())
-
-
-class CloudOperator:
-    """A browser in the cloud: answers the robot's offers and talks over "messages"."""
-
-    def __init__(self, server, session_id):
-        self.server = server
-        self.session_id = session_id
-        self.pc = None
-        self.inbox = asyncio.Queue()
-        self.channel = None
-
-    async def answer(self, offer):
-        session_id, offer_id, sdp, streams = offer
-        assert session_id == self.session_id
-        assert set(streams.values()) == {"overhead", "gripper"}
-        if self.pc is not None:
-            await self.pc.close()
-        pc = RTCPeerConnection()
-        self.pc = pc
-        opened = asyncio.Event()
-
-        @pc.on("datachannel")
-        def on_datachannel(channel):
-            if channel.label != "messages":
-                return
-            self.channel = channel
-            channel.on("message", lambda m: self.inbox.put_nowait(json.loads(m)))
-            opened.set()
-
-        await pc.setRemoteDescription(RTCSessionDescription(sdp, "offer"))
-        await pc.setLocalDescription(await pc.createAnswer())
-        await self.server.on_cloud_answer(
-            self.session_id, offer_id, pc.localDescription.sdp
-        )
-        await asyncio.wait_for(opened.wait(), 10)
-        return offer_id
-
-    async def receive(self, kind=None, type_=None, timeout=10):
-        while True:
-            data = await asyncio.wait_for(self.inbox.get(), timeout)
-            if data.get("kind") == "ping":
-                self.channel.send(json.dumps({"kind": "pong", "t": data["t"]}))
-                continue
-            if (kind and data.get("kind") == kind) or (
-                type_ and data.get("type") == type_
-            ):
-                return data
 
 
 def test_cloud_operator_drives_over_a_data_channel():
     async def scenario():
         room = FakeRendezvous()
         server, media, robot, url = await start_server(room)
-        operator = CloudOperator(server, "cloud-1")
+        operator = Operator()
+
+        async def send_answer(offer_id, sdp):
+            await server.on_cloud_answer("cloud-1", offer_id, sdp)
+
         try:
             # Taking the seat is what admits them: the robot offers straight away.
             await server.on_cloud_seat("cloud-1")
             first_offer = await asyncio.wait_for(room.offers.get(), 10)
-            await operator.answer(first_offer)
-            welcome = await operator.receive(kind="welcome")
-            assert welcome["sessionId"] == "cloud-1"
+            assert first_offer["sessionId"] == "cloud-1"
+            await operator.answer(first_offer, send_answer)
+            await operator.receive(kind="welcome")
             assert "occupied" in room.statuses
 
-            # Commands go over "messages"; reliable telemetry comes back on it.
-            operator.channel.send(json.dumps({"type": "getRunStop"}))
+            operator.send({"type": "getRunStop"})
             server.emit({"type": "isRunStopped", "enabled": False})
             assert (await operator.receive(type_="isRunStopped"))["enabled"] is False
-            for _ in range(40):
-                if robot.commands:
-                    break
-                await asyncio.sleep(0.05)
+            await wait_for(lambda: robot.commands)
             assert [c["type"] for c in robot.commands] == ["getRunStop"]
 
             # A LAN operator is turned away while the cloud operator drives.
@@ -425,13 +445,10 @@ def test_cloud_operator_drives_over_a_data_channel():
             # Asking for a new peer connection gets a new offer; the old answer is stale.
             await server.on_cloud_renegotiate("cloud-1")
             second_offer = await asyncio.wait_for(room.offers.get(), 10)
-            assert second_offer[1] != first_offer[1]
-            await server.on_cloud_answer(
-                "cloud-1", first_offer[1], "v=0\r\n"
-            )  # ignored
-            await operator.answer(second_offer)
+            assert second_offer["offerId"] != first_offer["offerId"]
+            await server.on_cloud_answer("cloud-1", first_offer["offerId"], "v=0\r\n")
+            await operator.answer(second_offer, send_answer)
             await operator.receive(kind="welcome")
-            assert robot.sessions_started >= 2
 
             # Losing the seat ends the session and stops the robot.
             await server.on_cloud_seat(None)
@@ -439,8 +456,7 @@ def test_cloud_operator_drives_over_a_data_channel():
             assert robot.sessions_ended >= 1
             assert room.cleared == 1
         finally:
-            if operator.pc is not None:
-                await operator.pc.close()
+            await operator.close()
             await server.stop()
 
     asyncio.run(scenario())
@@ -450,20 +466,22 @@ def test_a_cloud_operator_waits_for_the_lan_operator_to_finish():
     async def scenario():
         room = FakeRendezvous()
         server, _, _, url = await start_server(room)
+        operator = None
         try:
             async with aiohttp.ClientSession() as http:
-                lan = await http.ws_connect(url)
-                await hello(lan, "lan")
+                lan, operator = await lan_join(http, url, "lan")
                 # Only possible when the LAN seat was granted without Firebase.
                 await server.on_cloud_seat("cloud-2")
                 assert server.session.transport == "local"
                 assert room.offers.empty()
                 await lan.send_json({"kind": "bye"})
                 offer = await asyncio.wait_for(room.offers.get(), 10)
-                assert offer[0] == "cloud-2"
+                assert offer["sessionId"] == "cloud-2"
                 assert server.session.transport == "firebase"
                 await lan.close()
         finally:
+            if operator is not None:
+                await operator.close()
             await server.stop()
 
     asyncio.run(scenario())

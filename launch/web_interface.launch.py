@@ -394,7 +394,20 @@ def generate_launch_description() -> LaunchDescription:
     )
     ld.add_action(standalone_collision_monitor_launch)
 
-    # ArUco Tag Perception Launch (Run for all cameras; suppress auxiliary RViz)
+    # ArUco tag localization: the detector (on every camera; no auxiliary RViz) and the
+    # node that localizes from its detections. Only the aruco_localization feature
+    # uses them, and the detector alone takes more than a CPU core, so they run only
+    # when that feature is on.
+    # @flag aruco_localization
+    aruco_localization_enabled = IfCondition(
+        PythonExpression(
+            [
+                "'",
+                EnvironmentVariable("FEATURE_ARUCO_LOCALIZATION", default_value="0"),
+                f"'.lower() in {INCLUDED}",
+            ]
+        )
+    )
     aruco_perception_launch = IncludeLaunchDescription(
         PathJoinSubstitution(
             [stretch_tag_perception_path, "launch", "stretch_aruco.launch.py"]
@@ -404,15 +417,16 @@ def generate_launch_description() -> LaunchDescription:
             "publish_markers": "false",
             "use_rviz": "false",
         }.items(),
+        condition=aruco_localization_enabled,
     )
     ld.add_action(aruco_perception_launch)
 
-    # Localization with aruco tag node
     aruco_localization_node = Node(
         package="stretch_nav2",
         executable="aruco_tag_localization.py",
         name="aruco_tag_localization",
         output="screen",
+        condition=aruco_localization_enabled,
     )
     ld.add_action(aruco_localization_node)
 

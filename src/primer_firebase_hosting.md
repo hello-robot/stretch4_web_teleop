@@ -444,7 +444,7 @@ stretch4_web_teleop/
 │   └── shared/signaling/
 │       ├── get_rendezvous.ts           # Picks LocalRendezvous or FirebaseRendezvous by bundle
 │       ├── FirebaseRendezvous.ts       # Operator seat claim + heartbeats; WebRTC offer/answer through the room
-│       ├── LocalRendezvous.ts          # LAN: the websocket on the page's own origin
+│       ├── LocalRendezvous.ts          # LAN: signaling over the websocket on the page's own origin
 │       └── operatorSeat.ts             # Seat contention and heartbeat staleness predicates
 └── test/
     ├── admin/                          # Unit tests for firebasePermissions.js and uploadMap.js

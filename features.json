@@ -17,7 +17,7 @@
     },
     "aruco_localization": {
         "enabled": false,
-        "description": "Offer ArUco tag localization as a fallback when auto-localize fails. Needs a mounted ArUco tag calibrated for the current map (calibrate_tag_cli)."
+        "description": "Offer ArUco tag localization as a fallback when auto-localize fails. Needs a mounted ArUco tag calibrated for the current map (calibrate_tag_cli). The ArUco detector, which takes more than a CPU core, runs only when this is on."
     },
     "pregrasp": {
         "enabled": true,

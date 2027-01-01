@@ -11,6 +11,7 @@ and stream ids are not reliably preserved across browsers.
 """
 
 import asyncio
+import ipaddress
 import logging
 import uuid
 from collections.abc import Callable
@@ -26,6 +27,54 @@ from aiortc import (
 from stretch4_web_teleop_server.media import RobotMedia
 
 logger = logging.getLogger(__name__)
+
+
+def limit_ice_gathering(seconds: float) -> None:
+    """Bound how long aiortc waits for STUN answers before it can make an offer.
+
+    aioice waits up to 5 s for every interface's STUN query, and interfaces that can
+    never get an answer (Tailscale, a second uplink) always take all 5 s. Since aiortc
+    cannot trickle candidates, that wait delays every offer. A reachable STUN server
+    answers in well under a second.
+    """
+    import aioice.ice
+
+    original = aioice.ice.Connection.get_component_candidates
+    if getattr(original, "_web_teleop_limited", False):
+        return
+
+    async def get_component_candidates(self, component, addresses, timeout=5):
+        return await original(self, component, addresses, timeout=min(timeout, seconds))
+
+    get_component_candidates._web_teleop_limited = True  # type: ignore[attr-defined]
+    aioice.ice.Connection.get_component_candidates = get_component_candidates
+
+
+_SHARED_ADDRESS_SPACE = ipaddress.ip_network("100.64.0.0/10")
+"""Carrier-grade NAT, which is also where Tailscale gives out addresses."""
+
+
+def is_nearby(address: str | None) -> bool:
+    """Whether an operator at `address` can reach this robot's own addresses.
+
+    True for loopback, private, link-local and Tailscale addresses. Such an operator
+    needs no STUN candidates, so their offer is ready at once.
+    """
+    if not address:
+        return True
+    try:
+        ip = ipaddress.ip_address(address.strip().split("%")[0])
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or (ip.version == 4 and ip in _SHARED_ADDRESS_SPACE)
+    )
+
 
 TELEMETRY_CHANNEL = "telemetry"
 MESSAGES_CHANNEL = "messages"

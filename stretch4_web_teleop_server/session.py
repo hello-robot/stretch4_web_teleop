@@ -1,33 +1,39 @@
-"""Operator sessions: who drives, and the link their commands travel over.
+"""Operator sessions: who drives, and how their messages reach the robot.
 
-There is one operator at a time, over one of two links:
+There is one operator at a time. Every session runs over the same link: a WebRTC data
+channel named "messages" (ordered, reliable), on the peer connection that also carries
+the cameras. Only how that peer connection is set up differs:
 
-- LAN operators: a websocket. server.js forwards wss://<host>/teleop here.
-- Cloud operators: a WebRTC data channel named "messages" (ordered, reliable). The offer
-  and answer go through the operator's Firebase room (see firebase.py), because a
-  cloud operator usually cannot open a connection to the robot.
+- LAN operators: a websocket (server.js forwards wss://<host>/teleop here) admits them
+  and carries the offer and answer. It stays open as the session's signaling; closing
+  it ends the session.
+- Cloud operators: holding the Firebase seat admits them, and the offer and answer go
+  through their Firebase room (see firebase.py), because a cloud operator usually
+  cannot open a connection to the robot.
 
-Both links carry the same JSON text messages. Messages with a "kind" are session
-control; messages with a "type" are the application messages in
-src/shared/commands.tsx (operator to robot) and src/shared/util.tsx (robot to operator).
-Either side may send a JSON array of application messages.
+Messages are JSON text. Those with a "kind" are session control; those with a "type"
+are the application messages in src/shared/commands.tsx (operator to robot) and
+src/shared/util.tsx (robot to operator). Either side may send a JSON array of
+application messages.
 
-    operator -> robot  {"kind": "hello", "protocol": 1, "sessionId": "...",
-                        "transport": "local"}                    websocket only
-    robot -> operator  {"kind": "welcome", "sessionId", "robot", "voice": {...}}
-                     | {"kind": "rejected", "reason": "occupied" | "protocol", "detail"}
-    robot -> operator  {"kind": "offer", "sdp", "streams": {mid: name}}  websocket only
-    operator -> robot  {"kind": "answer", "sdp"}                         websocket only
+LAN signaling, on the websocket:
+
+    operator -> robot  {"kind": "hello", "protocol": 2, "sessionId", "transport": "local"}
+    robot -> operator  {"kind": "rejected", "reason": "occupied" | "protocol", "detail"}
+    robot -> operator  {"kind": "offer", "sdp", "streams": {mid: name}, "offerId"}
+    operator -> robot  {"kind": "answer", "sdp", "offerId"}
     operator -> robot  {"kind": "renegotiate"}           new peer connection, new offer
-    robot -> operator  {"kind": "ping", "t"}   operator -> robot {"kind": "pong", "t"}
     either             {"kind": "bye", "reason"?}
 
-A cloud operator says no hello: holding the Firebase seat is what admits them. The robot
-offers as soon as they take it, and says welcome once their "messages" channel opens.
+On "messages", for every operator:
+
+    robot -> operator  {"kind": "welcome", "sessionId", "robot", "voice": {...}}
+    robot -> operator  {"kind": "ping", "t"}   operator -> robot {"kind": "pong", "t"}
+    either             {"kind": "bye", "reason"?}
+    either             application messages
 
 Telemetry that the next message supersedes (joint states, odometry, map pose) goes over
-the WebRTC "telemetry" data channel once it is open: unordered, never retransmitted.
-Everything else goes over the session's link, in order.
+a second data channel, "telemetry": unordered, never retransmitted.
 """
 
 import asyncio
@@ -45,17 +51,17 @@ from aiohttp import web
 
 from stretch4_web_teleop_server.config import ServerConfig
 from stretch4_web_teleop_server.media import RobotMedia
-from stretch4_web_teleop_server.webrtc import MediaPeer
+from stretch4_web_teleop_server.webrtc import MediaPeer, is_nearby
 
 logger = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 HELLO_TIMEOUT_S = 10.0
 PING_INTERVAL_S = 1.0
 OPERATOR_TIMEOUT_S = 6.0
-"""An operator silent this long is gone: the robot stops. A LAN session ends and frees
-the seat; a cloud session waits for the operator to ask for a new peer connection, for
-as long as they hold the Firebase seat."""
+"""An operator silent this long on "messages" has lost their peer connection: the robot
+stops, and waits for them to ask for a new one. The session itself ends when a LAN
+operator's websocket closes or a cloud operator's seat is released."""
 LOSSY_TYPES = frozenset({"validJointState", "odom", "amclPose"})
 
 
@@ -100,7 +106,7 @@ def dumps(message: Any) -> str:
 
 
 class Session:
-    """One operator, over a websocket (LAN) or a WebRTC data channel (cloud)."""
+    """One operator. Its messages travel over its peer connection's "messages" channel."""
 
     def __init__(
         self,
@@ -111,8 +117,9 @@ class Session:
         self.id = session_id
         self.transport = transport
         self.ws = ws
-        self.channel = None
-        """Cloud sessions: the open "messages" data channel, if there is one."""
+        """LAN sessions: the websocket that admitted them and carries their signaling."""
+        self.channel: Any = None
+        """The open "messages" data channel (aiortc RTCDataChannel), if there is one."""
         self.peer: MediaPeer | None = None
         self.last_seen = time.monotonic()
         self.reliable: deque[Any] = deque()
@@ -122,6 +129,9 @@ class Session:
         self.ended = False
         self.end_reason = ""
         self.voice_registered = False
+        self.use_stun = True
+        """Offer STUN candidates. LAN operators on the robot's own networks need none,
+        which saves the wait for STUN answers on every offer."""
 
     @property
     def is_cloud(self) -> bool:
@@ -129,22 +139,17 @@ class Session:
 
     @property
     def link_up(self) -> bool:
-        if self.ws is not None:
-            return not self.ws.closed
         return self.channel is not None and self.channel.readyState == "open"
 
     async def send_text(self, text: str) -> None:
-        """Send on the session's link.
+        """Send on "messages".
 
         Raises:
-            ConnectionResetError: The link is down.
+            ConnectionResetError: The channel is not open.
         """
-        if self.ws is not None:
-            await self.ws.send_str(text)
-        elif self.channel is not None and self.channel.readyState == "open":
-            self.channel.send(text)
-        else:
+        if not self.link_up:
             raise ConnectionResetError("link down")
+        self.channel.send(text)
 
     def __repr__(self) -> str:
         return f"<{self.transport} session {self.id[:8]}>"
@@ -218,7 +223,7 @@ class TeleopServer:
         session.wake.set()
 
     async def _sender(self, session: Session) -> None:
-        """Drain a session's queues onto its link, reliable messages first."""
+        """Drain a session's queues onto "messages", reliable messages first."""
         while not session.ended:
             await session.wake.wait()
             session.wake.clear()
@@ -235,8 +240,18 @@ class TeleopServer:
                 session.lossy.clear()
 
     async def _send_control(self, session: Session, message: dict) -> None:
+        """Send a control message on "messages", if it is open."""
         try:
             await session.send_text(dumps(message))
+        except (ConnectionResetError, RuntimeError):
+            pass
+
+    async def _signal(self, session: Session, message: dict) -> None:
+        """Send on a LAN session's websocket."""
+        if session.ws is None or session.ws.closed:
+            return
+        try:
+            await session.ws.send_str(dumps(message))
         except (ConnectionResetError, RuntimeError):
             pass
 
@@ -260,7 +275,10 @@ class TeleopServer:
     async def _handle_ws(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(max_msg_size=16 * 1024 * 1024, heartbeat=None)
         await ws.prepare(request)
-        peer = request.headers.get("X-Forwarded-For", request.remote)
+        # server.js appends the address it saw; a tunnel such as ngrok puts the
+        # operator's own address first.
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        peer = forwarded.split(",")[0].strip() or request.remote
 
         try:
             first = await ws.receive(timeout=HELLO_TIMEOUT_S)
@@ -281,11 +299,9 @@ class TeleopServer:
             async for msg in ws:
                 if msg.type != aiohttp.WSMsgType.TEXT:
                     continue
-                session.last_seen = time.monotonic()
                 data = _parse(msg.data)
-                if data is None:
-                    continue
-                await self._on_message(session, data)
+                if isinstance(data, dict):
+                    await self._on_lan_signal(session, data)
                 if session.ended:
                     break
         finally:
@@ -346,12 +362,24 @@ class TeleopServer:
                     logger.warning("Firebase lease unreachable, granting the LAN seat")
 
             session = Session(session_id, "local", ws)
+            session.use_stun = not is_nearby(peer)
             self.session = session
 
         logger.info("Operator connected: %s from %s", session, peer)
-        await self._welcome(session)
         await self._begin(session)
         return session
+
+    async def _on_lan_signal(self, session: Session, data: dict) -> None:
+        kind = data.get("kind")
+        if kind == "answer":
+            await self._accept_answer(session, data.get("offerId"), data.get("sdp"))
+        elif kind == "renegotiate":
+            logger.info("%s: operator asked for a new peer connection", session)
+            await self._new_peer(session)
+        elif kind == "bye":
+            await self._end(
+                session, data.get("reason") or "operator left", notify=False
+            )
 
     # ----------------------------------------------------------- cloud operators
 
@@ -371,16 +399,8 @@ class TeleopServer:
     async def on_cloud_answer(self, session_id: str, offer_id: str, sdp: str) -> None:
         """The cloud operator answered an offer, in their seat."""
         session = self.session
-        peer = session.peer if session is not None else None
-        if session is None or not session.is_cloud or session.id != session_id:
-            return
-        if peer is None or peer.offer_id != offer_id:
-            logger.info("%s: ignoring an answer to an old offer", session)
-            return
-        try:
-            await peer.accept_answer(sdp)
-        except Exception as err:
-            logger.warning("%s: bad answer: %s", session, err)
+        if session is not None and session.is_cloud and session.id == session_id:
+            await self._accept_answer(session, offer_id, sdp)
 
     async def on_cloud_renegotiate(self, session_id: str) -> None:
         """The cloud operator asked for a new peer connection, in their seat."""
@@ -412,8 +432,66 @@ class TeleopServer:
         logger.info("Operator holds the seat: %s", session)
         await self._begin(session)
 
+    # ------------------------------------------------------------- both doors
+
+    async def _begin(self, session: Session) -> None:
+        """Stop whatever the last session left moving, and offer a peer connection."""
+        if self.robot is not None:
+            self.robot.on_session_start()
+        if self.rendezvous is not None:
+            asyncio.ensure_future(self.rendezvous.set_status("occupied"))
+        self.media.start()
+        session.tasks = [
+            asyncio.create_task(self._sender(session)),
+            asyncio.create_task(self._keepalive(session)),
+        ]
+        await self._new_peer(session)
+
+    async def _new_peer(self, session: Session) -> None:
+        """Replace the session's peer connection and send the new offer."""
+        old, session.peer = session.peer, None
+        session.channel = None
+        if old is not None:
+            await old.close()
+        if session.ended:
+            return
+        peer = MediaPeer(
+            self.media, self.config.ice_servers if session.use_stun else []
+        )
+        peer.on_messages_channel = lambda channel: self._on_channel(
+            session, peer, channel
+        )
+        session.peer = peer
+        try:
+            offer = await peer.create_offer()
+        except Exception:
+            logger.exception("%s: could not create a WebRTC offer", session)
+            return
+        if session.peer is not peer or session.ended:
+            return
+        if session.is_cloud:
+            await self.rendezvous.publish_offer(
+                session.id, peer.offer_id, offer["sdp"], offer["streams"]
+            )
+        else:
+            await self._signal(session, offer)
+
+    async def _accept_answer(
+        self, session: Session, offer_id: str | None, sdp: str | None
+    ) -> None:
+        peer = session.peer
+        if peer is None or not isinstance(sdp, str):
+            return
+        if offer_id is not None and offer_id != peer.offer_id:
+            logger.info("%s: ignoring an answer to an old offer", session)
+            return
+        try:
+            await peer.accept_answer(sdp)
+        except Exception as err:
+            logger.warning("%s: bad answer: %s", session, err)
+
     def _on_channel(self, session: Session, peer: MediaPeer, channel) -> None:
-        """A cloud operator's "messages" channel opened: that is their link now."""
+        """The operator's "messages" channel opened: that is their link now."""
         if session.ended or session.peer is not peer:
             channel.close()
             return
@@ -439,8 +517,6 @@ class TeleopServer:
         if self.robot is not None:
             self.robot.on_session_start()
 
-    # ------------------------------------------------------------- both doors
-
     async def _welcome(self, session: Session) -> None:
         voice = await self._voice_session(session, active=True)
         await self._send_control(
@@ -454,19 +530,6 @@ class TeleopServer:
             },
         )
 
-    async def _begin(self, session: Session) -> None:
-        """Stop whatever the last session left moving, and offer media."""
-        if self.robot is not None:
-            self.robot.on_session_start()
-        if self.rendezvous is not None:
-            asyncio.ensure_future(self.rendezvous.set_status("occupied"))
-        self.media.start()
-        session.tasks = [
-            asyncio.create_task(self._sender(session)),
-            asyncio.create_task(self._keepalive(session)),
-        ]
-        await self._new_peer(session)
-
     async def _on_message(self, session: Session, data: Any) -> None:
         if session.ended:
             return
@@ -478,12 +541,7 @@ class TeleopServer:
             return
         kind = data.get("kind")
         if kind is not None:
-            if kind == "answer" and session.peer is not None and not session.is_cloud:
-                try:
-                    await session.peer.accept_answer(data["sdp"])
-                except Exception as err:
-                    logger.warning("%s: bad answer: %s", session, err)
-            elif kind == "renegotiate":
+            if kind == "renegotiate":
                 await self._new_peer(session)
             elif kind == "bye":
                 await self._end(
@@ -520,51 +578,16 @@ class TeleopServer:
             except Exception:
                 logger.exception("Command %s failed", kind)
 
-    # --------------------------------------------------------------- the peer
-
-    async def _new_peer(self, session: Session) -> None:
-        """Replace the session's peer connection and send the new offer."""
-        old, session.peer = session.peer, None
-        session.channel = None
-        if old is not None:
-            await old.close()
-        if session.ended:
-            return
-        peer = MediaPeer(self.media, self.config.ice_servers)
-        if session.is_cloud:
-            peer.on_messages_channel = lambda channel: self._on_channel(
-                session, peer, channel
-            )
-        session.peer = peer
-        try:
-            offer = await peer.create_offer()
-        except Exception:
-            logger.exception("%s: could not create a WebRTC offer", session)
-            return
-        if session.peer is not peer or session.ended:
-            return
-        if session.is_cloud:
-            await self.rendezvous.publish_offer(
-                session.id, peer.offer_id, offer["sdp"], offer["streams"]
-            )
-        else:
-            await self._send_control(session, offer)
-
     async def _keepalive(self, session: Session) -> None:
-        """Ping every second; act on an operator who stopped answering."""
+        """Ping every second; stop the robot when the operator stops answering."""
         while not session.ended:
             await asyncio.sleep(PING_INTERVAL_S)
             if not session.link_up:
-                continue  # A cloud operator still connecting, or asked to reconnect.
+                continue  # Still connecting, or waiting for them to ask for a new peer.
             if time.monotonic() - session.last_seen > OPERATOR_TIMEOUT_S:
                 logger.warning(
                     "%s: operator silent for %.0fs", session, OPERATOR_TIMEOUT_S
                 )
-                if not session.is_cloud:
-                    await self._end(session, "operator timed out", notify=True)
-                    return
-                # They may still hold the seat; stop, and wait for them to ask for a
-                # new peer connection.
                 session.channel = None
                 self._stop_robot(session)
                 peer, session.peer = session.peer, None
@@ -598,7 +621,9 @@ class TeleopServer:
             self.session = None
         self._stop_robot(session)
         if notify:
-            await self._send_control(session, {"kind": "bye", "reason": reason})
+            bye = {"kind": "bye", "reason": reason}
+            await self._send_control(session, bye)
+            await self._signal(session, bye)
         for task in session.tasks:
             if task is not asyncio.current_task():
                 task.cancel()
