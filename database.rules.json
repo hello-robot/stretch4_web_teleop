@@ -134,6 +134,26 @@
           "cameraInfo": {
             ".validate": true
           },
+          "wss": {
+            ".validate": "newData.hasChildren(['sessionId', 'token', 'urls', 'issuedAt']) && newData.parent().child('active').val() === true",
+            "sessionId": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "token": {
+              ".validate": "newData.isString() && newData.val().length >= 32 && newData.val().length <= 128"
+            },
+            "urls": {
+              "$index": {
+                ".validate": "newData.isString() && newData.val().beginsWith('wss://') && newData.val().length <= 256"
+              }
+            },
+            "issuedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
           "$other": {
             ".validate": false
           }

@@ -321,9 +321,13 @@ print_launch_manifest "$logdir/launch_manifest.txt"
 FEATURE_VOICE_CONTROL_INTERFACE="$(node "$REPO_DIR/feature-flags.js" voice_control_interface)" || exit 1
 export FEATURE_VOICE_CONTROL_INTERFACE
 
-# 17. Start ROS2
+# 17. Start ROS2, web_teleop_server included
+#
+# web_teleop_server is a node of the ROS launch, and it is what decides whether
+# cloud operators may connect, so the hosting mode has to reach it there.
+export HOSTING_MODE
 logfile_ros="$logdir/start_ros2.txt"
-logfile_node="$logdir/start_web_server_and_robot_browser.txt"
+logfile_node="$logdir/start_web_server.txt"
 
 cd "$REPO_DIR"
 
@@ -352,9 +356,9 @@ else
 fi
 
 # echo ""
-# 19. Start the web server and the robot browser
+# 19. Start the web server
 cd "$REPO_DIR"
-./start_web_server_and_robot_browser.sh -l "$logdir" -o "$logfile_node" --hosting "$HOSTING_MODE" |& tee -a "$logfile_node"
+./start_web_server.sh -l "$logdir" -o "$logfile_node" --hosting "$HOSTING_MODE" |& tee -a "$logfile_node"
 if [ $? -ne 0 ]; then
 	echo_failure_help "$logdir"
 fi

@@ -11,9 +11,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 find_package(geometry_msgs REQUIRED)
-find_package(rosbridge_server REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
-# find_package(tf2_web_republisher REQUIRED)
 
 
 #############
@@ -21,6 +19,7 @@ find_package(rosidl_default_generators REQUIRED)
 #############
 
 ament_python_install_package(${PROJECT_NAME}_helpers)
+ament_python_install_package(${PROJECT_NAME}_server)
 
 # all install targets should use catkin DESTINATION variables
 # See http://ros.org/doc/api/catkin/html/adv_user_guide/variables.html
@@ -29,10 +28,9 @@ ament_python_install_package(${PROJECT_NAME}_helpers)
 ## in contrast to setup.py, you can choose the destination
 install(PROGRAMS
   nodes/compressed_image_visualizer.py
-  nodes/configure_video_streams.py
   nodes/shutdown_robot_node.py
   nodes/grasping_perception_node.py
-  nodes/overlay_utils.py
+  nodes/web_teleop_server.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -10,7 +10,7 @@ This project uses three Firebase services:
 | **Authentication** | Sign-in for human operators (Google or Email/Password) and dedicated Email/Password machine accounts for each robot. |
 | **Realtime Database** | Fleet presence, robot ownership, launch/config/map requests, launch log streaming, WebRTC signaling and single-operator seat leases, and per-operator layouts, map poses, and movement recordings. |
 
-Because the operator browser (`src/pages/operator/`) and the onboard headless robot browser (`src/pages/robot/`) exchange version-coupled WebRTC commands and telemetry (`src/shared/commands.tsx`, `src/shared/remoterobot.tsx`), a single operator bundle cannot safely drive robots checked out on different software versions. Firebase Hosting solves this by serving **multiple immutable operator rails** (`/r/<tag>/operator/`) side by side behind one shared **lobby** (`/`), routing each robot card to the rail matching the git release tag reported by that robot's onboard daemon (`robots/<fleetId>/build`).
+Because the operator browser (`src/pages/operator/`) and the robot's `web_teleop_server` (`stretch4_web_teleop_server/`) exchange version-coupled commands and telemetry (`src/shared/commands.tsx`, `src/shared/remoterobot.tsx`), a single operator bundle cannot safely drive robots checked out on different software versions. Firebase Hosting solves this by serving **multiple immutable operator rails** (`/r/<tag>/operator/`) side by side behind one shared **lobby** (`/`), routing each robot card to the rail matching the git release tag reported by that robot's onboard daemon (`robots/<fleetId>/build`).
 
 ## Contents
 
@@ -310,7 +310,7 @@ On an onboarded robot, pass `-f` / `--firebase` (or set `HOSTING_MODE=firebase` 
 - The no-login local operator stays at `https://<robot_ip>/local/operator/`.
 - The Firebase build is served at `https://<robot_ip>/operator/` and, when the robot is checked out on a branch, automatically published to a preview channel (`branch-<branch>` or `local-branch-<branch>`). Preview autodeploy is skipped when checked out on a detached-`HEAD` release tag, or when `WEB_TELEOP_AUTODEPLOY=0` is set in `.env`.
 - Saving a file rebuilds webpack and redeploys that branch preview channel automatically.
-- Both URLs connect to the same robot browser and share one operator seat, so opening one blocks the other until teleoperation ends.
+- Both URLs connect to the same `web_teleop_server` and share one operator seat, so opening one blocks the other until teleoperation ends.
 - Without `-f` (or `HOSTING_MODE=firebase`), `./launch_interface.sh` defaults to `local` only. Use `--local` (or `--hosting local`) to override a standing `HOSTING_MODE=firebase` for a single local-only run.
 
 ### Testing rails and staging releases (`npm run deploy:hosting`)
@@ -408,12 +408,12 @@ stretch4_web_teleop/
 ├── webpack.config.js                   # Multi-entry build (--env storage, --env pages, --env rail)
 ├── onboard_firebase_robot.sh           # Interactive/automated robot RTDB provisioning + systemd install
 ├── firebase_console_config.sh          # Daemon install, PM2/daemon refresh, and deploy wrapper
-├── start_robot_browser.js              # Loopback Playwright launcher injecting robot Auth credentials
-├── server.js                           # Local HTTPS server + local-seat lease bridge (teleopLease.js)
+├── server.js                           # Local HTTPS server; forwards wss://<host>/teleop to web_teleop_server
+├── stretch4_web_teleop_server/
+│   └── firebase.py                     # Robot side over RTDB REST: room, seat leases, WebRTC offers
 ├── scripts/
 │   ├── stretch_firebase_daemon.js      # Systemd daemon: presence, control requests, map sync, launch logs
 │   ├── checkFirebaseRobotAccess.js     # Launch-time preflight verifying robot Auth + RTDB identity binding
-│   ├── teleopLease.js                  # Claims/releases rooms/<robotUid>/operator seat for LAN sessions
 │   ├── firebaseAdminClient.js          # RTDB + Auth REST client reusing the Firebase CLI OAuth token
 │   ├── firebasePermissions.js          # Interactive CLI (npm run firebase:permissions) for users/robots
 │   ├── uploadMap.js                    # Cloud map uploader (npm run firebase:upload-map)
@@ -442,11 +442,10 @@ stretch4_web_teleop/
 │   ├── pages/operator/tsx/
 │   │   └── storage_handler/            # FirebaseStorageHandler (operators/<identity>) & LocalStorageHandler
 │   └── shared/signaling/
-│       ├── get_signaler.ts             # Transport factory + loopback loginFirebaseSignalerAsRobot()
-│       ├── TeleopSignalingCoordinator.ts # Robot-side dual transport (LocalSignaling + FirebaseSignaling)
-│       ├── FirebaseSignaling.ts        # RTDB rooms/<robotUid> SDP/ICE signaling + seat heartbeats
-│       ├── operatorSeat.ts             # Seat contention and heartbeat staleness predicates
-│       └── signalingTransportGate.js   # First-arrival transport lock across local and Firebase doors
+│       ├── get_rendezvous.ts           # Picks LocalRendezvous or FirebaseRendezvous by bundle
+│       ├── FirebaseRendezvous.ts       # Operator seat claim + heartbeats; WebRTC offer/answer through the room
+│       ├── LocalRendezvous.ts          # LAN: signaling over the websocket on the page's own origin
+│       └── operatorSeat.ts             # Seat contention and heartbeat staleness predicates
 └── test/
     ├── admin/                          # Unit tests for firebasePermissions.js and uploadMap.js
     ├── hosting/                        # Offline + Hosting-emulator suites for rails and lobby routing
@@ -458,10 +457,9 @@ stretch4_web_teleop/
 ### 1. Authentication and secret boundary
 
 - **Human operators**: Sign in via Google OAuth (`signInWithPopup`) or Email/Password (`signInWithEmailAndPassword`) with `browserLocalPersistence` in [`FirebaseLoginHandler.tsx`](pages/home/tsx/login_handler/FirebaseLoginHandler.tsx). On login, `FirebaseLoginHandler` reads `uids/<authUid>` to resolve the user's optional `<alias>` (defaulting to `<authUid>`), then subscribes to `assignments/<alias || authUid>`, assigned `robots/<fleetId>` entries, `maps/<mapId>`, and `rooms/<robotUid>/operator`.
-- **Robot machine credentials**: `ROBOT_USERNAME` and `ROBOT_PASSWORD` live only in the robot's `.env` and are excluded from [`scripts/webpackPublicEnv.js`](../scripts/webpackPublicEnv.js). Three local processes use them:
+- **Robot machine credentials**: `ROBOT_USERNAME` and `ROBOT_PASSWORD` live only in the robot's `.env` and are excluded from [`scripts/webpackPublicEnv.js`](../scripts/webpackPublicEnv.js). No page ever receives them. Two local processes use them:
   1. [`scripts/stretch_firebase_daemon.js`](../scripts/stretch_firebase_daemon.js) and [`scripts/checkFirebaseRobotAccess.js`](../scripts/checkFirebaseRobotAccess.js) authenticate in Node to manage `robots/<fleetId>` and verify launch readiness.
-  1. [`scripts/teleopLease.js`](../scripts/teleopLease.js) authenticates inside [`server.js`](../server.js) when `HOSTING_MODE=firebase` so LAN `socket.io` sessions still claim and release the shared `rooms/<robotUid>/operator` seat in Realtime Database.
-  1. [`start_robot_browser.js`](../start_robot_browser.js) verifies that the target hostname is loopback (`localhost`, `127.0.0.1`, `::1`) and uses Playwright `context.addInitScript` to define a non-enumerable frozen `window.__STRETCH_ROBOT_FIREBASE_AUTH__` on the headless Firefox context. [`loginFirebaseSignalerAsRobot()`](shared/signaling/get_signaler.ts) reads and immediately `delete`s that property before signing in with `inMemoryPersistence`. Any hosted or manually opened `/robot/` tab lacks that injected object and fails closed.
+  1. `web_teleop_server` ([`firebase.py`](../stretch4_web_teleop_server/firebase.py)) signs in over the Identity Toolkit REST API when `HOSTING_MODE=firebase`, takes `rooms/<robotUid>/robot`, sets `robots/<fleetId>/status`, and claims and releases the operator seat for LAN sessions.
 
 ### 2. Onboard daemon and launch control plane (`scripts/stretch_firebase_daemon.js`)
 
@@ -475,13 +473,14 @@ Installed as `stretch-web-teleop-daemon.service` by [`scripts/install_daemon.sh`
 
 ### 3. WebRTC signaling and single-operator seat lease (`src/shared/signaling/`)
 
-[`createSignaler()`](shared/signaling/get_signaler.ts) selects the signaling backend from webpack's `process.env.storage` (`"localstorage"` vs. `"firebase"`) and peer `role`:
+For cloud operators, the Realtime Database decides who may drive and carries the WebRTC offer and answer; commands and telemetry then travel over the peer connection. [`createRendezvous()`](shared/signaling/get_rendezvous.ts) picks the door from webpack's `process.env.storage`:
 
-- **Operator browser**: Uses a single transport determined by the bundle it loaded—[`LocalSignaling`](shared/signaling/LocalSignaling.ts) (`socket.io`) on `/local/operator/`, or [`FirebaseSignaling`](shared/signaling/FirebaseSignaling.ts) (`rooms/<robotUid>` in Realtime Database) on `/operator/` and `/r/<tag>/operator/`.
-- **Robot browser in `firebase` mode**: Uses [`TeleopSignalingCoordinator`](shared/signaling/TeleopSignalingCoordinator.ts), which runs `LocalSignaling` and `FirebaseSignaling` concurrently behind [`signalingTransportGate.js`](shared/signaling/signalingTransportGate.js) so a LAN operator can still connect even if WAN/Firebase is unreachable. Whichever transport starts a connection first locks the gate until `goodbye`.
+- **LAN bundle** (`/local/operator/`): [`LocalRendezvous`](shared/signaling/LocalRendezvous.ts) connects to `wss://<host>/teleop` on the page's own origin.
+- **Cloud bundles** (`/operator/`, `/r/<tag>/operator/`): [`FirebaseRendezvous`](shared/signaling/FirebaseRendezvous.ts) claims the seat. `web_teleop_server` then posts a WebRTC offer for that session in `rooms/<robotUid>/robot/sessionDescription` (`{ type: "offer", sdp, sessionId, offerId, streams }`); the operator answers in its seat (`sessionDescription: { type: "answer", sdp, offerId }`) and asks for a new peer connection by writing a fresh nonce to `cameraInfo["hr-renegotiate"]`. The session then runs over the peer connection's `messages` data channel, so the operator never opens a connection to the robot.
 - **Cross-transport seat arbitration (`rooms/<robotUid>/operator`)**:
-  - Cloud operators claim `rooms/<robotUid>/operator` via RTDB transactions in `FirebaseSignaling.ts` and refresh heartbeats (`OPERATOR_SEAT_HEARTBEAT_MS` in [`operatorSeat.ts`](shared/signaling/operatorSeat.ts)), registering `onDisconnect` cleanup.
-  - LAN `socket.io` operators hit [`server.js`](../server.js), which calls [`scripts/teleopLease.js`](../scripts/teleopLease.js) (`claimLocalSeat` / `releaseLocalSeat`, bounded by `WEB_TELEOP_LEASE_TIMEOUT_MS = 8000`) to write `{ active: true, transport: "local", alias: "Local", ... }` into `rooms/<robotUid>/operator`. That makes a LAN session appear as **In Use** on the cloud lobby and blocks concurrent cloud connections (and vice versa).
+  - Cloud operators claim it via RTDB transactions in `FirebaseRendezvous.ts` and refresh heartbeats (`OPERATOR_SEAT_HEARTBEAT_MS` in [`operatorSeat.ts`](shared/signaling/operatorSeat.ts)), registering `onDisconnect` cleanup.
+  - For LAN operators, `web_teleop_server` writes `{ active: true, transport: "local", alias: "Local", ... }` itself, with ETag-conditional REST writes bounded by `WEB_TELEOP_LEASE_TIMEOUT_MS = 8000`. That makes a LAN session appear as **In Use** on the cloud lobby and blocks concurrent cloud connections (and vice versa). A seat that cannot be read is granted: only a cloud operator could hold it, and they need the Firebase this claim just failed to reach.
+- **NAT traversal**: WebRTC with STUN reaches a robot behind a router. Two networks that both use symmetric NAT need a TURN server (see [`primer_robot.md`](primer_robot.md#firebase-signaling)).
 
 ### 4. Operator layout and pose persistence (`FirebaseStorageHandler.tsx`)
 
@@ -548,7 +547,7 @@ The command format, results, and timeouts are in `stretch_firmware_ii/arduino/he
 
 All deployed `/r/<tag>/operator/` rails share **one live Lobby (`/`)** and **one live Realtime Database (`database.rules.json`)**:
 
-- **Must remain backward-compatible across all rails in `release.json`**: `database.rules.json` predicates and RTDB schemas under `uids/<authUid>`, `assignments/<identity>`, `robots/<fleetId>` (`status`, `build`, `branch`, `map_id`, `config`, `control`), `launch_logs/<fleetId>`, `maps/<mapId>`, `rooms/<robotUid>` (SDP/ICE signaling and `scripts/teleopLease.js` seat leases), and `operators/<identity>` (`FirebaseStorageHandler` layouts/poses/recordings). Do not tighten a `.validate` rule in a way that rejects writes from an active older rail until that rail is removed from `release.json`.
+- **Must remain backward-compatible across all rails in `release.json`**: `database.rules.json` predicates and RTDB schemas under `uids/<authUid>`, `assignments/<identity>`, `robots/<fleetId>` (`status`, `build`, `branch`, `map_id`, `config`, `control`), `launch_logs/<fleetId>`, `maps/<mapId>`, `rooms/<robotUid>` (seat leases and SDP/ICE signaling), and `operators/<identity>` (`FirebaseStorageHandler` layouts/poses/recordings). Do not tighten a `.validate` rule in a way that rejects writes from an active older rail until that rail is removed from `release.json`.
 - **Alias lookup asymmetry**: When `uids/<authUid>` defines an `<alias>`, `FirebaseLoginHandler.tsx` queries `assignments/<alias>` (and `operators/<identity>` + `rooms/$robotUid/operator/alias` require `<alias>`), whereas `database.rules.json` read/write predicates on `robots`, `launch_logs`, `maps`, and `rooms` accept grants under **either** `assignments/<authUid>` or `assignments/<alias>`.
 - **Versioned per rail**: WebRTC data-channel commands (`src/shared/commands.tsx`, `remoterobot.tsx`, `util.tsx`) are paired per `<tag>` between `/r/<tag>/operator/` and a robot cleanly checked out on `<tag>`. Unreleased `cmd` changes must be tested via `/local/operator/`, `https://<robot-ip>/operator/`, or a preview channel (`branch-*` / `rails-*`) before tagging a new rail.
 
@@ -566,7 +565,7 @@ Configured in [`firebase.json`](../firebase.json) and enforced by [`webpack.conf
 | `/r/<tag>/operator/**` and `/r/**/bundle.js` | Clean `<tag>` checkout (`--env rail=<tag>`) | `no-cache` | Versioned operator HTML and entry chunks compiled with `publicPath: "/r/<tag>/"`. |
 | `/r/<tag>/<hash>.<ext>` and `**/*.mp4` | Clean `<tag>` checkout | `public, max-age=31536000, immutable` | Content-hashed static assets cached for 1 year. |
 
-`src/pages/robot/` is **never** built into a rail (`--env rail=<tag>` runs with `--env pages=operator`). The robot page runs exclusively inside the robot's local headless Playwright browser on loopback.
+Rails carry only the operator page (`--env rail=<tag>` runs with `--env pages=operator`). The robot side, `web_teleop_server`, runs from the robot's own checkout.
 
 ## Release tag grammar (three-way lockstep)
 

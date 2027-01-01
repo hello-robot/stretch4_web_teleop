@@ -38,8 +38,10 @@ export const SimpleCameraView = (props: {
         remoteStreamRevision,
         remoteStreamRevision,
     );
-    // Get the stream to display inside the video
-    const stream: MediaStream = getStream(props.id, props.remoteStreams);
+    // Get the stream to display inside the video. The robot sends the cameras
+    // a moment after it accepts the operator, so it may not be here yet; the
+    // stream store's revision re-renders this view when it arrives.
+    const stream: MediaStream | null = getStream(props.id, props.remoteStreams);
     // Reference to the div immediately around the video element
     const videoAreaRef = React.useRef<HTMLDivElement>(null);
     // Boolean representing if the video stream needs to be constrained by height
@@ -51,8 +53,8 @@ export const SimpleCameraView = (props: {
     React.useEffect(() => {
         const video = videoRef.current;
         if (!video) return;
-        video.srcObject = stream;
-        video.play().catch(() => {});
+        if (video.srcObject !== stream) video.srcObject = stream;
+        if (stream) video.play().catch(() => {});
     }, [stream, streamRevision]);
 
     function setVideoSize(videoRef) {
@@ -252,12 +254,12 @@ interface Place {
  *
  * @param id identifier for the video stream
  * @param remoteStreams map of {@link RemoteStream}
- * @returns the corresponding stream
+ * @returns the corresponding stream, or null until the robot has sent it
  */
 function getStream(
     id: CameraViewId,
     remoteStreams: Map<string, RemoteStream>,
-): MediaStream {
+): MediaStream | null {
     let streamName: string;
     switch (id) {
         case CameraViewId.overhead:
@@ -269,5 +271,5 @@ function getStream(
         default:
             throw Error(`unknow video stream id: ${id}`);
     }
-    return remoteStreams.get(streamName)!.stream;
+    return remoteStreams.get(streamName)?.stream ?? null;
 }

@@ -1,6 +1,6 @@
 # Primer: Operator Page
 
-The **operator page** is the browser-based UI through which a user teleoperates the Stretch 4 robot. It connects to the robot browser over WebRTC, receives sensor/camera data, and sends movement commands back.
+The **operator page** is the browser-based UI through which a user teleoperates the Stretch 4 robot. It connects to `web_teleop_server` on the robot over WebRTC: a data channel for commands and telemetry, media for the cameras and robot audio, and a second data channel for lossy telemetry. It receives sensor and camera data, and sends movement commands back.
 
 > For a step-by-step checklist of adding a new capability end to end, see [How to Add a New Feature (Summary)](#how-to-add-a-new-feature-summary) below and [`primer_robot.md`](primer_robot.md#how-to-add-a-new-robot-capability-summary).
 
@@ -33,7 +33,7 @@ Before describing the operator page itself, it helps to understand the shared la
 
 ### `commands.tsx`
 
-This file defines the common language between the operator and robot browsers. It defines every **command** the interface can transmit — the full vocabulary of robot actions. For example, you can ask Nav2 to navigate the robot using the MoveBaseCommand, or you can ask the driver for the battery's current voltage using GetBatteryStateCommand. Every action taken in the web interface is converted into a command and transmitted through WebRTC's data channel to the robot browser, where it is interpreted and further transmitted to Stretch's ROS2 packages.
+This file defines the common language between the operator and the robot. It defines every **command** the interface can transmit — the full vocabulary of robot actions. For example, you can ask Nav2 to navigate the robot using the MoveBaseCommand, or you can ask the driver for the battery's current voltage using GetBatteryStateCommand. Every action taken in the web interface is converted into a command and sent over the `messages` WebRTC data channel to `web_teleop_server`, where it is interpreted and further transmitted to Stretch's ROS2 packages.
 
 Each command is a TypeScript interface with a `type` discriminant:
 
@@ -43,7 +43,7 @@ export interface HomeTheRobotCommand {
 }
 ```
 
-All commands are collected into the `cmd` union type, which is what WebRTC's data channel actually carries:
+All commands are collected into the `cmd` union type, which is what the session's link actually carries:
 
 ```ts
 export type cmd = DriveCommand | IncrementalMove | HomeTheRobotCommand | ...;
@@ -53,7 +53,7 @@ export type cmd = DriveCommand | IncrementalMove | HomeTheRobotCommand | ...;
 
 ### `remoterobot.tsx`
 
-This file wraps the logic for receiving and transmitting commands, sensor streams, etc. over the WebRTC channels in a nice API for the operator browser. You can think of `RemoteRobot` as the bridge between the operator browser and the robot. The interface creates a single instance of `RemoteRobot` and uses it for the duration of the session that it is connected to the robot. On the other end, the robot browser is listening for commands from / transmitting data to `RemoteRobot`. Each method packages a command and sends it through the WebRTC data channel:
+This file wraps the logic for receiving and transmitting commands, sensor streams, etc. over the robot connection in a nice API for the operator browser. You can think of `RemoteRobot` as the bridge between the operator browser and the robot. The interface creates a single instance of `RemoteRobot` and uses it for the duration of the session that it is connected to the robot. On the other end, `web_teleop_server` is listening for commands from / transmitting data to `RemoteRobot`. Each method packages a command and sends it over the session's link:
 
 ```ts
 homeTheRobot() {
@@ -76,17 +76,17 @@ export type WebRTCMessage =
 
 `cmd` is imported from `commands.tsx`. This means all commands defined in `commands.tsx` can be transmitted over WebRTC. You do not need to edit this file for the homing functionality, you just need to define your command as described [in this section](#commandstsx).
 
-You generally do not need to edit this file unless adding a new WebRTC message type.
+You generally do not need to edit this file unless adding a new message type.
 
-### `webrtcconnections.tsx`
+### `robotconnection.ts`
 
-*Note: You should never touch this file!*
+*Note: You should rarely need to touch this file.*
 
-This file contains the code used for establishing a peer connection between the operator and robot browser and setting up data channels such that they can communicate.
+`RobotConnection` opens the session with the robot. On the LAN it sends `hello` over a websocket and exchanges the WebRTC offer and answer there; from the cloud the offer and answer go through the Firebase room. Either way the session runs over the `messages` data channel: it answers pings there, receives video, audio and the lossy `telemetry` channel on the same peer connection, and asks for a new peer connection when the link drops. The protocol is described at the top of `stretch4_web_teleop_server/session.py`.
 
 ### `signaling/`
 
-Selects and manages the WebRTC SDP/ICE signaling transport (`get_signaler.ts`): `LocalSignaling` over `socket.io` for `/local/operator/`, `FirebaseSignaling` over Realtime Database `rooms/<robotUid>` (with operator seat leases in `operatorSeat.ts`) for cloud operator bundles, and `TeleopSignalingCoordinator` on the robot page in `firebase` mode to listen on both transports simultaneously.
+Finds the robot (`get_rendezvous.ts`): `LocalRendezvous` for `/local/operator/` uses `wss://<host>/teleop` on the page's own origin; `FirebaseRendezvous` for cloud operator bundles claims the operator seat in Realtime Database `rooms/<robotUid>` (seat rules in `operatorSeat.ts`) and carries the WebRTC offer and answer through the room.
 
 ______________________________________________________________________
 
@@ -95,8 +95,8 @@ ______________________________________________________________________
 This file is the module entry. It:
 
 1. **Creates** all `FunctionProvider` singletons (see below).
-1. **Establishes** the WebRTC connection to the robot browser.
-1. **Handles two WebRTC callbacks**:
+1. **Establishes** the connection to the robot (`RobotConnection`).
+1. **Handles two connection callbacks**:
    - `handleRemoteTrackAdded()` — subscribes to video/audio media channels so they feed the camera views.
    - `handleWebRTCMessage()` — a switch statement that routes incoming robot data to the right function provider or state variable:
      ```ts
@@ -107,7 +107,7 @@ This file is the module entry. It:
      case "occupancyGrid":
          // chunked and assembled into occupancyGrid module-level var
      ```
-1. **Calls** `initializeOperator()` once the data channel is open, which:
+1. **Calls** `initializeOperator()` once the robot has accepted the session and is answering, which:
    - Creates the `RemoteRobot` instance and sets up its sensor callbacks.
    - Creates the `StorageHandler` (loads the saved layout).
    - Instantiates providers that require storage (e.g. `MovementRecorderFunctionProvider`, `UnderMapFunctionProvider`, etc.).
@@ -275,12 +275,12 @@ ______________________________________________________________________
 ## Full Data Flow
 
 ```
-WebRTC media channels
+WebRTC media (aiortc on the robot)
         │
         ▼
   handleRemoteTrackAdded()      ← feeds camera <video> elements
 
-WebRTC data channel (robot → operator)
+"messages" channel + lossy "telemetry" channel (robot → operator)
         │
         ▼
   handleWebRTCMessage()         ← index.tsx switch statement
@@ -307,13 +307,13 @@ WebRTC data channel (robot → operator)
   RemoteRobot.someAction()   →   cmd object
         │
         ▼
-  WebRTC data channel (operator → robot)
+  "messages" channel (operator → robot)
         │
         ▼
-  robot/index.tsx handleMessage() switch
+  web_teleop_server: RosRobot._dispatch()
         │
         ▼
-  Robot.executeX() → ROSLib → rosbridge → ROS2
+  rclpy → ROS2 topics, services, actions
 ```
 
 ______________________________________________________________________
@@ -322,10 +322,9 @@ ______________________________________________________________________
 
 1. **`shared/commands.tsx`** — define a new `interface MyCommand { type: "myCommand"; ... }` and add it to the `cmd` union.
 1. **`shared/remoterobot.tsx`** — add a method `myAction() { this.robotChannel({ type: "myCommand" }); }`.
-1. **`robot/tsx/index.tsx`** — add a `case "myCommand": robot.myAction(); break;` in `handleMessage()`.
-1. **`robot/tsx/robot.tsx`** — implement `myAction()` using ROSLib (service, topic, or action client).
+1. **`stretch4_web_teleop_server/ros_robot/`** — add a branch for `"myCommand"` to `_dispatch()` in `robot.py` and implement it with rclpy in the area it belongs to (see [`primer_robot.md`](primer_robot.md)).
 1. **`operator/tsx/function_providers/MyFunctionProvider.tsx`** — extend `FunctionProvider`, implement `provideFunctions()`.
-1. **`operator/tsx/index.tsx`** — instantiate the new provider and wire up any WebRTC message callbacks.
+1. **`operator/tsx/index.tsx`** — instantiate the new provider and wire up any robot message callbacks.
 1. **Component** — define the `enum MyFunction` and render a component that calls `myFunctionProvider.provideFunctions(...)`.
 
 > _**NOTE:**_ While developing a new `cmd` on a branch or dirty working tree, test via `/local/operator/`, `https://<robot-ip>/operator/`, or a preview channel (`./launch_interface.sh -f` `branch-*` or `npm run deploy:hosting -- --preview` `rails-*`). On the live Firebase Hosting site, cards for unreleased checkouts route to the nearest ancestor `<tag>` rail (`/r/<tag>/operator/`), which will not yet contain your new command (see [`primer_firebase_hosting.md`](primer_firebase_hosting.md)).
@@ -338,6 +337,6 @@ ______________________________________________________________________
 
 **Action modes are global, not per-component.** `FunctionProvider.actionMode` is a static field. All button pads share the same mode.
 
-**The operator does not talk to ROS directly.** All ROS communication goes through the robot browser (`robot/tsx/robot.tsx` ↔ ROSLib ↔ rosbridge). The operator only speaks to the robot browser through `remoterobot.tsx` and WebRTC.
+**The operator does not talk to ROS directly.** All ROS communication goes through `web_teleop_server` on the robot (`RosRobot` ↔ rclpy). The operator only speaks to it through `remoterobot.tsx` and `RobotConnection`.
 
 **The operator bundle runs under three `publicPath` prefixes (`/local/`, `/`, and `/r/<tag>/`).** Always import static assets (icons, fonts, media) through webpack or use `./` relative URLs; root-absolute paths such as `/operator/...` fail when served from `/local/operator/` or `/r/<tag>/operator/`.

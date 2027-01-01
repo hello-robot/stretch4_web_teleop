@@ -1,4 +1,4 @@
-import { Message, Transform } from "roslib";
+import { Message, Transform } from "shared/geometry";
 import { PickDepth } from "./cameraClick";
 import { cmd, PregraspCamera } from "./commands";
 
@@ -75,22 +75,6 @@ export function isBatteryCharging(battery: BatteryState): boolean {
     return (
         battery.power_supply_status === 1 || battery.power_supply_status === 3
     );
-}
-
-export interface ROSCompressedImage extends Message {
-    header: string;
-    format: "jpeg" | "png";
-    data: string;
-}
-
-export interface CameraInfo {
-    [key: string]: string;
-}
-
-export interface SignallingMessage {
-    candidate?: RTCIceCandidate;
-    sessionDescription?: RTCSessionDescription;
-    cameraInfo?: CameraInfo;
 }
 
 
@@ -605,31 +589,6 @@ export function getPlaybackJointVelocity(jointName: ValidJoints): number {
  */
 export function getPlaybackJointVelocities(jointNames: ValidJoints[]): number[] {
     return jointNames.map((name) => getPlaybackJointVelocity(name));
-}
-
-export const navigationProps = {
-    width: 768, // 800,
-    height: 768, // 1280,
-    scale: 1,
-    fps: 6.0,
-    streamName: "navigation",
-};
-
-export const gripperProps = {
-    width: 768, // 1024
-    height: 768,
-    scale: 1,
-    fps: 6.0,
-    streamName: "gripper",
-};
-
-// audioProps are empty for now, but are included in case we want to customize
-// the audio stream in the future.
-export const audioProps = {};
-
-export interface VideoProps {
-    topicName: string;
-    callback: (message: ROSCompressedImage) => void;
 }
 
 export function rosJointStatetoRobotPose(jointState: ROSJointState): RobotPose {

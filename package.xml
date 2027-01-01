@@ -14,13 +14,10 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
-  <depend>rosbridge_server</depend>
   <depend>imu_filter_madgwick</depend>
   <depend>geometry_msgs</depend>
   <depend>usb_cam</depend>
   <build_depend>ament_cmake_mypy</build_depend>
-  <exec_depend>tf2_web_republisher</exec_depend>
-  <exec_depend>rosbridge_suite</exec_depend>
   <exec_depend>tf2_sensor_msgs</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>compressed_image_transport</exec_depend>
@@ -33,6 +30,13 @@
   <exec_depend>python3-pykdl</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>python3-aiohttp</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>

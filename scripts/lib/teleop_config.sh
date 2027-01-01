@@ -123,9 +123,9 @@ EOF
 # caller that is not a bash script. The certificates are checked alongside the
 # node dependencies and not as a per-transport concern: server.js reads them
 # with fs.readFileSync at module scope, unguarded, so a missing certificate
-# means the robot's HTTPS server never starts -- and start_robot_browser.js can
-# only load the robot page from loopback, which that same server provides. A
-# robot with broken certificates therefore has no teleop in any hosting mode.
+# means the robot's HTTPS server never starts -- and that server is the only way
+# operators reach web_teleop_server, at wss://<host>/teleop. A robot with
+# broken certificates therefore has no teleop in any hosting mode.
 #
 # Runs before the Firebase probe, because checkFirebaseRobotAccess.js reports a
 # missing node_modules as its own "set up and broken" code; probing first would

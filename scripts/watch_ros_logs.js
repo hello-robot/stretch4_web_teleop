@@ -75,7 +75,7 @@ function getNodeColor(nodeName) {
     if (n.includes('aruco') || n.includes('tag') || n.includes('vision') || n.includes('perception')) {
         return chalk.green;
     }
-    if (n.includes('rosbridge') || n.includes('rosapi') || n.includes('tf2') || n.includes('action')) {
+    if (n.includes('web_teleop') || n.includes('tf2') || n.includes('action')) {
         return chalk.blue;
     }
     if (n.includes('navigation') || n.includes('nav') || n.includes('map') || n.includes('costmap')) {

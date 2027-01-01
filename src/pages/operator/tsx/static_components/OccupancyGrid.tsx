@@ -2,7 +2,7 @@
 
 import createjs from "createjs-module";
 import React from "react";
-import { Pose, Quaternion, Transform, Vector3 } from "roslib";
+import { Pose, Quaternion, Transform, Vector3 } from "shared/geometry";
 import { ROSOccupancyGrid, ROSPoint, ROSPose } from "shared/util";
 import { FunctionProvider } from "../function_providers/FunctionProvider";
 import { MapFunctions } from "../layout_components/AutoNav";

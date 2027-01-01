@@ -491,3 +491,82 @@ suite("the dashboard can read who holds the operator seat", () => {
         );
     });
 });
+
+suite("the robot and the seat holder exchange WebRTC offers and answers in the room", () => {
+    const SESSION_ID = "8a5e1b52-6d1f-4d55-9a8e-0c1f7f2e9b11";
+    const OFFER = {
+        type: "offer",
+        sdp: "v=0\r\n",
+        sessionId: SESSION_ID,
+        offerId: "0f3c2a9e5b7d4c11",
+        streams: [
+            { mid: "0", name: "overhead" },
+            { mid: "1", name: "gripper" },
+        ],
+    };
+
+    beforeEach(async () => {
+        await asUser(ROBOT_UID)
+            .ref(`rooms/${ROBOT_UID}/robot`)
+            .set({ active: true, uid: ROBOT_UID });
+        await asUser(OPERATOR_UID).ref(`rooms/${ROBOT_UID}/operator`).set({
+            active: true,
+            transport: "firebase",
+            uid: OPERATOR_UID,
+            alias: OPERATOR_UID,
+            sessionId: SESSION_ID,
+            claimedAt: Date.now(),
+        });
+    });
+
+    test("the robot posts an offer in its slot, and the seat holder reads it", async () => {
+        await assertSucceeds(
+            asUser(ROBOT_UID)
+                .ref(`rooms/${ROBOT_UID}/robot`)
+                .update({ sessionDescription: OFFER }),
+        );
+        const seen = await assertSucceeds(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/robot/sessionDescription`)
+                .once("value"),
+        );
+        assert.equal(seen.val().offerId, OFFER.offerId);
+    });
+
+    test("the seat holder answers, and asks for a new offer, in its seat", async () => {
+        const seat = asUser(OPERATOR_UID).ref(`rooms/${ROBOT_UID}/operator`);
+        await assertSucceeds(
+            seat.update({
+                sessionDescription: {
+                    type: "answer",
+                    sdp: "v=0\r\n",
+                    offerId: OFFER.offerId,
+                },
+            }),
+        );
+        await assertSucceeds(
+            seat.update({ cameraInfo: { "hr-renegotiate": "nonce-1" } }),
+        );
+    });
+
+    test("an operator cannot post offers as the robot", async () => {
+        await assertFails(
+            asUser(OPERATOR_UID)
+                .ref(`rooms/${ROBOT_UID}/robot`)
+                .update({ sessionDescription: OFFER }),
+        );
+    });
+
+    test("a stranger can neither read the offer nor answer it", async () => {
+        await assertFails(
+            asUser(STRANGER_UID)
+                .ref(`rooms/${ROBOT_UID}/robot/sessionDescription`)
+                .once("value"),
+        );
+        await assertFails(
+            asUser(STRANGER_UID)
+                .ref(`rooms/${ROBOT_UID}/operator`)
+                .update({ sessionDescription: { type: "answer", sdp: "x" } }),
+        );
+    });
+});
